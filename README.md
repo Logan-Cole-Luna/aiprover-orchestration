@@ -40,12 +40,19 @@ checks, reviews, and reports the result (C). A project explores open
 questions with agents that share a ledger, and proved results extend a shared
 library ([the orchestration](docs/guide/orchestration.md)).*
 
-## 1. Setup
+## The AIProver model and harness
 
-In the [AIProver repository](https://github.com/Logan-Cole-Luna/AIProver),
-this repository is the submodule `orchestration/`, which the root setup of
-that repository installs together with the harness (`./setup orchestration
---endpoint ...`); the steps below install this repository on its own.
+The prover is AIProver, a fine-tuned Leanstral-class model driven by an
+evolved agentic harness, by Jana et al.
+([paper](https://arxiv.org/abs/2610.05367),
+[project page](https://jprithwish.github.io/AIProver/),
+[model](https://huggingface.co/prithwish-jana/aiprover-119b)). Its harness
+([PrithwishJana/AIProver](https://github.com/PrithwishJana/AIProver)) is the
+submodule `vendor/AIProver/`, which `./setup` builds; the model runs on a GPU
+server that the harness reaches over HTTP. This repository is the
+orchestration around it, which plans, checks, and assembles the proofs.
+
+## 1. Setup
 
 A Slurm cluster without Nix follows the [Slurm guide](docs/guide/slurm.md)
 instead of `./setup`. Otherwise the requirements are Linux 6.7 or later
@@ -57,8 +64,8 @@ model server ([setup guide](docs/guide/setup.md); serving the model and
 chat models of other providers: [models guide](docs/guide/models.md)):
 
 ```bash
-git clone --recurse-submodules https://github.com/Logan-Cole-Luna/aiprover-orchestration aiprover_orchestration
-cd aiprover_orchestration
+git clone --recurse-submodules https://github.com/Logan-Cole-Luna/AIProver
+cd AIProver
 
 ./setup --endpoint http://<host>:<port> --search   # connect an AIProver model server; download the arXiv index
 ./setup --endpoint none                            # no model server: hosted models in every role

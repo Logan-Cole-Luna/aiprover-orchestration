@@ -129,8 +129,7 @@ LIBRARY_DATABASE = STATE_DIR / "library.db"
 
 # AIProver: the harness (the vendor/AIProver/ submodule, or the checkout named by
 # AIPROVER_HARNESS or by the aiprover/harness link that ./setup --harness
-# writes, e.g. the harness/ of the central AIProver repository) and its
-# runtime (venvs, ripgrep, jobs).
+# writes) and its runtime (venvs, ripgrep, jobs).
 AIPROVER_RUNTIME = ROOT / "aiprover"
 HARNESS_DIR = Path(
     os.environ.get("AIPROVER_HARNESS")

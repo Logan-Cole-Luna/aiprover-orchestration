@@ -9,8 +9,8 @@
 #                       [paths].lean_project (<harness>/AIProver_plugin/setup.sh lean);
 #                       orchestration_workspace/.lake/packages linked to its packages
 #   ./setup.sh claude   link the config and the repository; (re)install the Claude Code plugin
-#   ./setup.sh link     link the config and the repository only (when another marketplace,
-#                       such as the central AIProver repository's skill/, installs the plugin)
+#   ./setup.sh link     link the config and the repository only (when another marketplace
+#                       installs the plugin)
 #   ./setup.sh connect  open the SSH master of an ssh-mode endpoint (asks for the host's
 #                       credentials once); rerun when it has closed
 #   ./setup.sh endpoint connect, open the SSH tunnel, start the local reasoning proxy (on macOS
@@ -25,7 +25,7 @@
 # refreshed only on reinstallation.
 #
 # The harness is the vendor/AIProver/ submodule, or the checkout named by $AIPROVER_HARNESS or by the
-# aiprover/harness link (./setup --harness PATH; the central AIProver repository sets it).
+# aiprover/harness link (./setup --harness PATH).
 # =============================================================================
 set -euo pipefail
 HERE="$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")" && pwd)"

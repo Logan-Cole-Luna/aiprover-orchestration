@@ -1,5 +1,4 @@
-# The packages of flake.nix: the skill's tools and the AIProver harness virtualenvs. The central
-# AIProver repository imports this file as well, so both flakes build the same derivations.
+# The packages of flake.nix: the skill's tools and the AIProver harness virtualenvs.
 {
   pkgs,
   pyproject-nix,

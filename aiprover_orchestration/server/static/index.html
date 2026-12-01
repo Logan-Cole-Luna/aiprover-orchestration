@@ -643,7 +643,7 @@ async function start() {
   $("claude-note").innerHTML = me.per_user
     ? (me.claude_account ? `Claude: ${escapeHtml(me.claude_account)} (your own login)`
       : `Claude: not signed in; a run that needs it will ask`)
-    : PAGE === "user" ? `Runs use your own Claude or Codex login on a server of your own; see <a href="https://github.com/Logan-Cole-Luna/aiprover-orchestration#3-using-a-running-server" target="_blank">Per-user server</a>.` : "";
+    : PAGE === "user" ? `Runs use your own Claude or Codex login on a server of your own; see <a href="https://github.com/Logan-Cole-Luna/AIProver/blob/main/docs/guide/web_server.md" target="_blank">Per-user server</a>.` : "";
   $("approver-login").classList.toggle("hidden", me.approver || !me.auth_required);
   $("login").classList.add("hidden");
   $("app").classList.remove("hidden");

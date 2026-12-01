@@ -16,10 +16,10 @@
 #   --max-turns N        turn budget of one AIProver session (default 200)
 #   --lean-project PATH  use an existing Lean project (default: aiprover/lean_project)
 #   --harness PATH       use the AIProver harness checkout at PATH instead of the vendor/AIProver/
-#                        submodule (linked as aiprover/harness; the central AIProver repository
-#                        passes its harness/); kept on later runs until --harness is given again
+#                        submodule (linked as aiprover/harness); kept on later runs until
+#                        --harness is given again
 #   --no-plugin          link the config but install no Claude Code plugin (another
-#                        marketplace, such as the central repository's skill/, installs it)
+#                        marketplace installs it)
 #   --yes                accept every default (the Nix installer still shows what it runs)
 #   --dry-run            print what would happen; change nothing
 #   --no-lean            skip the Lean build and the plugin installation (to change the endpoint)
