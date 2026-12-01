@@ -29,7 +29,7 @@ $PY -m aiprover_orchestration.orchestrator.run --run-id my_result --resume
 
 | Flag | Effect |
 | --- | --- |
-| `--config FILE` | Models of each role and default settings: `default.json` (Claude roles and the AIProver prover on the `./setup` server; the page's defaults), `aiprover.json` (AIProver in every role), `claude.json`, `codex.json`, or `codex_aiprover.json` |
+| `--config FILE` | Models of each role and default settings: `default.json` (hosted roles and the AIProver prover on the `./setup` server; the page's defaults), `aiprover.json` (AIProver in every role), `claude.json`, `codex.json`, or `codex_aiprover.json` |
 | `--dataset FILE`, `--problem-uuid ID` | A problem from a dataset |
 | `--statement FILE`, `--proof FILE` | A problem as files: an informal statement, and its proof if any |
 | `--formal-statement FILE` | A Lean statement to prove as given (with `--mode prove`) |
@@ -80,9 +80,7 @@ $P run <name> --config configs/orchestrator/default.json    # prove its results 
 $P task <name> research "Which lemmas does the main theorem need?"
 $P task <name> explore "<question>" --agents 4 --max-usd 100  # agents sharing a ledger
 $P task <name> review --max-usd 20                           # review the strategy
-$P task <name> check "<claim>"                               # referee one claim
 $P task <name> paper                                          # write the paper
-$P review <name> 0 confirmed "checked by hand"               # decide on claim 0
 ```
 
 ## Other tools

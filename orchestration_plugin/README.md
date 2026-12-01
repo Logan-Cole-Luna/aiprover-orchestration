@@ -27,7 +27,7 @@ It builds the environment from `flake.nix` and writes this directory's
 
 | Where the model server is | Command | Connection |
 |---|---|---|
-| none | `--endpoint none` | no model server: Claude subagents prove the lemmas; the doctor checks Lean only |
+| none | `--endpoint none` | no model server: hosted subagents prove the lemmas; the doctor checks Lean only |
 | reachable from the device | `--endpoint URL [--api-key KEY]` | direct; the key is sent as a bearer token |
 | reachable only from an SSH host | `--endpoint URL --via HOST [--user USER]` | SSH tunnel through `HOST` (a host name or an alias of `~/.ssh/config`) |
 | a scheduled job writing `node=<n> port=<p>` to a file on a login node | `--via HOST --handoff FILE` | SSH tunnel to the node the file names; a restarted job is followed |

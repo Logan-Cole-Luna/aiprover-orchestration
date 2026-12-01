@@ -24,8 +24,9 @@ PORT=8041 vendor/AIProver/AIProver_plugin/serve/serve_aiprover.sh /path/to/aipro
 curl http://<gpu-host>:8041/v1/models      # lists aiprover-model once loaded
 ```
 
-The script passes the flags that the harness requires: the Mistral tokenizer
-and format, tool calling, the reasoning parser, and the full context length.
+The script passes the flags that the harness requires: the tokenizer and
+format of the model's checkpoint, tool calling, the reasoning parser, and the
+full context length.
 
 | Setting | Effect |
 | --- | --- |
@@ -52,7 +53,7 @@ local reasoning proxy and checks the connection
 ./setup --via HOST --handoff /path/on/HOST/server.txt # a cluster job that writes node=<n> port=<p>
 ```
 
-The prover of `configs/orchestrator/standard.json` and of the web page's
+The prover of `configs/orchestrator/default.json` and of the web page's
 default selection then uses this server. Without a GPU host,
 `./setup --endpoint none` leaves every role, the prover included, to chat
 models.
@@ -96,7 +97,7 @@ handoff file in the same way, while the job itself is submitted by hand.
 
 A provider with an OpenAI-compatible API serves any chat role through the
 `openai_compatible` backend. A run config, for example a copy of
-`standard.json`, names the provider's address, its model, and a file that
+`default.json`, names the provider's address, its model, and a file that
 holds the key, which keeps the key out of the trace:
 
 ```json

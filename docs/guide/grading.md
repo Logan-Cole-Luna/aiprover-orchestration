@@ -57,12 +57,3 @@ Grades are appended to `results/<run>/grades.jsonl` and the grader's calls to
 on a usage limit stops the grading at once. `--compare` reports exact and
 within-one agreement of scores and agreement of failure categories with a
 file of reference grades.
-
-## Calibration
-
-On 57 reference units from ten runs, in both settings and including two
-proved and four failed prove-mode runs, the grader agreed with the reference
-grades on 79 percent of scores exactly and on 97 percent within one point,
-and on the level of 16 of 17 failures. Agreement was lowest for sketches (67
-percent exact, 92 percent within one), all on the reduction sketches of an
-open problem; grades of such sketches are read within one point.

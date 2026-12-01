@@ -60,18 +60,15 @@ claude                                             # once, then /login: hosted r
 scripts/systemd/install aiprover_query_server aiprover_paper_search   # run the web server and paper search as services
 ```
 
-| Option                             | Effect                                                                                     |
-| ---------------------------------- | ------------------------------------------------------------------------------------------ |
-| `--endpoint URL\|none`            | The AIProver model server, or none                                                         |
-| `--via HOST`, `--handoff FILE` | Reach the server through an SSH host; follow a cluster job's node and port in a file there |
-| `--search`                       | Download the arXiv index for `paper-search` (about 2 GB)                                 |
-| `--no-lean`                      | Skip the Lean build and the plugin installation                                            |
-| `--dry-run`                      | Print the steps and change nothing                                                         |
-
 The AIProver model is served with vLLM
 (`vendor/AIProver/AIProver_plugin/serve/serve_aiprover.sh <checkpoint>`); its FP8
-weights, about 112 GB and not in this repository, need well over 112 GB of
-GPU memory.
+weights, about 112 GB, are published as
+[prithwish-jana/aiprover-119b](https://huggingface.co/prithwish-jana/aiprover-119b)
+and need well over 112 GB of GPU memory. Hosted roles are billed by their
+provider, either through the subscription of the logged-in client or per
+token with an API key; `max_hosted_usd` bounds the spending of a run (50 USD
+in the provided configurations), and `aiprover.json` uses no hosted model.
+After setup, `setup.md` describes a first run on the bundled examples.
 
 ## 2. Web server
 
@@ -126,14 +123,6 @@ $PY -m aiprover_orchestration.orchestrator.run --run-id my_result --resume   # c
 $PY -m aiprover_orchestration.orchestrator.project run <name> --config configs/orchestrator/default.json   # prove a project's results in order
 ```
 
-| Flag                                     | Effect                                                                                                                                                                                          |
-| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `--config FILE`                        | Models of each role and the main options: `default.json` (Claude roles, AIProver prover; the page's defaults), `aiprover.json`, `claude.json`, `codex.json`, or `codex_aiprover.json` |
-| `--mode prove`                         | Withhold any given proof and prove the theorem                                                                                                                                                  |
-| `--library FILE --extend-library true` | Build on a library of earlier results, and add the proved result to it                                                                                                                          |
-| `--paper-search true`                  | Let the orchestrator search arXiv and read papers                                                                                                                                               |
-| `--max-hosted-usd X`                   | Budget of hosted-model spending for the run                                                                                                                                                     |
-
 ## 4. Claude Code skill
 
 `./setup` also installs the `aiprover-orchestrator` skill, which runs the
@@ -178,3 +167,27 @@ page uses `default.json` and the model server that `./setup` connects. The
 and access settings.
 A Slurm cluster that is the machine itself, where model servers and runs are
 jobs, is described in the [Slurm guide](docs/guide/slurm.md).
+
+## 7. Contributing and citation
+
+Problems and proposals are reported as issues of the repository. A change
+keeps the tests passing, which run without network, model servers, or GPUs:
+
+```bash
+aiprover/nix/tools/bin/python3 -m unittest discover -s tests -t .
+```
+
+Work that uses the orchestration cites the AIProver paper:
+
+```bibtex
+@article{jana2026aiprover,
+  title   = {{AIProver}: Agentic Auto-Formalization of Mathematical Research via
+             Certificate-Driven Evolving Harness},
+  author  = {Jana, Prithwish and Hoang, Viet Bach and Luna, Logan and Pati, Viresh and
+             Singirikonda, Akash and Xie, Cy and Carbone, Lisa and Chen, Wuyang and
+             Moreira, Walter and Stubbs, Joe and Vishwanath, Sriram and Ganesh, Vijay},
+  journal = {arXiv preprint arXiv:2610.05367},
+  year    = {2026},
+  url     = {https://arxiv.org/abs/2610.05367}
+}
+```

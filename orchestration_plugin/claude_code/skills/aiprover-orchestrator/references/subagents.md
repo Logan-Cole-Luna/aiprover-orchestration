@@ -26,10 +26,10 @@ filled with the values named; doubled braces `{{ }}` become single braces.
 <tool-use line>
 
 <role>
-{contents of $ROOT/aiprover_orchestration/roles/faithfulness checker.md}
+{contents of $ROOT/aiprover_orchestration/roles/checker.md}
 </role>
 
-{$P/templates/faithfulness checker.md with theorem_name = <slug> and
+{$P/templates/checker.md with theorem_name = <slug> and
  lean_code = the definitions and the theorem statement, as compiled}
 ```
 

@@ -69,8 +69,39 @@ subscription. A role that reaches a usage limit waits for the reset, and the
 run continues. Check the login:
 
 ```bash
-aiprover/nix/tools/bin/python3 -m aiprover_orchestration.agents.claude_cli --probe claude-opus-5-5
+aiprover/nix/tools/bin/python3 -m aiprover_orchestration.agents.claude_cli --probe <model>
 ```
+
+## First run
+
+The bundled dataset `data/examples.jsonl` holds two elementary problems. The
+first is formalized and proved with the default configuration, or with
+`claude.json` after `./setup --endpoint none`:
+
+```bash
+aiprover/nix/tools/bin/python3 -m aiprover_orchestration.orchestrator.run \
+    --dataset data/examples.jsonl --problem-uuid Example_OddSum --run-id first_run
+```
+
+The run prints its stages and ends with a status; `proved` means that the Lean
+file passed every check and the reviewer found it faithful. Its records lie in
+`results/first_run/`: `summary.json` with the status, the checks, and the
+usage of each model, `trace.json` with every step, from which `--resume`
+continues and the page's replay draws, and the verified Lean files, whose
+`#print axioms` output lists only `propext`, `Classical.choice`, and
+`Quot.sound`.
+
+## Troubleshooting
+
+`bash orchestration_plugin/setup.sh doctor` repeats the checks of the
+installation and names each failing one. A failing Lean sandbox means a Linux
+kernel older than 6.7, or a container that withholds Landlock; Lean is never
+run without the sandbox. A model server that `./setup` reports as unreachable
+is reached through an SSH host with `--via HOST`, and one that requires a key
+receives it with `--api-key KEY`. A run whose hosted roles fail with a login
+error needs the client's login again (`claude` with `/login`, or
+`codex login`). A run interrupted for any reason continues from its trace with
+`--run-id <id> --resume`.
 
 ## AIProver model server
 
@@ -87,9 +118,9 @@ science categories cs.LO, cs.FL, cs.CC, and cs.DM, each with its own resumable
 stamp. To build or extend it:
 
 ```bash
-python -m aiprover_orchestration.search.arxiv_index model data/arxiv_index    # the embedding model
-python -m aiprover_orchestration.search.arxiv_index harvest data/arxiv_index  # arXiv metadata, resumable
-python -m aiprover_orchestration.search.arxiv_index build data/arxiv_index    # embeds new or changed papers
+aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.arxiv_index model data/arxiv_index    # the embedding model
+aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.arxiv_index harvest data/arxiv_index  # arXiv metadata, resumable
+aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.arxiv_index build data/arxiv_index    # embeds new or changed papers
 ```
 
 The Mathlib index, which gives the prover semantic search over the pinned

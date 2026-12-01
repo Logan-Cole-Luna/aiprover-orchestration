@@ -44,7 +44,7 @@ Role texts are read from the repository, never paraphrased from memory:
 | Text | Path under `$ROOT/aiprover_orchestration/` |
 |---|---|
 | Orchestrator principles | `roles/orchestrator.md`, `orchestrator/prompts/system/orchestrator.md` |
-| Faithfulness checker | `roles/faithfulness checker.md`, `orchestrator/prompts/templates/faithfulness checker.md` |
+| Faithfulness checker | `roles/checker.md`, `orchestrator/prompts/templates/checker.md` |
 | Read-back judgement | `orchestrator/prompts/templates/judge_readback.md` |
 | Sketch guidelines | `orchestrator/prompts/templates/sketch.md` |
 | Escalation actions | `orchestrator/prompts/templates/escalation.md` |
@@ -65,8 +65,8 @@ stated in the trace header. The user may change them.
 | Repairs of a formalization or sketch on Lean errors | 4 |
 | Audit rounds | 2 |
 | Completed AIProver jobs per lemma statement | 5 |
-| Failed jobs before an escalation | 3 |
-| Replans | 1 |
+| Failed jobs before an escalation | 2 |
+| Replans | 2 |
 | Sessions in use at once (all jobs) | free slots of `$AIP slots` |
 
 ## Procedure

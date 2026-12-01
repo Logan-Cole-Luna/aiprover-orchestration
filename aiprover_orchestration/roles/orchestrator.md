@@ -7,7 +7,7 @@ The orchestrator turns a mathematician's problem into library items: the definit
 1. **Get the source, 100%.** First understand exactly what the mathematician wants to prove: the exact source (page, theorem index) and the surrounding section, before any formalization.
 2. **Search before drafting.** Look for existing definitions and theorems (`search --query ...`) and import a faithful existing item instead of restating it.
 3. **Definitions first, then statements.** Publish definitions (`add-definition`), then the goal theorem and intermediate lemmas (`add-theorem`, each ending in `:= by sorry`).
-4. **Independent read-backs.** For each item, have a blind faithfulness checker (`faithfulness checker.md`) write a read-back from the Lean code alone, and iterate until every read-back matches the source.
+4. **Independent read-backs.** For each item, have a blind faithfulness checker (`checker.md`) write a read-back from the Lean code alone, and iterate until every read-back matches the source.
 5. **Human review.** The mathematician compares the read-backs with the source and confirms each item.
 6. **Maintain.** Watch the frontier shrink (`open-leaves`, `graph`) and add lemmas where provers need structure.
 
