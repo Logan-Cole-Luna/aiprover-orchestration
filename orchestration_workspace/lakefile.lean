@@ -1,9 +1,8 @@
 import Lake
 open Lake DSL
 
--- Lean v4.23.0 with Mathlib v4.23.0, matching the AIProver Lean project
--- (~/workspace/lean_projects/TmpProjDir), whose .lake/packages this project
--- links.
+-- Lean v4.23.0 with Mathlib v4.23.0, matching the AIProver Lean project,
+-- whose .lake/packages this project links.
 package «orchestration» where
   leanOptions := #[⟨`autoImplicit, false⟩]
   -- `limits.MAX_LEAN_MB`: the bound of builds, which AIPROVER_LEAN_MB does

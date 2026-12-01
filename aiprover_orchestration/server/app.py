@@ -496,7 +496,7 @@ PAGES = {
     "user": Page(
         PERSONAL_GROUPS if PER_USER else (model_servers.PERSISTENT_GROUP,),
         versions=(model_servers.PERSISTENT_GROUP,),
-        datasets=("open_problems.jsonl", "openai_math.jsonl"),
+        datasets=("examples.jsonl",),
         defaults={
             "subagent": {"provider": "aiprover", "model": model_servers.PERSISTENT_GROUP, "effort": ""}
         },

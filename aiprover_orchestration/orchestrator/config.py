@@ -240,7 +240,7 @@ class Config:
     paper_search: bool = False
     paper_search_before: str = ""
     # Accept proofs by `bv_decide`, which check a SAT certificate by compiled
-    # evaluation and so add the compiler axioms (sat_search.md).
+    # evaluation and so add the compiler axioms.
     bv_decide: bool = False
     # Give the orchestrator `sat-solve` (sat/sat_solve.py), which explores
     # finite spaces: sweeps of sizes, counts, and case splits. Its answers

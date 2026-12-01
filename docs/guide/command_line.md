@@ -11,7 +11,7 @@ RUN="$PY -m aiprover_orchestration.orchestrator.run --config configs/orchestrato
 
 # A problem from a dataset: a JSONL file of rows with `uuid`,
 # `informal_statement`, and `informal_proof`.
-$RUN --dataset data/openai_math.jsonl --problem-uuid OpenAIMath_164_HindmanDistinctExpressions
+$RUN --dataset data/examples.jsonl --problem-uuid Example_OddSum
 
 # A problem given as files: formalize the given proof.
 $RUN --statement statement.tex --proof proof.tex --run-id my_result
@@ -53,8 +53,8 @@ all. The most used:
 | `--sketch-approval true` | Stop after the proof plan for review; on resume, `--sketch-approval false` approves (`--sketch-guidance TEXT` adds comments), and `--sketch-feedback TEXT --plan-revision N` asks for a revision |
 | `--write-reports true` | Write the report, informal proof, and blueprint (also on resume) |
 | `--paper-search true` | The orchestrator may search arXiv and read papers |
-| `--bv-decide true` | Proofs may use `bv_decide`, which checks a SAT certificate by compiled evaluation and so trusts the compiler ([SAT search](../../sat_search.md)) |
-| `--sat-search true` | The orchestrator may explore finite spaces with a SAT solver: sweeps of sizes, counts of solutions, and case splits ([SAT search](../../sat_search.md)) |
+| `--bv-decide true` | Proofs may use `bv_decide`, which checks a SAT certificate by compiled evaluation and so trusts the compiler |
+| `--sat-search true` | The orchestrator may explore finite spaces with a SAT solver: sweeps of sizes, counts of solutions, and case splits |
 | `--investigation-usd 30` | In mode prove, a sandboxed session with Python, `lean-check`, and the orchestrator's `source_dir` explores the problem before the draft, within this spend limit; the draft receives its report (`investigation.md`) |
 | `--workers N` | Prover chains per lemma |
 | `--aiprover-attempts-per-lemma N` | Failed AIProver jobs before a lemma statement is given up |

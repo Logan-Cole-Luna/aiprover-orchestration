@@ -628,7 +628,7 @@ def main() -> None:
     batch.add_argument("--proof", type=Path, help="informal proof (file)")
     batch.add_argument("--formal-statement", type=Path, help="Lean statement (file; mode prove)")
     batch.add_argument("--library", default="", help="library of verified results to build on (libraries.py)")
-    batch.add_argument("--dataset", default=str(DATA_DIR / "openai_math.jsonl"))
+    batch.add_argument("--dataset", default=str(DATA_DIR / "examples.jsonl"))
     batch.add_argument("--config", help="run config [the site's served config]")
     batch.add_argument("--group", default="", help="GPU group [the site's default group]")
     batch.add_argument("--checkpoint", default="trained", help="version of cluster.checkpoints for a new server")

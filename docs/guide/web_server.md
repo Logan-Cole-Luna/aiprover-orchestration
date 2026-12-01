@@ -235,8 +235,7 @@ finite spaces with a SAT solver", the orchestrator may run `sat-solve`, which
 decides a propositional formula with CaDiCaL, the solver shipped with the Lean
 toolchain, and covers what `bv_decide` does not: a sweep over sizes, a count
 of solutions, and the timing of the cases of a split. Its answers enter the run
-only through Lean, and each call is recorded in the run's `sat_search.jsonl`
-([SAT search](../../sat_search.md)).
+only through Lean, and each call is recorded in the run's `sat_search.jsonl`.
 
 Where Singular is installed (the Nix profile includes it; elsewhere, the
 variable `SINGULAR` names the executable, or `Singular` is found on the search

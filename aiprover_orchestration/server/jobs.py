@@ -65,7 +65,7 @@ from .model_servers import run_command
 DATABASE = STATE_DIR / "jobs.db"
 PROBLEM_DIR = STATE_DIR / "problems"
 # Every JSONL file in data/ is offered as a source of problems.
-DATASET = DATA_DIR / "val_JiatuBook_unlabelled.jsonl"
+DATASET = DATA_DIR / "examples.jsonl"
 # The run configuration of the page, before the selected models: the site's,
 # else the generic one, whose prover uses the model server of ./setup.
 CONFIG = ROOT / SITE.get("served_config", "configs/orchestrator/default.json")

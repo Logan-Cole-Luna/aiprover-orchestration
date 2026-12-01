@@ -1,6 +1,9 @@
 # Credentials
 credentials.json
 configs/server/tokens.json
+.env
+*.key
+*.pem
 
 # Lean build output and generated library modules
 .lake/
@@ -48,7 +51,7 @@ lean_releases/
 /aiprover
 /lean_releases
 data/*
-!data/openai_math.jsonl
+!data/examples.jsonl
 analysis/
 
 # Python
@@ -61,30 +64,49 @@ __pycache__/
 .idea/
 .DS_Store
 
+# Working notes, drafts, and the private benchmark: only the README is a
+# document at the root.
+/*.md
+!/README.md
+/*.html
+icml*/
+benchmark/
+tests/test_benchmark.py
+
 # Misc
-CLAUDE.md
 docs/*
 !docs/figures/
+docs/figures/*
+!docs/figures/orchestration_overview.png
+!docs/figures/project_overview.png
 
 # Runtime state of per-user servers (scripts/user/aiprover-server).
 users/
 
-# Records of benchmark runs
-benchmark/runs/
-
-# Settings of one deployment (configs/site.example.json), and the files that
-# belong to a particular site: its cluster's harness configs, run configs,
-# scripts, and services.
+# Settings of one deployment (configs/site.example.json). A site's own harness
+# configs, run configs, scripts, and services sit beside the generic ones,
+# which alone are tracked.
 configs/site.json
 configs/site.env
-configs/aiprover/dgx.toml
-configs/aiprover/s3*.toml
-configs/aiprover/vista*.toml
-configs/orchestrator/aiprover_vista*.json
-configs/orchestrator/gpu_hardware.json
-scripts/vista/
-scripts/stampede3/
-scripts/systemd/aiprover_reasoning_proxy*.service
-scripts/systemd/aiprover_share_results.*
+configs/aiprover/*
+!configs/aiprover/slurm.toml
+configs/orchestrator/*
+!configs/orchestrator/aiprover.json
+!configs/orchestrator/claude.json
+!configs/orchestrator/codex.json
+!configs/orchestrator/codex_aiprover.json
+!configs/orchestrator/default.json
+!configs/orchestrator/orchestrator_phases.json
+!configs/orchestrator/orchestrator_phases_economy.json
+scripts/*
+!scripts/export_guide.js
+!scripts/slurm/
+!scripts/systemd/
+!scripts/user/
+scripts/systemd/*
+!scripts/systemd/install
+!scripts/systemd/aiprover_mathlib_index.service
+!scripts/systemd/aiprover_paper_search.service
+!scripts/systemd/aiprover_query_server.service
 # The guides of the README's sections.
 !docs/guide/

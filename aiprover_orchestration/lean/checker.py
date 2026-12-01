@@ -31,7 +31,7 @@ from .text import strip_comments
 STANDARD_AXIOMS = {"propext", "Classical.choice", "Quot.sound"}
 # Axioms of compiled evaluation. `bv_decide` adds them when it checks a SAT
 # solver's certificate with the verified checker of the standard library; a
-# run with the option `bv_decide` accepts them (sat_search.md).
+# run with the option `bv_decide` accepts them.
 COMPILER_AXIOMS = {"Lean.ofReduceBool", "Lean.trustCompiler"}
 
 # Keywords of commands that declare or extend, reserved by Lean: a bare

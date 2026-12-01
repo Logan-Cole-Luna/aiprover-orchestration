@@ -642,7 +642,6 @@ class Orchestration(
                 with self._timed("sketch"):
                     sketch = self.replan(form, sketch)
                 replans_used += not refuted
-            self._export_jiatu_row(standalone)
             # A verified proof stands even if the review or the report cannot
             # be completed; its status then says so.
             summary["status"] = "review_flagged"
@@ -761,14 +760,3 @@ class Orchestration(
         write_atomic(self.result_dir / "summary.json", json.dumps(summary, indent=2))
         self.trace.finish({key: summary.get(key) for key in OUTCOME_FIELDS})
 
-    def _export_jiatu_row(self, standalone: str) -> None:
-        """Write the result in the JiatuBook `_output.jsonl` format for
-        evaluate.py."""
-        row = dict(self.row)
-        row["INFERENCE_DONE"] = True
-        row["LLM_Output#1"] = f"```lean4\n{standalone}```"
-        path = (
-            self.result_dir
-            / "orchestration-zeroShot-val_JiatuBook_unlabelled_output.jsonl"
-        )
-        path.write_text(json.dumps(row) + "\n")

@@ -102,10 +102,8 @@ fix. The skill runs `aiprover doctor` itself before every run.
 Restart the Claude Code app (or VS Code). `/plugin` lists
 `aiprover-orchestration`. Open the repository and ask for a problem to be run
 with the aiprover-orchestrator skill: by uuid of `data/*.jsonl`, or with an
-informal statement and proof. `data/openai_math.jsonl` (five problems of the
-OpenAI math release) is in git as a sample set, for example
-`OpenAIMath_164_HindmanDistinctExpressions`; copy other problem files to a
-new device. Results are written to `results/<run_id>/`.
+informal statement and proof. `data/examples.jsonl` holds example problems,
+for example `Example_OddSum`; other problem files are copied to `data/`. Results are written to `results/<run_id>/`.
 
 To change the endpoint later, run `./setup --endpoint ... --no-lean` (connect
 and doctor only), or edit `endpoint.toml` and run `setup.sh endpoint doctor`.

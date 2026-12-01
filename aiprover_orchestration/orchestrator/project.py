@@ -524,7 +524,7 @@ def main() -> None:
     run = actions.add_parser("run", help="prove the members without a run, in order")
     run.add_argument("name")
     run.add_argument("--config", type=Path, required=True)
-    run.add_argument("--dataset", type=Path, default=HOME_DIR / "data" / "openai_math.jsonl")
+    run.add_argument("--dataset", type=Path, default=HOME_DIR / "data" / "examples.jsonl")
     task = actions.add_parser("task", help="research, explore, review the strategy, or write the paper")
     task.add_argument("name")
     task.add_argument("kind", choices=("research", "explore", "review", "paper"))

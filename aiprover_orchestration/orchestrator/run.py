@@ -1,9 +1,9 @@
-"""Run one orchestration on a JiatuBook problem.
+"""Run one orchestration on a problem of a dataset or a given statement.
 
 Example:
     python -m aiprover_orchestration.orchestrator.run \\
         --config configs/orchestrator/claude.json \\
-        --problem-uuid JiatuBook_BoundedArithmetic_000004
+        --problem-uuid Example_OddSum
     python -m aiprover_orchestration.orchestrator.run --run-id <run_id> --resume
 
 A run that stops on an infrastructure failure (a model call failing after all
@@ -31,9 +31,8 @@ from .config import LEAN_ENVIRONMENT, Config, current_names
 from .pipeline import Orchestration
 from .trace import Trace
 
-# JiatuBook validation split, copied from PartitionAndProve
-# (`feature/SAM:JiatuBookFormalization/dataset/`).
-DATASET = DATA_DIR / "val_JiatuBook_unlabelled.jsonl"
+# The bundled example problems.
+DATASET = DATA_DIR / "examples.jsonl"
 DEFAULT_CONFIG = CONFIG_DIR / "orchestrator" / "default.json"
 
 
@@ -154,7 +153,7 @@ def given_problem(args: argparse.Namespace) -> dict:
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument(
-        "--problem-uuid", default="JiatuBook_BoundedArithmetic_000004"
+        "--problem-uuid", default="Example_OddSum"
     )
     parser.add_argument("--dataset", type=Path, default=DATASET)
     # A problem given as files instead of a dataset row, as the page submits it.

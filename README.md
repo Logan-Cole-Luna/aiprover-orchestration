@@ -119,7 +119,7 @@ RUN="$PY -m aiprover_orchestration.orchestrator.run --config configs/orchestrato
 
 $RUN --statement statement.tex --proof proof.tex --run-id my_result   # formalize a given theorem and proof
 $RUN --statement statement.tex --mode prove --run-id my_result        # prove a theorem without a given proof
-$RUN --dataset data/openai_math.jsonl --problem-uuid <uuid>           # a problem from a dataset
+$RUN --dataset data/examples.jsonl --problem-uuid <uuid>           # a problem from a dataset
 $PY -m aiprover_orchestration.orchestrator.run --run-id my_result --resume   # continue a stopped run
 $PY -m aiprover_orchestration.orchestrator.project run <name> --config configs/orchestrator/default.json   # prove a project's results in order
 ```
@@ -137,7 +137,7 @@ $PY -m aiprover_orchestration.orchestrator.project run <name> --config configs/o
 `./setup` also installs the `aiprover-orchestrator` skill, which runs the
 orchestration inside Claude Code with the session's agent as orchestrator.
 Open the repository and ask, for example,
-`/aiprover-orchestration:aiprover-orchestrator Run OpenAIMath_011_TotientFibersFromSmoothShiftedPrimes from data/openai_math.jsonl`
+`/aiprover-orchestration:aiprover-orchestrator Run Example_OddSum from data/examples.jsonl`
 ([orchestration_plugin/README.md](orchestration_plugin/README.md)).
 
 ## 5. Layout
