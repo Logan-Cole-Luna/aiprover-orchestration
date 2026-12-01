@@ -22,14 +22,14 @@ which it resumes after an interruption and can be replayed step by step.
 detail. The web server and the command line run the same pipeline, on Lean
 v4.23.0 and Mathlib v4.23.0.
 
-| Section | Contents | Guide |
-| --- | --- | --- |
-| [1. Setup](#1-setup) | Installation, model server, search, services | [setup](docs/guide/setup.md), [models](docs/guide/models.md) |
-| [2. Web server](#2-web-server) | Runs, blueprints, projects on the page | [web server](docs/guide/web_server.md) |
-| [3. Command line](#3-command-line) | The same runs and projects without the server, and grading of recorded runs | [command line](docs/guide/command_line.md), [grading](docs/guide/grading.md) |
-| [4. Claude Code skill](#4-claude-code-skill) | The session's agent as orchestrator | [plugin](orchestration_plugin/README.md) |
-| [5. Layout](#5-layout) | Repository structure | |
-| [6. Configuration](#6-configuration) | Backends, deployment settings, limits | [configuration](docs/guide/configuration.md) |
+| Section                                     | Contents                                                                    | Guide                                                                      |
+| ------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
+| [1. Setup](#1-setup)                         | Installation, model server, search, services                                | [setup](docs/guide/setup.md), [models](docs/guide/models.md)                 |
+| [2. Web server](#2-web-server)               | Runs, blueprints, projects on the page                                      | [web server](docs/guide/web_server.md)                                      |
+| [3. Command line](#3-command-line)           | The same runs and projects without the server, and grading of recorded runs | [command line](docs/guide/command_line.md), [grading](docs/guide/grading.md) |
+| [4. Claude Code skill](#4-claude-code-skill) | The session's agent as orchestrator                                         | [plugin](orchestration_plugin/README.md)                                    |
+| [5. Layout](#5-layout)                       | Repository structure                                                        |                                                                            |
+| [6. Configuration](#6-configuration)         | Backends, deployment settings, limits                                       | [configuration](docs/guide/configuration.md)                                |
 
 ![Orchestration overview](docs/figures/orchestration_overview.png)
 
@@ -58,13 +58,13 @@ claude                                             # once, then /login: hosted r
 scripts/systemd/install aiprover_query_server aiprover_paper_search   # run the web server and paper search as services
 ```
 
-| Option | Effect |
-| --- | --- |
-| `--endpoint URL\|none` | The AIProver model server, or none |
+| Option                             | Effect                                                                                     |
+| ---------------------------------- | ------------------------------------------------------------------------------------------ |
+| `--endpoint URL\|none`            | The AIProver model server, or none                                                         |
 | `--via HOST`, `--handoff FILE` | Reach the server through an SSH host; follow a cluster job's node and port in a file there |
-| `--search` | Download the arXiv index for `paper-search` (1.6 GB) |
-| `--no-lean` | Skip the Lean build and the plugin installation |
-| `--dry-run` | Print the steps and change nothing |
+| `--search`                       | Download the arXiv index for `paper-search` (about 2 GB)                                 |
+| `--no-lean`                      | Skip the Lean build and the plugin installation                                            |
+| `--dry-run`                      | Print the steps and change nothing                                                         |
 
 The AIProver model is served with vLLM
 (`AIProver/AIProver_plugin/serve/serve_aiprover.sh <checkpoint>`); its FP8
@@ -124,13 +124,13 @@ $PY -m aiprover_orchestration.orchestrator.run --run-id my_result --resume   # c
 $PY -m aiprover_orchestration.orchestrator.project run <name> --config configs/orchestrator/default.json   # prove a project's results in order
 ```
 
-| Flag | Effect |
-| --- | --- |
-| `--config FILE` | Models of each role and the main options: `default.json` (Claude roles, AIProver prover; the page's defaults), `aiprover.json`, `claude.json`, `codex.json`, or `codex_aiprover.json` |
-| `--mode prove` | Withhold any given proof and prove the theorem |
-| `--library FILE --extend-library true` | Build on a library of earlier results, and add the proved result to it |
-| `--paper-search true` | Let the orchestrator search arXiv and read papers |
-| `--max-hosted-usd X` | Budget of hosted-model spending for the run |
+| Flag                                     | Effect                                                                                                                                                                                          |
+| ---------------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `--config FILE`                        | Models of each role and the main options: `default.json` (Claude roles, AIProver prover; the page's defaults), `aiprover.json`, `claude.json`, `codex.json`, or `codex_aiprover.json` |
+| `--mode prove`                         | Withhold any given proof and prove the theorem                                                                                                                                                  |
+| `--library FILE --extend-library true` | Build on a library of earlier results, and add the proved result to it                                                                                                                          |
+| `--paper-search true`                  | Let the orchestrator search arXiv and read papers                                                                                                                                               |
+| `--max-hosted-usd X`                   | Budget of hosted-model spending for the run                                                                                                                                                     |
 
 ## 4. Claude Code skill
 
