@@ -1,4 +1,4 @@
-"""Semantic search over arXiv math abstracts, and the text of papers, for the
+"""Semantic search over arXiv abstracts (search/arxiv_index.py), and the text of papers, for the
 `paper-search` command (search/paper_search.py).
 
     python -m aiprover_orchestration.search.papers \\

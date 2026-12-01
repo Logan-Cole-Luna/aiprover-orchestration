@@ -1,4 +1,4 @@
-"""The `paper-search` command of agents with tools: search arXiv math
+"""The `paper-search` command of agents with tools: search arXiv
 abstracts, or read a paper, through the local paper service (search/papers.py).
 Standard library only; run with `python3 -I`.
 

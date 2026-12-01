@@ -234,7 +234,7 @@ class Config:
     # Keep AIProver sessions off the internet (lean/offline.py), for problems
     # whose answer may be published.
     aiprover_offline: bool = False
-    # Give the orchestrator `paper-search` (search/papers.py) over arXiv math
+    # Give the orchestrator `paper-search` (search/papers.py) over arXiv
     # abstracts and papers, hiding those submitted from `paper_search_before`
     # (YYYY-MM-DD), the cutoff of a benchmark taken from arXiv.
     paper_search: bool = False

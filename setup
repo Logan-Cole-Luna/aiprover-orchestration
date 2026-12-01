@@ -23,7 +23,7 @@
 #   --dry-run            print what would happen; change nothing
 #   --no-lean            skip the Lean build and the plugin installation (to change the endpoint)
 #   --search             also build the search services' virtualenv (CPU torch) and download the
-#                        prebuilt arXiv index into data/arxiv_index (about 1.6 GB)
+#                        prebuilt arXiv index into data/arxiv_index (about 2 GB)
 #   --installer official|determinate
 #
 # Steps: check the platform; fetch the submodules; find Nix, or offer to install it; build the

@@ -224,6 +224,24 @@ def open_commands(lean_text: str) -> list[str]:
     return list(dict.fromkeys(argument for argument in arguments if argument))
 
 
+def top_level_opens(lean_text: str) -> list[str]:
+    """The namespaces opened for the rest of the file outside any namespace
+    or section: what a file importing it must open again to read it alike.
+    An `open ... in` scopes one declaration and is not one of them."""
+    depth, opened = 0, []
+    for line in strip_comments(lean_text).splitlines():
+        # Each of these blocks is closed by an `end`.
+        if re.match(r"(?:noncomputable\s+)?(?:namespace|section|mutual)\b", line):
+            depth += 1
+        elif re.match(r"end\b", line):
+            depth = max(depth - 1, 0)
+        elif depth == 0 and (found := re.fullmatch(r"open((?:\s+[\w.]+)+)\s*", line)):
+            words = found[1].split()
+            if words[-1] != "in":
+                opened.append(" ".join(words))
+    return list(dict.fromkeys(opened))
+
+
 def file_scoped(preamble: str) -> str:
     """Rewrite `open X in` / `set_option o v in` as file-level commands.
 

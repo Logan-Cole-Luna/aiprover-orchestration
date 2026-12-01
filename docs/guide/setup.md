@@ -46,7 +46,7 @@ for one.
 | `--api-key KEY` | Bearer token of the model server, for a direct connection |
 | `--timeout SEC` | Wall clock of one AIProver session (default 5400) |
 | `--max-turns N` | Turn budget of one AIProver session (default 200) |
-| `--search` | Build the search virtualenv (CPU torch) and download the arXiv index (1.6 GB) |
+| `--search` | Build the search virtualenv (CPU torch) and download the arXiv index (about 2 GB) |
 | `--lean-project PATH` | Use an existing Lean project instead of `aiprover/lean_project` |
 | `--harness PATH` | Use an AIProver harness checkout instead of the `AIProver/` submodule; kept until given again |
 | `--no-lean` | Skip the Lean build and the plugin installation |
@@ -79,7 +79,9 @@ serving it, connecting it, and using chat models of other providers.
 
 `--search` downloads the prebuilt arXiv index
 ([LoganLuna/aiprover-arxiv-math-index](https://huggingface.co/datasets/LoganLuna/aiprover-arxiv-math-index))
-into `data/arxiv_index`. To build or extend it instead:
+into `data/arxiv_index`. It covers the math set; `harvest` adds the computer
+science categories cs.LO, cs.FL, cs.CC, and cs.DM, each with its own resumable
+stamp. To build or extend it:
 
 ```bash
 python -m aiprover_orchestration.search.arxiv_index model data/arxiv_index    # the embedding model

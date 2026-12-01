@@ -1,14 +1,14 @@
-"""The index of arXiv math abstracts that `paper-search` searches
+"""The index of arXiv abstracts that `paper-search` searches
 (search/papers.py), from arXiv's public metadata (CC0) over OAI-PMH.
 
     python -m aiprover_orchestration.search.arxiv_index model data/arxiv_index
     python -m aiprover_orchestration.search.arxiv_index harvest data/arxiv_index
     python -m aiprover_orchestration.search.arxiv_index build data/arxiv_index
 
-`model` saves the embedding model. `harvest` appends the records of the math
-set to records.jsonl one month of changes at a time, and keeps the last month
-completed in harvested.txt, so an interrupted harvest resumes there and a
-monthly refresh asks only for the latest changes. `build` writes
+`model` saves the embedding model. `harvest` appends the records of each set
+in SETS to records.jsonl one month of changes at a time, and keeps the last
+month completed for each set in its stamp file, so an interrupted harvest
+resumes there and a monthly refresh asks only for the latest changes. `build` writes
 documents.jsonl (one record per paper, the latest), embeddings.npy (title
 and abstract, one row per document), and the BM25 keyword index (bm25_*),
 embedding only papers that are new or changed since the previous build.
@@ -36,6 +36,10 @@ MODEL = "BAAI/bge-small-en-v1.5"
 MODEL_DIR = "bge-small-en-v1.5"
 # The earliest change date of arXiv's OAI-PMH records.
 FIRST_DAY = date(2007, 5, 1)
+# Mathematics, and the computer science categories that hold mathematical
+# results: logic, formal languages, computational complexity, and discrete
+# mathematics. A paper listed in several sets is kept once by `build`.
+SETS = ("math", "cs:cs:LO", "cs:cs:FL", "cs:cs:CC", "cs:cs:DM")
 ATTEMPTS = 10
 BATCH = 128
 THREADS = 16
@@ -92,16 +96,27 @@ def months(first: date, last: date):
         first = following
 
 
+def stamp(folder: Path, spec: str) -> Path:
+    """The file holding the last month harvested of a set; harvested.txt
+    for the math set, as in indexes built before the other sets."""
+    return folder / ("harvested.txt" if spec == "math" else f"harvested_{spec.split(':')[-1]}.txt")
+
+
 def harvest(folder: Path) -> None:
+    for spec in SETS:
+        harvest_set(folder, spec)
+
+
+def harvest_set(folder: Path, spec: str) -> None:
     folder.mkdir(parents=True, exist_ok=True)
-    stamp = folder / "harvested.txt"
+    stamp_file = stamp(folder, spec)
     first = FIRST_DAY
-    if stamp.exists():
-        first = date.fromisoformat(stamp.read_text().strip()) + timedelta(days=1)
+    if stamp_file.exists():
+        first = date.fromisoformat(stamp_file.read_text().strip()) + timedelta(days=1)
     count = 0
     with open(folder / "records.jsonl", "a") as out:
         for start, end in months(first, date.today() - timedelta(days=1)):
-            query = {"verb": "ListRecords", "metadataPrefix": "arXiv", "set": "math",
+            query = {"verb": "ListRecords", "metadataPrefix": "arXiv", "set": spec,
                      "from": start.isoformat(), "until": end.isoformat()}  # fmt: skip
             while query:
                 found, token = records(fetch(query))
@@ -110,8 +125,8 @@ def harvest(folder: Path) -> None:
                 query = token and {"verb": "ListRecords", "resumptionToken": token}
                 time.sleep(REQUEST_INTERVAL)
             out.flush()
-            stamp.write_text(f"{end.isoformat()}\n")
-            print(f"{end}: {count} records", flush=True)
+            stamp_file.write_text(f"{end.isoformat()}\n")
+            print(f"{spec} {end}: {count} records", flush=True)
 
 
 def save_model(folder: Path) -> None:

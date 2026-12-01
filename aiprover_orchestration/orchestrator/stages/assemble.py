@@ -19,6 +19,7 @@ revised when no lemma is responsible.
 from ...agents.base import AgentCallError
 from ...lean import checker
 from ...lean.layout import module_name, module_path
+from ...lean.text import top_level_opens
 from ...paths import LEAN_IMPORT, LIBRARY_IMPORTS
 from ..config import MAIN_NAME
 from ..structures import Formalization, Sketch, refers_to
@@ -152,17 +153,21 @@ class AssembleStage:
         thm_module = module_name("theorem", self.slug)
         sol_module = module_name("solution", self.slug)
         check_module = module_name("check", self.slug)
+        # An `open` does not reach the files that import the definitions,
+        # whereas the standalone file keeps it in scope; each file repeats it.
+        opens = "".join(f"open {line}\n" for line in top_level_opens(form.definitions))
+        preamble = opens + form.preamble
         files = {
             # A package library is imported by every file of the run.
             def_module: f"import {LEAN_IMPORT}\n{LIBRARY_IMPORTS}\n{form.definitions}\n",
             thm_module: (
-                f"import {def_module}\n\n{form.preamble}\n\n"
+                f"import {def_module}\n\n{preamble}\n\n"
                 f"{form.statement}\n"
             ),
-            sol_module: f"import {def_module}\n\n{form.preamble}\n\n{body}\n",
+            sol_module: f"import {def_module}\n\n{preamble}\n\n{body}\n",
             check_module: (
                 f"import {thm_module}\nimport {sol_module}\n\n"
-                f"{form.preamble}\n\n"
+                f"{preamble}\n\n"
                 f"example : type_of% @{form.theorem_name} := "
                 f"@{MAIN_NAME}\n\n"
                 f"#print axioms {MAIN_NAME}\n"

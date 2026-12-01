@@ -2,6 +2,7 @@
 
     python3 benchmark/run.py PROBLEM [--condition no_lean] [--repeat 0]
         [--model ID] [--prompt-file FILE] [--continue-from RUN_DIR]
+        [--attach LIBRARY.lean]
 
 The record lies in benchmark/runs/<problem>/<condition>/r<repeat>/: the
 prompt, a manifest, the transcript, the result, and the session's files in
@@ -112,6 +113,18 @@ def prepare(run: Path, lean: bool, source: str = "", papers: bool = False) -> No
         (run / "work/.lake/packages").symlink_to(PACKAGES)
 
 
+def attach(run: Path, library: Path) -> None:
+    """A Lean library that the session imports as `Library`, compiled before
+    the session starts."""
+    shutil.copy(library, run / "work/Library.lean")
+    (run / "work/.lake/build/lib/lean").mkdir(parents=True)
+    subprocess.run(
+        ["lake", "env", "lean", "-o", ".lake/build/lib/lean/Library.olean",
+         "Library.lean"],
+        cwd=run / "work", check=True, capture_output=True,
+    )  # fmt: skip
+
+
 def session(run: Path, prompt: str, condition: dict, binary: str) -> int:
     """Run the CLI under confine.py; its exit code."""
     command = [
@@ -178,6 +191,7 @@ def main() -> None:
     parser.add_argument("--model", default="")
     parser.add_argument("--prompt-file", default="")
     parser.add_argument("--continue-from", default="")
+    parser.add_argument("--attach", default="", help="Lean library to import")
     options = parser.parse_args()
     condition = read_json(HERE / "conditions.json")[options.condition]
     if options.model:
@@ -200,6 +214,8 @@ def main() -> None:
         entry.get("source", ""),
         condition.get("paper_search", False),
     )
+    if options.attach:
+        attach(run, Path(options.attach).resolve())
     if options.continue_from:
         previous = Path(options.continue_from).resolve()
         # Everything the session made, without the fresh copies of prepare.
@@ -222,6 +238,8 @@ def main() -> None:
         "condition": condition,
         "repeat": options.repeat,
         "continues": options.continue_from,
+        "attach_sha256": options.attach and hashlib.sha256(
+            Path(options.attach).read_bytes()).hexdigest(),
         "prompt_sha256": hashlib.sha256(prompt.encode()).hexdigest(),
         "claude_cli": Path(binary).name,
         "started": time.strftime("%Y-%m-%dT%H:%M:%S%z"),

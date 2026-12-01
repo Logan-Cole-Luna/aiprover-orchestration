@@ -122,5 +122,45 @@
   "dataset": "temp/gurevic/gurevic4_row.jsonl",
   "uuid": "gurevic4",
   "source": "temp/gurevic/context"
+ },
+ "Chev_Q1": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_Q1"
+ },
+ "Chev_Q2": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_Q2"
+ },
+ "Chev_Q3": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_Q3"
+ },
+ "Chev_Q4": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_Q4"
+ },
+ "Chev_Q5": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_Q5"
+ },
+ "Chev_Q6": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_Q6"
+ },
+ "Chev_K1": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_K1"
+ },
+ "Chev_K2": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_K2"
+ },
+ "Chev_K3": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_K3"
+ },
+ "Chev_T37": {
+  "dataset": "data/chevalley_replication.jsonl",
+  "uuid": "Chev_T37"
  }
 }
