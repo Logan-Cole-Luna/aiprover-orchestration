@@ -509,7 +509,13 @@ class AIProverAgent(Agent):
                 "AIProver CLI has no `resume` command. Submitting a new job."
             )
             resume_job = None
-        if resume_job and not (self.work_root / "jobs" / resume_job).exists():
+        # The id comes from a trace, which may be imported: only a plain name
+        # is looked up, never a path out of the jobs folder.
+        if resume_job and not (
+            re.fullmatch(r"[\w.-]+", resume_job)
+            and resume_job not in (".", "..")
+            and (self.work_root / "jobs" / resume_job).exists()
+        ):
             # A run resumed on another machine lacks the job's sessions.
             logger.warning(
                 f"AIProver job {resume_job} is not in {self.work_root}; "

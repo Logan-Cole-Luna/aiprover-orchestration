@@ -173,12 +173,15 @@ def post(shared: Path, agent: str, kind: str, topic: str, title: str, body: str,
     with open(shared / LEDGER, "a+") as file:
         fcntl.flock(file, fcntl.LOCK_EX)
         file.seek(0)
-        ledger = [json.loads(line) for line in file if line.strip()]
+        text = file.read()
+        ledger = parse(text)
         for reference in (supersedes, refutes):
-            if reference and not 0 < reference <= len(ledger):
+            if reference and reference not in {e["id"] for e in ledger}:
                 raise Refused(f"there is no entry {reference}")
+        if text and not text.endswith("\n"):
+            file.write("\n")  # past a line torn by an interrupted write
         now = time.time()
-        entry = {"id": len(ledger) + 1, "agent": agent, "time": round(now, 3),
+        entry = {"id": max((e["id"] for e in ledger), default=0) + 1, "agent": agent, "time": round(now, 3),
                  "kind": kind, "topic": topic, "status": status, "title": title,
                  "body": body, "files": cited}  # fmt: skip
         if supersedes:
@@ -201,7 +204,19 @@ def entries(shared: Path) -> list[dict]:
         return []
     with open(shared / LEDGER) as file:
         fcntl.flock(file, fcntl.LOCK_SH)
-        return [json.loads(line) for line in file if line.strip()]
+        return parse(file.read())
+
+
+def parse(text: str) -> list[dict]:
+    """The entries of a ledger's text; a line torn by an interrupted write
+    is skipped."""
+    ledger = []
+    for line in text.splitlines():
+        try:
+            ledger.append(json.loads(line))
+        except ValueError:
+            continue
+    return ledger
 
 
 def heading(entry: dict) -> str:

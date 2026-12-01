@@ -103,7 +103,7 @@ finally written up as a paper.
 *Figure 4. A project: plan and research, prove the chain, write the paper.*
 
 On a shared host, each user runs a server of their own:
-`ssh -t -L PORT:127.0.0.1:PORT <user>@<host> <checkout>/scripts/user/aiprover-server serve`
+`ssh -t -L PORT:SOCKET <user>@<host> <checkout>/scripts/user/aiprover-server serve`
 (`aiprover-server ssh` prints the command), then opens
 `http://localhost:PORT/user`.
 

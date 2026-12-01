@@ -51,6 +51,11 @@ the runs in progress per GPU group.
 
 The web server has two pages: `/user`, where `/` leads, offers the persistent
 group and the runs submitted from it; `/dev` offers every GPU group, model,
-and dataset. The pages scope what is offered; they are not access control.
-Access is open; `QUERY_SERVER_AUTH=on` requires tokens
-(`configs/server/tokens.example.json`) and approval.
+and dataset. Without authentication the server answers only requests from
+its own machine under an IP address or a single-label host name such as
+`localhost`; further names that it answers are listed in
+`QUERY_SERVER_HOSTS`, and requests that another site's page sends are
+refused. With `QUERY_SERVER_AUTH=on`, every request carries a token of
+`configs/server/tokens.json` (`configs/server/tokens.example.json`), runs
+await approval, and only the users listed in `QUERY_SERVER_ADMINS` open
+`/dev`, approve runs, sign in, and add model servers.

@@ -1,6 +1,7 @@
 """Termination of a run: model calls, Lean checks and AIProver jobs end
 promptly once the run is stopped (`agents.base.STOPPING`)."""
 
+import _thread
 import os
 import signal
 import subprocess
@@ -18,6 +19,7 @@ from aiprover_orchestration.agents import (
 )
 from aiprover_orchestration.lean.checker import communicate
 from aiprover_orchestration.paths import ROOT
+from aiprover_orchestration.utils.processes import run_group
 from tests.support import TESTS, TemporaryDirectoryTest
 
 
@@ -95,6 +97,19 @@ class LeanProcessTest(TemporaryDirectoryTest):
         ran, child = self.run_tree(1, None)
         self.assertIn("timed out", ran)
         self.assert_dies(child)
+
+    def test_an_interrupt_kills_the_group(self):
+        pid_file = self.directory / "child.pid"
+        threading.Timer(0.5, _thread.interrupt_main).start()
+        start = time.monotonic()
+        with self.assertRaises(KeyboardInterrupt):
+            run_group(
+                ["sh", "-c", f"sleep 60 & echo $! > {pid_file}; wait"],
+                cwd=self.directory,
+                timeout=60,
+            )
+        self.assertLess(time.monotonic() - start, 5)
+        self.assert_dies(int(pid_file.read_text()))
 
 
 class SignalTest(TemporaryDirectoryTest):

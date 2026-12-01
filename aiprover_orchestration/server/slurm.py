@@ -119,7 +119,9 @@ def run_jobs() -> dict[str, str] | None:
 def end_state(job_id: str) -> str | None:
     """The accounting state of an ended job, such as COMPLETED or TIMEOUT."""
     code, output = run_command(["sacct", "-j", job_id, "-X", "-n", "-P", "-o", "State"], 60)
-    return output.split()[0] if code == 0 and output else None
+    # Warnings (`sacct: ...`) share the output; a state is an upper-case word.
+    states = re.findall(r"^([A-Z_]+)\b", output, re.M) if code == 0 else []
+    return states[0] if states else None
 
 
 def cancel(job_id: str) -> bool:
@@ -198,6 +200,8 @@ def submit_run(
     job_id = next((line.split(";")[0] for line in reply.splitlines() if line.split(";")[0].isdigit()), "")
     if code != 0 or not job_id:
         raise RuntimeError(f"sbatch failed: {reply[-500:]}")
+    # A cached queue predates the job, which would read as ended.
+    _queue[1] = None
     return job_id
 
 

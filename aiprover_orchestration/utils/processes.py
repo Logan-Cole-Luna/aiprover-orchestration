@@ -91,22 +91,28 @@ def run_group(
         text=True,
         start_new_session=True,
     ) as process:
-        while True:
-            try:
-                stdout, stderr = process.communicate(
-                    stdin, timeout=STOP_POLL_SECONDS
-                )
-                if log:
-                    stdout = log.read_text()
-                return subprocess.CompletedProcess(
-                    command, process.returncode, stdout, stderr
-                )
-            except subprocess.TimeoutExpired:
-                # `communicate` continues with what it has left to send.
-                stdin = None
-            stopped = stop is not None and stop.is_set()
-            if stopped or time.monotonic() >= deadline:
-                _end_group(process, grace)
-                if stopped:
-                    raise ProcessStopped
-                raise subprocess.TimeoutExpired(command, timeout)
+        try:
+            while True:
+                try:
+                    stdout, stderr = process.communicate(
+                        stdin, timeout=STOP_POLL_SECONDS
+                    )
+                    if log:
+                        stdout = log.read_text()
+                    return subprocess.CompletedProcess(
+                        command, process.returncode, stdout, stderr
+                    )
+                except subprocess.TimeoutExpired:
+                    # `communicate` continues with what it has left to send.
+                    stdin = None
+                stopped = stop is not None and stop.is_set()
+                if stopped or time.monotonic() >= deadline:
+                    _end_group(process, grace)
+                    if stopped:
+                        raise ProcessStopped
+                    raise subprocess.TimeoutExpired(command, timeout)
+        except BaseException:
+            # Interrupts and exits as well: the group runs in its own session,
+            # so no signal of the terminal reaches it.
+            _end_group(process, grace)
+            raise

@@ -8,11 +8,14 @@ After=network-online.target
 [Service]
 WorkingDirectory=@ROOT@
 Environment=PATH=@PYTHON_DIR@:@HOME@/.elan/bin:@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
-# Remove to require tokens from configs/server/tokens.json.
+# Without tokens the server answers only this machine (127.0.0.1; reach it
+# with `ssh -L 8443:127.0.0.1:8443`). To serve a network, set
+# QUERY_SERVER_AUTH=on with tokens in configs/server/tokens.json and the
+# administrators in QUERY_SERVER_ADMINS, and listen on 0.0.0.0.
 Environment=QUERY_SERVER_AUTH=off
 # Runs in progress at once per GPU group; they share its model server.
 Environment=QUERY_SERVER_MAX_RUNS=2
-ExecStart=/bin/bash -c '@ENVIRONMENT@ exec @PYTHON@ -m uvicorn aiprover_orchestration.server.app:app --host 0.0.0.0 --port 8443 --workers 1'
+ExecStart=/bin/bash -c '@ENVIRONMENT@ exec @PYTHON@ -m uvicorn aiprover_orchestration.server.app:app --host 127.0.0.1 --port 8443 --workers 1'
 # Runs are started in their own session; on a restart the server adopts or
 # resumes them, so only the server process is stopped.
 KillMode=process

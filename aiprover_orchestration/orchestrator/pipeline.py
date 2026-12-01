@@ -42,6 +42,7 @@ from ..lean.checker import (
 )
 from ..lean.text import indent
 from ..paths import LOGS_DIR, RESULTS_DIR, TEMP_DIR, WORKSPACE
+from ..utils.files import write_atomic
 from . import benchmark, cdcl, knowledge, libraries, prompts
 from .config import (
     ALGORITHM,
@@ -757,9 +758,7 @@ class Orchestration(
         summary["calls_by_role"] = self.agents.num_calls
         summary["usage_by_model"] = self.agents.usage_by_model
         summary["lean_attempt_files"] = self._file_counter
-        (self.result_dir / "summary.json").write_text(
-            json.dumps(summary, indent=2)
-        )
+        write_atomic(self.result_dir / "summary.json", json.dumps(summary, indent=2))
         self.trace.finish({key: summary.get(key) for key in OUTCOME_FIELDS})
 
     def _export_jiatu_row(self, standalone: str) -> None:

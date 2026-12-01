@@ -561,7 +561,7 @@ async def fit_context(
         query["tools"] = payload["tools"]
     try:
         async with app["client"].post(
-            upstream + "/tokenize", json=query
+            upstream + "/tokenize", json=query, timeout=ClientTimeout(total=60)
         ) as reply:
             prompt_tokens = (await reply.json())["count"]
     except Exception:  # Counting is best effort; the request goes as it is.

@@ -13,6 +13,7 @@ import asyncio
 import fnmatch
 import logging
 import os
+import time
 from pathlib import Path
 
 # Host patterns that CONNECT may name; set by --allow.
@@ -53,12 +54,26 @@ async def reply(writer: asyncio.StreamWriter, status: int) -> None:
     await writer.drain()
 
 
-async def relay(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+async def relay(
+    reader: asyncio.StreamReader, writer: asyncio.StreamWriter, active: list[float]
+) -> None:
+    """Copy `reader` to `writer` until either closes or the connection, in
+    both directions (`active` holds its last transfer), has been idle for
+    IDLE_SECONDS: a long reply leaves the request's direction quiet."""
     try:
-        while data := await asyncio.wait_for(reader.read(65536), IDLE_SECONDS):
+        while True:
+            try:
+                data = await asyncio.wait_for(reader.read(65536), IDLE_SECONDS)
+            except asyncio.TimeoutError:
+                if time.monotonic() - active[0] < IDLE_SECONDS:
+                    continue
+                break
+            if not data:
+                break
+            active[0] = time.monotonic()
             writer.write(data)
             await writer.drain()
-    except (OSError, asyncio.TimeoutError):
+    except OSError:
         pass
     finally:
         writer.close()
@@ -79,7 +94,10 @@ async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> 
         except (OSError, asyncio.TimeoutError):
             return await reply(writer, 502)
         await reply(writer, 200)
-        await asyncio.gather(relay(reader, upstream[1]), relay(upstream[0], writer))
+        active = [time.monotonic()]
+        await asyncio.gather(
+            relay(reader, upstream[1], active), relay(upstream[0], writer, active)
+        )
     except (asyncio.IncompleteReadError, asyncio.LimitOverrunError, asyncio.TimeoutError, OSError):
         pass
     finally:

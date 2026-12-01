@@ -75,6 +75,8 @@ ORCHESTRATOR_PHASES = CONFIG_DIR / "orchestrator" / "orchestrator_phases.json"
 
 POLL_SECONDS = 5
 BACKEND_RETRY_SECONDS = 60
+# Seconds a cancelled run may take to unwind before it is killed.
+CANCEL_SECONDS = 300
 # Idle time after which a group's server jobs are cancelled; 0 keeps them
 # until their wall time.
 IDLE_SECONDS = int(os.environ.get("QUERY_SERVER_IDLE_SECONDS", str(30 * 60)))
@@ -387,8 +389,13 @@ def trace_pages_command(trace_path: Path) -> list[str]:
 
 
 def read_summary(run_id: str) -> dict:
+    """The run's summary; empty if absent or torn by an interrupted write."""
     path = RESULTS_DIR / run_id / "summary.json"
-    return json.loads(path.read_text()) if path.exists() else {}
+    try:
+        return json.loads(path.read_text()) if path.exists() else {}
+    except (OSError, ValueError):
+        logger.warning(f"{run_id}: unreadable summary.json")
+        return {}
 
 
 def retire_summary(run_id: str) -> None:
@@ -491,10 +498,15 @@ class Worker(threading.Thread):
         self.successor_tried: dict[str, float] = {}  # per group
         # Run id -> the process rendering its trace pages.
         self.page_renders: dict[str, subprocess.Popen] = {}
+        # Run id -> when its cancellation was first seen.
+        self.cancelled: dict[str, float] = {}
 
     def run(self) -> None:
         for job in self.store.in_states("running", "cancelling"):
-            self._recover(job)
+            try:
+                self._recover(job)
+            except Exception:
+                logger.exception(f"{job['run_id']}: recovery failed")
         while True:
             try:
                 self._step()
@@ -613,9 +625,35 @@ class Worker(threading.Thread):
                 done = not self._job_active(job, states)
             else:
                 done = not process_alive(job["pid"], run_id)
+            if not done and job["state"] == "cancelling":
+                self._enforce_cancel(job)
             if done:
                 del self.running[run_id]
+                self.cancelled.pop(run_id, None)
+                # The last live render ends before the final one starts.
+                render = self.page_renders.pop(run_id, None)
+                if render is not None:
+                    render.wait()
                 self._finish(self.store.get(run_id))
+
+    def _enforce_cancel(self, job: dict) -> None:
+        """Kill a cancelled local run, with its descendants, that has not
+        unwound within CANCEL_SECONDS of its SIGTERM."""
+        run_id = job["run_id"]
+        since = self.cancelled.setdefault(run_id, time.time())
+        if job.get("slurm_job") or time.time() - since < CANCEL_SECONDS:
+            return
+        try:
+            root = psutil.Process(job["pid"])
+            processes = [*root.children(recursive=True), root]
+        except (psutil.Error, TypeError):
+            return
+        for process in processes:
+            try:
+                process.kill()
+            except psutil.Error:
+                pass
+        logger.info(f"{run_id}: killed after {CANCEL_SECONDS} s of cancelling")
 
     def _refresh_pages(self) -> None:
         """Render the trace pages of running runs whose trace has steps the
@@ -737,7 +775,7 @@ class Worker(threading.Thread):
         if model_servers.LOCAL_CLUSTER:
             # No tunnel: runs read the handoff themselves.
             if named is None or named["job"] not in running:
-                self.vista_messages[group.name] = (
+                self.server_messages[group.name] = (
                     "handoff names no running server job; waiting for "
                     + (", ".join(f"{i} {s}" for i, s in jobs.items()) or "none")
                 )
@@ -960,9 +998,9 @@ class Worker(threading.Thread):
                 continue
             # One argument, since a reviewer's comment may start with a dash.
             arguments.append(f"--{name.replace('_', '-')}={value}")
-        if (RESULTS_DIR / run_id / "trace.json").exists():
+        resuming = (RESULTS_DIR / run_id / "trace.json").exists()
+        if resuming:
             arguments.append("--resume")
-            retire_summary(run_id)
         else:
             arguments += ["--problem-uuid", job["uuid"]]
         output_path = TEMP_DIR / f"{run_id}.out"
@@ -976,6 +1014,8 @@ class Worker(threading.Thread):
         ):
             logger.info(f"{run_id} left the queue before it started")
             return False
+        if resuming:
+            retire_summary(run_id)
         if slurm.enabled():
             return self._submit(run_id, arguments, environment, output_path, group)
         try:

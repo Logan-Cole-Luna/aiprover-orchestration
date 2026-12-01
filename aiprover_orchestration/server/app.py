@@ -30,6 +30,7 @@ import contextlib
 import fcntl
 import hashlib
 import io
+import ipaddress
 import json
 import logging
 import os
@@ -40,6 +41,7 @@ import sqlite3
 import subprocess
 import tempfile
 import time
+import urllib.parse
 import urllib.request
 import zipfile
 from contextlib import asynccontextmanager
@@ -108,6 +110,13 @@ from .model_servers import control_master_running, run_command
 TOKENS = CONFIG_DIR / "server" / "tokens.json"
 AUTH_REQUIRED = os.environ.get("QUERY_SERVER_AUTH", "off") == "on"
 PER_USER = os.environ.get("QUERY_SERVER_PER_USER", "off") == "on"
+# Token users who, with authentication, use the development page (the
+# server's own login and every GPU group) and approve runs.
+ADMINS = set(filter(None, os.environ.get("QUERY_SERVER_ADMINS", "").split(",")))
+# Host names besides IP addresses and single-label names (`localhost`) that
+# an unauthenticated server answers; others are refused, against DNS
+# rebinding, whose names always have a dot.
+HOSTS = set(filter(None, os.environ.get("QUERY_SERVER_HOSTS", "").split(",")))
 GUEST = "guest"
 INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
 MAX_OPEN_JOBS_PER_USER = 3
@@ -173,6 +182,36 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="AIProver orchestration", lifespan=lifespan)
+
+
+def trusted_host(host: str) -> bool:
+    """Whether an unauthenticated server answers the Host `host`."""
+    name = urllib.parse.urlsplit(f"//{host}").hostname or ""
+    try:
+        ipaddress.ip_address(name)
+        return True
+    except ValueError:
+        return "." not in name or name in HOSTS
+
+
+@app.middleware("http")
+async def same_origin(request: Request, call_next):
+    """Refuse DNS rebinding to an unauthenticated server, and changes asked
+    by another site's page (cross-site requests carry its Origin)."""
+    # A page of a rebound name may set X-Forwarded-Host, so only Host is
+    # trusted; a reverse proxy in front names the public host there.
+    host = request.headers.get("host", "")
+    if not AUTH_REQUIRED and not trusted_host(host):
+        return JSONResponse({"detail": f"unknown host {host}"}, status_code=400)
+    origin = request.headers.get("origin")
+    public = request.headers.get("x-forwarded-host") or host
+    if (
+        request.method not in ("GET", "HEAD", "OPTIONS")
+        and origin
+        and urllib.parse.urlsplit(origin).netloc != public
+    ):
+        return JSONResponse({"detail": "cross-origin request"}, status_code=403)
+    return await call_next(request)
 
 
 class RevalidatedFiles(StaticFiles):
@@ -246,8 +285,8 @@ def current_user(request: Request) -> str:
 
 def approver(request: Request) -> str:
     user = token_user(request)
-    if user is None:
-        raise HTTPException(403, "approval requires a token")
+    if user is None or user not in ADMINS:
+        raise HTTPException(403, "approval requires an administrator's token")
     return user
 
 
@@ -470,10 +509,12 @@ PAGES = {
 DEFAULT_PAGE = "user"
 
 
-def page_of(page: str = DEFAULT_PAGE) -> Page:
-    """The page named by the `page` query parameter."""
+def page_of(page: str = DEFAULT_PAGE, user: str = Depends(current_user)) -> Page:
+    """The page named by the `page` query parameter, if `user` may use it."""
     if page not in PAGES:
         raise HTTPException(400, f"unknown page {page!r}")
+    if page == "dev" and AUTH_REQUIRED and user not in ADMINS:
+        raise HTTPException(403, "the development page is for administrators")
     return PAGES[page]
 
 
@@ -560,12 +601,18 @@ def health(
         if group.serverless:
             continue
         lenders = [
-            lender for lender in group.borrows if groups[lender]["endpoint_up"]
+            lender
+            for lender in group.borrows
+            if groups.get(lender, {}).get("endpoint_up")
         ]
         if lenders and not groups[name]["endpoint_up"]:
             groups[name]["endpoint_up"] = True
             groups[name]["endpoint"] += f"; served by {', '.join(lenders)}"
-    main = groups[model_servers.DEFAULT_GROUP]
+    # A default group without a model server has none to report.
+    main = groups.get(
+        model_servers.DEFAULT_GROUP,
+        {"endpoint_up": True, "endpoint": "no model server"},
+    )
     return {
         "cluster": bool(model_servers.CLUSTER_HOST),
         "control_master": control_master_running(),
@@ -741,6 +788,15 @@ def check_group(name: str, selection: dict) -> None:
         )
 
 
+def uploaded_source(path: str) -> bool:
+    """Whether a source is a folder of reference material uploaded for a
+    submission (`upload_reference`)."""
+    folder = Path(path)
+    return bool(SOURCE_FOLDER.fullmatch(folder.name)) and (
+        folder.parent.resolve() == SOURCES_DIR.resolve()
+    )
+
+
 def in_data(path: str) -> bool:
     """Whether a source lies in data/ or, as for imports, in users/."""
     roots = (PROJECTS_DIR.parent, USERS_DIR)
@@ -793,7 +849,7 @@ def run_configuration(body: Submission, page: Page) -> tuple[dict, dict]:
 @app.post("/api/runs", status_code=201)
 def submit(body: Submission, user: str = Depends(current_user)) -> dict:
     check_capacity(user)
-    page = page_of(body.page)
+    page = page_of(body.page, user)
     selection, run_settings = run_configuration(body, page)
 
     if body.uuid:
@@ -1000,7 +1056,7 @@ async def import_run(
     page: str = DEFAULT_PAGE,
 ) -> dict:
     """Add a run from a zip of its folder or of its export (the body)."""
-    page_of(page)
+    page_of(page, user)
     if AUTH_REQUIRED and (
         sum(bool(job["imported"]) for job in store.jobs(user))
         >= MAX_IMPORTS_PER_USER
@@ -1011,6 +1067,17 @@ async def import_run(
     with await stream_upload(request, "run archive") as upload:
         run_id = await asyncio.to_thread(restore_run, upload, user, page)
     return {"run_id": run_id, "state": "finished"}
+
+
+async def read_body(request: Request, what: str, limit: int) -> bytes:
+    """The request's body, refused once it exceeds `limit` bytes."""
+    chunks, size = [], 0
+    async for chunk in request.stream():
+        size += len(chunk)
+        if size > limit:
+            raise HTTPException(413, f"{what} too large")
+        chunks.append(chunk)
+    return b"".join(chunks)
 
 
 async def stream_upload(request: Request, what: str):
@@ -1121,8 +1188,8 @@ def library_options(body: Submission, run_id: str) -> dict:
             raise HTTPException(400, f"unknown run {body.after}")
         options["after"] = body.after
     if body.source_dir:
-        if not in_data(body.source_dir):
-            raise HTTPException(400, "the source must lie in data/")
+        if not uploaded_source(body.source_dir):
+            raise HTTPException(400, "the source must be an uploaded folder")
         options["source_dir"] = body.source_dir
     if body.new_library:
         # Written once the submission is valid.
@@ -1154,9 +1221,7 @@ async def upload_package(
     release = lean_release or DEFAULT_LEAN_RELEASE
     if not releases.is_installed(release):
         raise HTTPException(400, f"Lean {release} is not installed here")
-    body = await request.body()
-    if len(body) > libraries.MAX_PACKAGE_BYTES:
-        raise HTTPException(413, "library too large")
+    body = await read_body(request, "library", libraries.MAX_PACKAGE_BYTES)
     if not zipfile.is_zipfile(io.BytesIO(body)):
         raise HTTPException(400, "a package library is uploaded as a zip")
     try:
@@ -1341,13 +1406,13 @@ def list_runs(
 ) -> list[dict]:
     """Every visible run on the development page; on a page with its own run
     list, the runs submitted from it."""
-    own_runs = page_of(page).own_runs
+    own_runs = page_of(page, user).own_runs
     jobs = [
         job
         for job in store.jobs(visible_owner(user))
         if not own_runs or job.get("page") == page
     ]
-    if page_of(page).user_servers:
+    if page_of(page, user).user_servers:
         jobs += [
             job
             for account in other_users()
@@ -1647,11 +1712,15 @@ class ModelServer(BaseModel):
 
 
 def server_admin(request: Request) -> str:
-    """Whoever may send prompts to a new address: a token's holder, or a
-    connection from this machine, which a per-user server's tunnel is."""
-    if request.client.host in ("127.0.0.1", "::1"):
-        return current_user(request)
-    return approver(request)
+    """Whoever may sign in or add model servers: with authentication, an
+    administrator; without, a connection from this machine or the socket
+    of a per-user server (no client address)."""
+    if AUTH_REQUIRED or request.client and request.client.host not in (
+        "127.0.0.1",
+        "::1",
+    ):
+        return approver(request)
+    return current_user(request)
 
 
 def served_models(url: str, api_key: str) -> list[str]:
@@ -1875,7 +1944,8 @@ async def upload_source(
     file: str, request: Request, name: str = Depends(known_project)
 ) -> dict:
     """Add the body, a paper or a zip of its files, to the project's source."""
-    return await asyncio.to_thread(store_source, name, file, await request.body())
+    body = await read_body(request, "source", MAX_SOURCE_BYTES)
+    return await asyncio.to_thread(store_source, name, file, body)
 
 
 def unpack(target: Path, file: str, body: bytes) -> None:
@@ -1924,7 +1994,8 @@ async def upload_reference(
     if folder and not SOURCE_FOLDER.fullmatch(folder):
         raise HTTPException(400, "unknown folder")
     folder = folder or f"{time.strftime('%Y%m%d_%H%M%S')}_{os.urandom(3).hex()}"
-    await asyncio.to_thread(unpack, SOURCES_DIR / folder, file, await request.body())
+    body = await read_body(request, "source", MAX_SOURCE_BYTES)
+    await asyncio.to_thread(unpack, SOURCES_DIR / folder, file, body)
     return {"folder": folder, "source_dir": str(SOURCES_DIR / folder)}
 
 
@@ -1968,12 +2039,12 @@ def check_extras(project: dict, extras: list[str]) -> None:
 @app.put("/api/projects/{name}/settings")
 def set_project_settings(
     body: Submission, name: str = Depends(known_project),
-    approach: Approach | None = None,
+    approach: Approach | None = None, user: str = Depends(current_user),
 ) -> dict:
     """The models, GPU group, Lean release and run settings of the results
     the project starts from now on, from the configuration step of a run
     submission and checked as a run's are; started results keep theirs."""
-    _, run_settings = run_configuration(body, page_of(body.page))
+    _, run_settings = run_configuration(body, page_of(body.page, user))
     release = run_settings.pop("lean_release", "")
     roles = {
         role: getattr(body, role).model_dump(exclude_none=True)
@@ -2382,7 +2453,7 @@ async def import_project(
     page: str = DEFAULT_PAGE,
 ) -> dict:
     """Add a project from a zip of its export (the body)."""
-    if page_of(page).own_runs and not PER_USER:
+    if page_of(page, user).own_runs and not PER_USER:
         raise HTTPException(404, "this page has no projects")
     with await stream_upload(request, "project archive") as upload:
         name = await asyncio.to_thread(restore_project, upload, user, page)
@@ -2893,12 +2964,17 @@ def export_run(job: dict = Depends(owned_job)) -> FileResponse:
 
 
 @app.get("/api/runs/{run_id}/progress")
-async def progress(job: dict = Depends(owned_job)) -> StreamingResponse:
-    """Server-sent events: the run's progress log, line by line, then `end`."""
+async def progress(
+    request: Request, job: dict = Depends(owned_job)
+) -> StreamingResponse:
+    """Server-sent events: the run's progress log, line by line, then `end`.
+    Each line's id is its end offset, from which a reconnecting browser
+    continues (`Last-Event-ID`)."""
     log_path = run_dir(job, LOGS_DIR) / "run.log"
+    resumed = request.headers.get("last-event-id", "")
 
     async def events():
-        offset = 0
+        offset = int(resumed) if resumed.isdigit() else 0
         while True:
             if servable(job, log_path):
                 with open(log_path, "rb") as f:
@@ -2906,9 +2982,10 @@ async def progress(job: dict = Depends(owned_job)) -> StreamingResponse:
                     chunk = f.read()
                 # A line still being written is sent once it is complete.
                 complete = chunk[: chunk.rfind(b"\n") + 1]
-                offset += len(complete)
-                for line in complete.decode(errors="replace").splitlines():
-                    yield f"data: {json.dumps(line)}\n\n"
+                for line in complete.splitlines(keepends=True):
+                    offset += len(line)
+                    text = line.decode(errors="replace").rstrip("\r\n")
+                    yield f"id: {offset}\ndata: {json.dumps(text)}\n\n"
             # A user's store may be briefly unreadable; the stream waits.
             state = (current_record(job) or {}).get("state")
             if state in TERMINAL_STATES:

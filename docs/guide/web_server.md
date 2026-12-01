@@ -279,11 +279,13 @@ With an account on the host, one command from the user's machine starts the
 server and forwards its page:
 
 ```bash
-ssh -t -L PORT:127.0.0.1:PORT <user>@<host> <checkout>/scripts/user/aiprover-server serve
+ssh -t -L PORT:SOCKET <user>@<host> <checkout>/scripts/user/aiprover-server serve
 ```
 
-`PORT` is fixed per account (20000 + 2 × (uid mod 5000)); `aiprover-server
-ssh` on the host prints the complete command. Then open
+The server listens on the Unix socket `SOCKET`, in a folder that only the
+account can open, so that no other account of the host reaches it; `PORT`
+on the user's machine is fixed per account (20000 + 2 × (uid mod 5000)).
+`aiprover-server ssh` on the host prints the complete command. Then open
 `http://localhost:PORT/user`. Ctrl+C closes the connection while the server
 and its runs continue; `aiprover-server stop` ends the server. A server keeps
 its state in `users/<account>` of the checkout and runs at most 6 AIProver

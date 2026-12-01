@@ -3,8 +3,8 @@
 # own Claude or Codex login, made on the server's page when a run first needs it.
 #
 # From your own machine, one command starts the server and holds the tunnel
-# to its page (`aiprover-server ssh` prints it with your port):
-#   ssh -t -L PORT:127.0.0.1:PORT USER@HOST <checkout>/scripts/user/aiprover-server serve
+# to its page (`aiprover-server ssh` prints it with your port and socket):
+#   ssh -t -L PORT:SOCKET USER@HOST <checkout>/scripts/user/aiprover-server serve
 #
 #   scripts/user/aiprover-server serve     as start, then wait until the connection closes (the server keeps running)
 #   scripts/user/aiprover-server [start]   sign in if needed; start the server and its reasoning proxy
@@ -12,8 +12,10 @@
 #   scripts/user/aiprover-server status
 #   scripts/user/aiprover-server ssh       the command for your own machine
 #
-# Ports: the server listens on 20000 + 2 * (uid mod 5000), the proxy on the next port, so a user's
-# command does not change; AIPROVER_SERVER_PORT and AIPROVER_PROXY_PORT override them.
+# The server listens on a Unix socket in a folder only the account can open, so no other
+# account of the machine reaches it; the tunnel forwards a port of your own machine,
+# 20000 + 2 * (uid mod 5000), to it. The reasoning proxy listens on the next port.
+# AIPROVER_SERVER_PORT and AIPROVER_PROXY_PORT override them.
 #
 #   --allow-owner   run as the owner of the checkout (who otherwise runs the systemd service)
 #
@@ -78,6 +80,8 @@ PIDS=$STATE/pids
 PORT_BASE=$((20000 + 2 * ($(id -u) % 5000)))
 SERVER_PORT=${AIPROVER_SERVER_PORT:-$PORT_BASE}
 PROXY_PORT=${AIPROVER_PROXY_PORT:-$((PORT_BASE + 1))}
+SOCKET_DIR=${XDG_RUNTIME_DIR:-$HOME/.cache}/aiprover-server
+SOCKET=$SOCKET_DIR/server.sock
 
 say() { printf '%s\n' "$*"; }
 die() {
@@ -91,10 +95,8 @@ port_free() {
   "$PYTHON" -c 'import socket, sys; socket.socket().bind(("127.0.0.1", int(sys.argv[1])))' "$1" 2>/dev/null
 }
 
-# The user's fixed ports, unless another process holds one.
+# The proxy's fixed port, unless another process holds it.
 check_ports() {
-  running server || port_free "$SERVER_PORT" \
-    || die "port $SERVER_PORT is in use; choose another with AIPROVER_SERVER_PORT (and in ssh -L)"
   running proxy || port_free "$PROXY_PORT" \
     || die "port $PROXY_PORT is in use; choose another with AIPROVER_PROXY_PORT"
 }
@@ -189,7 +191,7 @@ launch() {
 
 tunnel() {
   say "On your own machine (starts the server and holds the tunnel):"
-  say "  ssh -t -L $SERVER_PORT:127.0.0.1:$SERVER_PORT $(id -un)@$HOST_ADDRESS $ROOT/scripts/user/aiprover-server serve"
+  say "  ssh -t -L $SERVER_PORT:$SOCKET $(id -un)@$HOST_ADDRESS $ROOT/scripts/user/aiprover-server serve"
   say "then open http://localhost:$SERVER_PORT/user"
 }
 
@@ -215,15 +217,18 @@ start() {
   launch proxy "$PYTHON" -m aiprover_orchestration.server.reasoning_proxy \
     --listen "$PROXY_PORT" --upstream "$UPSTREAM" --model "$MODEL" --max-reply-tokens 16384 \
     ${KEY_FILE:+--api-key-file "$KEY_FILE"}
+  mkdir -p -m 700 "$SOCKET_DIR"
+  chmod 700 "$SOCKET_DIR"
+  running server || rm -f "$SOCKET"
   launch server "$PYTHON" -m uvicorn aiprover_orchestration.server.app:app \
-    --host 127.0.0.1 --port "$SERVER_PORT" --workers 1
+    --uds "$SOCKET" --workers 1
   for _ in $(seq 60); do
-    "$PYTHON" -c 'import sys, urllib.request; urllib.request.urlopen(sys.argv[1], timeout=2)' \
-      "http://127.0.0.1:$SERVER_PORT/user" 2>/dev/null && break
+    "$PYTHON" -c 'import socket, sys; socket.socket(socket.AF_UNIX).connect(sys.argv[1])' \
+      "$SOCKET" 2>/dev/null && break
     running server || die "the server stopped; see $HOME_DIR/logs/server.log"
     sleep 1
   done
-  say "Server on 127.0.0.1:$SERVER_PORT, reasoning proxy on 127.0.0.1:$PROXY_PORT; state in $HOME_DIR"
+  say "Server on $SOCKET, reasoning proxy on 127.0.0.1:$PROXY_PORT; state in $HOME_DIR"
 }
 
 # Started from `ssh -t -L ...`: the connection holds the tunnel until Ctrl+C;
@@ -262,7 +267,7 @@ status() {
   for name in server proxy; do
     if running "$name"; then say "$name: running (pid $(cat "$PIDS/$name"))"; else say "$name: stopped"; fi
   done
-  say "ports: server $SERVER_PORT, proxy $PROXY_PORT; state: $HOME_DIR"
+  say "server socket: $SOCKET; proxy port: $PROXY_PORT; state: $HOME_DIR"
   PATH="$HOME_DIR/bin:$PATH" claude auth status 2>/dev/null || say "claude: not signed in"
 }
 
