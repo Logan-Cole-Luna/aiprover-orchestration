@@ -1,5 +1,6 @@
 """Commands run as a process group, ended as a whole."""
 
+import contextlib
 import fcntl
 import os
 import shutil
@@ -70,19 +71,22 @@ def run_group(
     env: dict | None = None,
     merge_stderr: bool = False,
     grace: float = 0,
+    log: Path | None = None,
 ) -> subprocess.CompletedProcess:
     """Run `command` in a process group of its own. Raises TimeoutExpired
-    or ProcessStopped once the group is ended."""
+    or ProcessStopped once the group is ended. With `log`, the output goes
+    to that file as it is written, so that it can be followed, and is read
+    back at the end."""
     if stop is not None and stop.is_set():
         raise ProcessStopped
     installed(command[0])
     deadline = time.monotonic() + timeout
-    with subprocess.Popen(
+    with (open(log, "w") if log else contextlib.nullcontext(subprocess.PIPE)) as output, subprocess.Popen(
         command,
         cwd=cwd,
         env=env,
         stdin=subprocess.PIPE if stdin is not None else None,
-        stdout=subprocess.PIPE,
+        stdout=output,
         stderr=subprocess.STDOUT if merge_stderr else subprocess.PIPE,
         text=True,
         start_new_session=True,
@@ -92,6 +96,8 @@ def run_group(
                 stdout, stderr = process.communicate(
                     stdin, timeout=STOP_POLL_SECONDS
                 )
+                if log:
+                    stdout = log.read_text()
                 return subprocess.CompletedProcess(
                     command, process.returncode, stdout, stderr
                 )

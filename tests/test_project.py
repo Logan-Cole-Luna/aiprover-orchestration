@@ -116,3 +116,38 @@ class ReportAbsorptionTest(unittest.TestCase):
                 # Decisions on claims are archived (orchestrator/project.py).
                 # project_file.decide("demo", 0, "confirmed", "checked")
                 # self.assertEqual(project_file.load("demo")["reviews"][0]["decision"], "confirmed")
+
+
+class AutopilotTest(unittest.TestCase):
+    def test_rounds_claim_distinct_statements_within_the_budget(self):
+        from aiprover_orchestration.orchestrator import autopilot
+
+        project = {"name": "p", "members": [], "reviews": [], "tasks": [
+            {"id": "20260101_000000", "kind": "explore", "state": "done", "started": 0,
+             "outcome": "open", "priority": ["B", "A"], "cruxes": {"A": ""}},
+        ], "open": [{"lemma": "A", "reason": "a"}, {"lemma": "B", "reason": "b"},
+                    {"lemma": "C", "reason": "c", "retired": {"reason": "proved"}}],
+           "autopilot": {"usd": 50, "round_usd": 20, "parallel": 3, "idle": 3, "since": 0}}
+        with tempfile.TemporaryDirectory() as folder, \
+                mock.patch.object(project_file, "PROJECTS_DIR", Path(folder)), \
+                mock.patch.object(autopilot, "spawn", side_effect=lambda *_: 1), \
+                mock.patch.object(autopilot.time, "sleep"):
+            project_file.save(project)
+            started = autopilot.schedule("p", {})
+            tasks = project_file.load("p")["tasks"][1:]
+        # Two rounds fit in $50; the referee's first priority goes first,
+        # and the retired statement is never claimed.
+        self.assertEqual(len(started), 2)
+        self.assertEqual([t["claim"] for t in tasks], ["B", "A"])
+        self.assertTrue(all(t["after"] == "20260101_000000" for t in tasks))
+
+    def test_it_stops_after_idle_rounds(self):
+        from aiprover_orchestration.orchestrator import autopilot
+
+        idle = [{"id": str(i), "autopilot": True, "started": 1, "state": "done",
+                 "outcome": "open", "cost_usd": 5, "max_usd": 20} for i in range(3)]
+        project = {"tasks": idle, "autopilot": {"idle": 3, "since": 0}}
+        self.assertIn("established nothing", autopilot.stop_reason(project))
+        idle[1]["findings"] = [{"name": "L"}]
+        self.assertEqual(autopilot.stop_reason(project), "")
+        self.assertEqual(autopilot.committed(project), 15)

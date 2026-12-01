@@ -80,6 +80,7 @@ P="$PY -m aiprover_orchestration.orchestrator.project"
 $P run <name> --config configs/orchestrator/default.json    # prove its results in order
 $P task <name> research "Which lemmas does the main theorem need?"
 $P task <name> explore "<question>" --agents 4 --max-usd 100  # agents sharing a ledger
+$P task <name> review --max-usd 20                           # review the strategy
 $P task <name> check "<claim>"                               # referee one claim
 $P task <name> paper                                          # write the paper
 $P review <name> 0 confirmed "checked by hand"               # decide on claim 0

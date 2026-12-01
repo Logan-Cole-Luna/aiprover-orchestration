@@ -20,14 +20,15 @@ before it.
 
 A member with a `statement` is its own problem; any other names a dataset row.
 `uses` names the members a member depends on, for the project's blueprint.
-`tasks`, `open`, and `reviews` belong to project_tasks.py.
+`tasks`, `open`, and `reviews` belong to project_tasks.py, as does the proof document
+data/projects/<name>/proof.md.
 
 Without the server, the same steps run from the command line:
 
     python -m aiprover_orchestration.orchestrator.project run NAME \
         --config CONFIG [--dataset DATA]           # prove the members, in order
     python -m aiprover_orchestration.orchestrator.project task NAME \
-        research|paper [QUESTION]                  # one task of project_tasks.py
+        research|explore|review|paper [QUESTION]   # one task of project_tasks.py
 
 The paper is written from the members' informalizations, each already
 checked against its Lean proof: the writer composes one article, the
@@ -46,7 +47,7 @@ import time
 from pathlib import Path
 
 from ..agents import AgentPool, build_agent, role_spec
-from ..paths import HOME_DIR, LOGS_DIR, RESULTS_DIR
+from ..paths import DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
 from ..utils.files import write_atomic
 from . import prompts
 from .config import MAIN_NAME
@@ -116,7 +117,9 @@ def launch(project: dict, submit) -> list[str]:
         body = {
             **problem,
             "group": project.get("title", ""),
-            "source_dir": project.get("source", ""),
+            # The project's folder: its source files, and its research
+            # reports with their Lean files, whose proofs the run may reuse.
+            "source_dir": project_folder(project),
             **({"gpu_group": project["gpu_group"]} if project.get("gpu_group") else {}),
             "library": project["library"],
             "library_extra_text": member.get("library_extra", ""),
@@ -130,6 +133,87 @@ def launch(project: dict, submit) -> list[str]:
         started.append(member["run"])
         previous = member["run"]
     return started
+
+
+def task_state(task: dict) -> str:
+    """A task's state; one whose process died has failed. A task recorded
+    before tasks kept their process keeps its state."""
+    pid = task.get("pid")
+    if task["state"] == "running" and pid and not Path(f"/proc/{pid}").exists():
+        return "failed"
+    return task["state"]
+
+
+def task_dir(name: str, task_id: str) -> Path:
+    return PROJECTS_DIR / name / "tasks" / task_id
+
+
+def new_task_id(name: str) -> str:
+    """A free task id: the start time to the second."""
+    while task_dir(name, task_id := time.strftime("%Y%m%d_%H%M%S")).exists():
+        time.sleep(1)
+    return task_id
+
+
+def last_judged(project: dict) -> dict:
+    """The project's latest refereed task, or an empty one."""
+    return next((t for t in reversed(project["tasks"]) if t.get("outcome")), {})
+
+
+def open_cruxes(project: dict) -> dict[str, str]:
+    """The main obstacles of the project's latest refereed task when its
+    outcome is open: what the blueprint's results leave unproved."""
+    last = last_judged(project)
+    return last.get("cruxes", {}) if last.get("outcome") == "open" else {}
+
+
+def task_command(name: str, task_id: str) -> list[str]:
+    """The command that runs a task in its folder."""
+    return [sys.executable, "-m", "aiprover_orchestration.orchestrator.project_tasks", name, task_id]
+
+
+# A strategy review is due once this many tasks in a row have opened open
+# lemmas, at least as many as they closed.
+REVIEW_AFTER = 2
+
+
+def strategy_flag(project: dict) -> str:
+    """Why the project is due for a strategy review, or '': the last
+    REVIEW_AFTER tasks with metrics since the last review each opened open
+    lemmas, at least as many as they closed."""
+    streak = []
+    for task in reversed(project["tasks"]):
+        if task.get("kind") == "review" and task.get("state") == "done":
+            break
+        metrics = task.get("metrics")
+        if not metrics:
+            continue
+        if not metrics["opened"] or metrics["opened"] < metrics["closed"]:
+            break
+        streak.append(task["id"])
+        if len(streak) == REVIEW_AFTER:
+            return (
+                f"A strategy review is due: each of the last {REVIEW_AFTER} tasks "
+                f"({', '.join(reversed(streak))}) opened at least as many open "
+                "lemmas as it closed, so the cases multiply. The next task should "
+                "review the strategy (a review task) rather than treat another subcase."
+            )
+    return ""
+
+
+def project_folder(project: dict) -> str:
+    """What a member run reads: the project's folder, which holds its
+    research and its uploaded source files, or a source kept elsewhere."""
+    folder, source = PROJECTS_DIR / project["name"], project.get("source", "")
+    if source and not Path(source).resolve().is_relative_to(folder.resolve()):
+        return source
+    return str(folder) if folder.is_dir() else ""
+
+
+def proving(project: dict) -> bool:
+    """Whether the project proves its goal informally before formalizing;
+    projects made before the choice keep formalizing as planned."""
+    return project.get("approach", "formalize") == "prove"
 
 
 def replace_unstarted(project: dict, members: list[dict]) -> None:
@@ -389,23 +473,31 @@ def library_environment(library: str) -> dict:
     return libraries.environment(f"libraries/{library}" if library else "")
 
 
+def task_environment(project: dict) -> dict[str, str]:
+    """The variables of a project's tasks: the package on the search path,
+    its runs' Lean release, and the variables of its library."""
+    environment = {"PYTHONPATH": str(ROOT)}
+    release = (project.get("selection") or {}).get("lean_release")
+    if release and release != DEFAULT_LEAN_RELEASE:
+        environment["AIPROVER_LEAN_RELEASE"] = release
+    return environment | library_environment(project.get("library", ""))
+
+
 def start_task(
     name: str, kind: str, question: str, max_usd: float = 20, agents: int = 3
 ) -> None:
     """Run one task of project_tasks.py in the foreground, as the page starts
     it; an explore task has `agents` agents."""
-    from .project_tasks import task_dir
-
     # This process waits for the task, so its id tells the server whether
     # the task still runs.
     task = {"kind": kind, "question": question, "max_usd": max_usd, "blueprint": False,
-            "id": time.strftime("%Y%m%d_%H%M%S"), "state": "running",
+            "id": new_task_id(name), "state": "running",
             "started": time.time(), "pid": os.getpid()}  # fmt: skip
     if kind == "explore":
         task["agents"] = agents
 
     def append(project: dict) -> dict:
-        if any(other.get("state") == "running" for other in project["tasks"]):
+        if any(task_state(other) == "running" for other in project["tasks"]):
             raise SystemExit("a task of this project is running")
         project["tasks"].append(task)
         return project
@@ -413,11 +505,8 @@ def start_task(
     project = update(name, append)
     folder = task_dir(name, task["id"])
     folder.mkdir(parents=True)
-    subprocess.run(
-        [sys.executable, "-m", "aiprover_orchestration.orchestrator.project_tasks",
-         name, task["id"]],
-        cwd=folder, env=os.environ | library_environment(project.get("library", "")),
-    )  # fmt: skip
+    subprocess.run(task_command(name, task["id"]), cwd=folder,
+                   env=os.environ | task_environment(project))  # fmt: skip
 
 
 # Decisions on claims are archived, as on the server (server/app.py).
@@ -436,9 +525,9 @@ def main() -> None:
     run.add_argument("name")
     run.add_argument("--config", type=Path, required=True)
     run.add_argument("--dataset", type=Path, default=HOME_DIR / "data" / "openai_math.jsonl")
-    task = actions.add_parser("task", help="research, explore, or write the paper")
+    task = actions.add_parser("task", help="research, explore, review the strategy, or write the paper")
     task.add_argument("name")
-    task.add_argument("kind", choices=("research", "explore", "paper"))
+    task.add_argument("kind", choices=("research", "explore", "review", "paper"))
     task.add_argument("question", nargs="?", default="")
     task.add_argument("--max-usd", type=float, default=20)
     task.add_argument("--agents", type=int, default=3, help="of an explore task")

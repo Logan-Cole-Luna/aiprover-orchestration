@@ -106,12 +106,28 @@ dialog.window { width: min(1100px, 96vw); max-width: 96vw; height: 94vh; max-hei
 dialog.window::backdrop { background: rgb(0 0 0 / .45); }
 .window-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
 .window-head h3 { margin: 0; }
+.live-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; }
+.live-steps { font: .8rem/1.35 ui-monospace, monospace; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 50vh; overflow: auto; background: var(--surface); border: 1px solid var(--line); padding: 6px; }
 .project table { width: 100%; margin-top: 8px; }
 .project th { text-align: left; font-weight: 600; color: var(--muted); }
 .project td, .project th { padding: 2px 12px 2px 0; }
 .project details.section > summary { font-weight: 600; margin-top: 10px; cursor: pointer; }
 .project .why { color: var(--muted); font-size: 0.85em; }
-.project .task { margin: 6px 0; }
+.project .task { margin: 8px 0; padding: 6px 12px; border-left: 3px solid var(--line); }
+.project .task.running { border-left-color: var(--accent); } .project .task.failed { border-left-color: var(--fail); }
+.project .task.follow-up { margin-left: 22px; }
+.task-head { display: flex; gap: 8px; align-items: baseline; flex-wrap: wrap; }
+.task-links { margin-left: auto; display: flex; gap: 8px; align-items: baseline; }
+.project .task details { margin-top: 4px; } .project .task summary { cursor: pointer; }
+.progress-card { border: 1px solid var(--line); background: var(--surface); padding: 10px 14px; margin: 10px 0; }
+.progress-card p { margin: 8px 0; }
+.progress-head { display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; }
+.chip.warn { color: var(--warn); border-color: var(--warn); } .chip.good { color: var(--ok); border-color: var(--ok); }
+.obstacle { border-left: 3px solid var(--warn); padding: 4px 10px; margin: 8px 0; }
+.routes { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 10px; margin: 10px 0; }
+.route { border: 1px solid var(--line); padding: 8px 12px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.route h5 { margin: 0 0 6px; font-size: .85rem; }
+.findings li { margin: 6px 0; }
 .project .task .note { margin: 2px 0 0 1.2em; }
 .brand { font-weight: 700; color: inherit; }
 .home-lead { max-width: 640px; margin: 28px 0 22px; }
@@ -392,6 +408,8 @@ figcaption { font-size: .9rem; line-height: 1.45; color: var(--caption); margin-
             <label for="uuid">Problem</label>
             <select id="uuid"></select>
           </div>
+          <label for="reference-files">Reference files <small>optional: papers or notes the orchestrator may read; unverified</small></label>
+          <input id="reference-files" type="file" multiple>
           <label for="group">Group <small>optional; sorts related problems together</small></label>
           <select id="group"></select>
           <input id="new-group" class="hidden" maxlength="80" aria-label="New group name" placeholder="New group name" style="margin-top:6px">
@@ -445,6 +463,8 @@ figcaption { font-size: .9rem; line-height: 1.45; color: var(--caption); margin-
         <input id="project-title" required maxlength="120">
         <label for="project-goal">Goal <small>what the project should establish</small></label>
         <textarea id="project-goal"></textarea>
+        <label for="project-approach">Approach</label>
+        <select id="project-approach"><option value="prove">Prove the goal informally first, then formalize the results around it</option><option value="formalize">Divide the goal into results and formalize them as planned</option></select>
         <label for="project-source">Source files <small>optional: one file, or a zip of its files</small></label>
         <input id="project-source" type="file">
         <p class="note">Source files are unverified reference material, available to planning, research, and the orchestrator but not to the provers. LaTeX and other text files work best, PDF files are harder to search, and office documents should be converted first. They do not create results or add to the library, and a large upload slows every run.</p>
@@ -486,10 +506,20 @@ figcaption { font-size: .9rem; line-height: 1.45; color: var(--caption); margin-
     <p class="note">These models and settings apply to the results the project starts from now on; started results keep theirs. The project's results are always added to its library.</p>
     <label for="project-mode">Task</label>
     <select id="project-mode"><option value="autoformalize">Formalize a proof</option><option value="prove">Prove a theorem</option></select>
+    <label for="project-approach-setting">Approach of the project</label>
+    <select id="project-approach-setting"><option value="prove">Prove the goal informally first, then formalize the results around it</option><option value="formalize">Divide the goal into results and formalize them as planned</option></select>
     <div id="project-settings-slot"></div>
     <p id="project-settings-error" class="error"></p>
     <div class="row"><button type="submit">Save</button><button type="button" class="plain" id="project-settings-cancel">Cancel</button></div>
   </form>
+</dialog>
+<dialog id="live-dialog" class="window" aria-labelledby="live-title">
+  <div class="window-head">
+    <h3 id="live-title"></h3>
+    <button type="button" class="plain" id="live-close" aria-label="Close">Close</button>
+  </div>
+  <p class="note" id="live-note"></p>
+  <div id="live-body"></div>
 </dialog>
 <dialog id="task-dialog">
   <form id="task-form">
@@ -499,6 +529,8 @@ figcaption { font-size: .9rem; line-height: 1.45; color: var(--caption); margin-
     <textarea id="task-question" required></textarea>
     <label for="task-limit">Spending limit in USD</label>
     <input id="task-limit" type="number" min="1" max="200" step="1" value="20" required>
+    <label for="task-follow-ups">Follow-up rounds <small>rounds that continue an open result on its main obstacles, within the limit</small></label>
+    <input id="task-follow-ups" type="number" min="0" max="5" step="1" value="1" required>
     <div class="row"><button type="submit">Start</button><button type="button" class="plain" id="task-cancel">Cancel</button></div>
   </form>
 </dialog>
@@ -1233,7 +1265,7 @@ $("home-recent").addEventListener("click", event => {
 
 // Proof plan: the Blueprint and Details tabs, whose containers `renderRuns`
 // carries over a refresh, so that the graph and comments stay in place.
-const PLAN_STATUS = {planned: "Planned", proved: "Proved", refuted: "Refuted"};
+const PLAN_STATUS = {planned: "Planned", proved: "Proved", refuted: "Refuted", open: "Open: no proof known"};
 const shortLemma = name => name === "solution" ? "Main theorem" : name;
 const typesetMath = element => window.renderMathInElement?.(element, {delimiters: [{left: "$", right: "$", display: false}], throwOnError: false});
 let plan = null, planGraph = null, graphLibraries = null;
@@ -1300,7 +1332,7 @@ function renderPlan() {
   const {nodes, version, problems} = plan.data;
   const shown = plan.filter === "All" ? nodes : nodes.filter(node => plan.filter === "Open" ? node.status !== "proved" : commented(node));
   const modes = ["Graph", "Outline"].map(mode => `<button type="button" aria-pressed="${plan.mode === mode}" data-plan-mode="${mode}">${mode}</button>`).join("");
-  const proved = nodes.filter(node => node.status === "proved").length;
+  const proved = nodes.filter(node => node.status === "proved").length, unsolved = nodes.filter(node => node.status === "open").length;
   const left = plan.mode === "Graph"
     ? `<div id="plan-graph" role="img" aria-label="Dependency graph of the proof plan; the outline lists the same lemmas."></div>`
     : `<div>${shown.map(node => `<button type="button" class="plan-item" data-plan-pick="${escapeHtml(node.name)}"><code>${escapeHtml(node.name)}</code><span class="note">${PLAN_STATUS[node.status]}</span><span>${escapeHtml(node.statement)}</span></button>`).join("")}</div>`;
@@ -1309,7 +1341,7 @@ function renderPlan() {
     ${problems.length ? `<p class="warn">The natural-language text could not be generated; the Lean statements are shown.</p>` : ""}
     <div class="row plan-tools"><span class="seg">${modes}</span>
       ${plan.mode === "Outline" ? `<select id="plan-filter" style="width:auto" aria-label="Filter lemmas">${["All", "Open", "Commented"].map(name => `<option${name === plan.filter ? " selected" : ""}>${name}</option>`).join("")}</select>` : `<button type="button" class="plain" id="plan-fit">Fit graph</button>`}
-      <span class="note">Version ${version}; ${run.run_id ? `${nodes.length - 1} lemmas` : `${nodes.length} results`}; <span id="plan-tally">${proved}</span> of ${nodes.length} proved</span>
+      <span class="note">Version ${version}; ${run.run_id ? `${nodes.length - 1} lemmas` : `${nodes.length} results`}; <span id="plan-tally">${proved}</span> of ${nodes.length} proved${unsolved ? `; ${unsolved} open, with no proof known` : ""}</span>
       ${run.files.includes("blueprint.tex") ? fileLink(run, "blueprint.tex", "LaTeX source") : ""}${fullScreenButton("blueprint")}</div>
     ${body}${planDecision(run)}`;
   typesetMath(host);
@@ -1341,6 +1373,7 @@ async function drawPlan() {
       {selector: "edge", style: {width: 1.2, "line-color": cssColor("--line"), "target-arrow-color": cssColor("--muted"), "target-arrow-shape": "triangle", "arrow-scale": .8, "curve-style": "bezier"}},
       {selector: ".proved", style: {"border-color": cssColor("--ok"), "background-color": cssColor("--ok-soft")}},
       {selector: ".refuted", style: {"border-color": cssColor("--fail"), "background-color": cssColor("--fail-soft")}},
+      {selector: ".open", style: {"border-color": cssColor("--warn"), "border-style": "dashed", "background-color": cssColor("--warn-soft")}},
       {selector: ".commented", style: {"border-color": cssColor("--accent"), "border-width": 3}},
       {selector: ".dim", style: {opacity: .28}},
       {selector: "edge.near", style: {"line-color": cssColor("--accent"), "target-arrow-color": cssColor("--accent"), width: 2}},
@@ -1353,7 +1386,7 @@ function paintPlan() {
   if ($("plan-chip")) $("plan-chip").textContent = PLAN_STATUS[planNode(plan.selected).status];
   planGraph?.nodes().forEach(element => {
     const node = planNode(element.id());
-    element.toggleClass("proved", node.status === "proved").toggleClass("refuted", node.status === "refuted").toggleClass("commented", !!commented(node));
+    element.toggleClass("proved", node.status === "proved").toggleClass("refuted", node.status === "refuted").toggleClass("open", node.status === "open").toggleClass("commented", !!commented(node));
   });
 }
 function focusLemma() {
@@ -1519,7 +1552,16 @@ $("resume-form").addEventListener("submit", async event => {
 });
 
 // Projects: the runs of one subject as a chain, with what remains open.
-const PLAN_QUESTION = "Divide the goal into theorems that automated provers can formalize one at a time, in dependency order.";
+// Planning seeks a solution: an argument for the goal or its negation, found by
+// exploring, then its blueprint; failing that, what is established and the main obstacle.
+const PLAN_QUESTION = "Solve the goal: find a complete argument for its statement or for its negation, exploring with experiments, SAT search, the literature, and Lean, and give the blueprint of that argument in dependency order, for automated provers to formalize one theorem at a time. If no complete argument is found, give the blueprint of what is established and name the main obstacle that remains.";
+// A strategy review: one session judges the project's route and proposes a
+// ranked plan, then a referee (orchestrator/project_tasks.py, review).
+const REVIEW_QUESTION = "Review the strategy of the project.";
+// The plan of a project that formalizes as it plans: a division of the goal.
+const DECOMPOSE_QUESTION = "Divide the goal into theorems that automated provers can formalize one at a time, in dependency order.";
+// Projects made before the choice formalize as planned.
+const approach = project => project.approach || "formalize";
 const MONEY = value => `$${value.toFixed(2)}`;
 let projects = [], shownProjects = "", editing = null, openPlan = null;
 const unstarted = project => project.members.filter(member => !member.run);
@@ -1556,15 +1598,31 @@ const section = (project, key, title, body) => `<details class="section" data-se
 // ended, and its session's last message; the report opens on its own.
 const taskTime = id => `${id.slice(4, 6)}-${id.slice(6, 8)} ${id.slice(9, 11)}:${id.slice(11, 13)}`;
 const taskTitle = task => (task.question.split("\n").find(line => line.trim()) || task.kind).slice(0, 110);
+const TASK_KINDS = {explore: "Exploration", research: "Research", paper: "Paper", review: "Review"};
+// A task as one card of the research timeline: when, what kind, how it ended
+// and what it cost, what it asked, its session's last message, and its links.
+// A follow-up round is indented, as part of the chain of the round it continues.
 function taskEntry(project, task) {
-  const cost = task.cost_usd ? `, ${MONEY(task.cost_usd)}` : "";
   // A project of a user's server is that user's file, so its fields are escaped.
-  const id = escapeHtml(task.id);
-  const report = task.has_report ? ` <a href="/api/projects/${project.name}/tasks/${encodeURIComponent(task.id)}/report${PAGE_QUERY}" target="_blank">report</a>` : "";
-  const more = task.kind === "research" && task.state !== "running" && !project.owner
-    ? ` <button type="button" class="plain" data-continue="${id}" data-project="${project.name}">Continue from this</button>` : "";
-  return `<div class="task"><small>${escapeHtml(taskTime(task.id))}</small> ${escapeHtml(taskTitle(task))} <small>${escapeHtml(task.state)}${cost}</small>${report}${more}
-    ${task.error ? `<div class="note error">${escapeHtml(task.error)}</div>` : task.summary ? `<div class="note">${escapeHtml(task.summary)}</div>` : ""}</div>`;
+  const id = escapeHtml(task.id), followUp = task.follow_up;
+  const kind = followUp ? "Follow-up round" : (TASK_KINDS[task.kind] || task.kind) + (task.kind === "explore" ? `, ${task.agents || 3} agents` : "");
+  const title = followUp ? "Continues on the main obstacles of the round before" : taskTitle(task);
+  // The referee's verdict on the strategy: a complete argument, or open with its main obstacles.
+  const verdict = task.outcome === "argument" ? `<span class="chip good">complete argument</span>`
+    : task.outcome === "open" ? `<span class="chip warn">open</span> ${Object.keys(task.cruxes || {}).map(name => `<span class="chip">${escapeHtml(name)}</span>`).join(" ")}` : "";
+  const links = [
+    task.has_report ? `<a href="/api/projects/${project.name}/tasks/${encodeURIComponent(task.id)}/report${PAGE_QUERY}" target="_blank">report</a>` : "",
+    task.state === "running" ? `<button type="button" class="plain" data-watch="${id}" data-project="${project.name}">Watch live</button>` : "",
+    ["research", "explore"].includes(task.kind) && task.state !== "running" && !project.owner
+      ? `<button type="button" class="plain" data-continue="${id}" data-project="${project.name}">Continue from this</button>` : "",
+  ].filter(Boolean).join(" ");
+  const message = task.error ? `<div class="note error">${escapeHtml(task.error)}</div>`
+    : task.summary ? `<details><summary class="note">Last message: ${escapeHtml(task.summary.slice(0, 140))}${task.summary.length > 140 ? "…" : ""}</summary><p class="note">${escapeHtml(task.summary)}</p></details>` : "";
+  return `<div class="task ${escapeHtml(task.state)}${followUp ? " follow-up" : ""}">
+    <div class="task-head"><small>${escapeHtml(taskTime(task.id))}</small> <b>${escapeHtml(kind)}</b>
+      <span class="chip">${escapeHtml(task.state)}</span> ${task.autopilot ? `<span class="chip">autopilot</span>` : ""} ${verdict} ${task.cost_usd ? `<small>${MONEY(task.cost_usd)}</small>` : ""}
+      <span class="task-links">${links}</span></div>
+    <div>${escapeHtml(title)}</div>${message}</div>`;
 }
 // Open lemmas and claims: those the latest research report named, then the
 // earlier ones, which an item without a task belongs to, then those a referee
@@ -1615,6 +1673,50 @@ function reviewEntry(project, review) {
 // A goal longer than one line shows its first line; the rest opens on a click,
 // and stays open across the page's refreshes.
 const openGoals = new Set();
+// The informal proof of a project that proves: where the goal stands by the
+// latest refereed round, its main obstacles, the routes toward the goal and
+// its negation, each round's change, and what the rounds established.
+// Formalization follows an argument.
+const EVIDENCE = {lean: "Lean-checked", paper: "paper proof"};
+const DIRECTION = {construction: "Toward the goal", refutation: "Toward its negation"};
+function proofProgress(project) {
+  const rounds = project.tasks.filter(task => task.outcome || (task.state === "running" && task.kind !== "paper"));
+  const judged = rounds.filter(task => task.outcome);
+  if (!rounds.length) return `<p class="note">The goal is first proved informally: Plan a solution starts the research.</p>`;
+  const last = judged.at(-1) || {}, cruxes = Object.entries(project.cruxes);
+  const solved = last.outcome === "argument", spent = rounds.reduce((sum, task) => sum + (task.cost_usd || 0), 0);
+  const continueOn = name => project.owner ? "" : ` <button type="button" class="plain" data-crux="${escapeHtml(name)}" data-continue="${escapeHtml(last.id)}" data-project="${project.name}">Continue on this</button>`;
+  const status = `<div class="progress-card">
+    <div class="progress-head"><span class="chip ${solved ? "good" : "warn"}">${solved ? "Complete argument" : "Goal open"}</span>
+      <small>${judged.length} refereed round${judged.length === 1 ? "" : "s"} · ${MONEY(spent)} on research</small></div>
+    ${last.status ? `<p>${escapeHtml(last.status)}</p>` : ""}
+    ${cruxes.map(([name, text]) => `<div class="obstacle"><small>Main obstacle</small> <code>${escapeHtml(name)}</code>${continueOn(name)}
+      <div class="note">${escapeHtml(text.slice(0, 500))}</div></div>`).join("")}</div>`;
+  const routes = Object.entries(last.routes || {});
+  const routeList = routes.length ? `<div class="routes">${routes.map(([direction, text]) =>
+    `<div class="route"><h5>${escapeHtml(DIRECTION[direction] || direction)}</h5>${escapeHtml(text)}</div>`).join("")}</div>` : "";
+  const names = task => Object.keys(task.cruxes || {});
+  const roundRows = rounds.map((task, k) => {
+    const changed = k && task.outcome && names(task).join() !== names(rounds[k - 1]).join();
+    const result = task.outcome === "argument" ? "complete argument"
+      : task.outcome ? names(task).map(name => `<span class="chip">${escapeHtml(name)}</span>`).join(" ") + (changed ? " <small>changed</small>" : "")
+      : `<small>in progress</small> <button type="button" class="plain" data-watch="${escapeHtml(task.id)}" data-project="${project.name}">Watch live</button>`;
+    return `<tr><td>${k + 1}</td><td>${escapeHtml(taskTime(task.id))}</td><td>${task.cost_usd ? MONEY(task.cost_usd) : ""}</td>
+      <td>${result}</td><td>${task.findings?.length ? `+${task.findings.length}` : ""}</td></tr>`;
+  }).join("");
+  // Each finding once, as the latest round that states it gives it.
+  const findings = Object.values(Object.fromEntries(judged.flatMap(task => task.findings || []).map(item => [item.name, item])));
+  const counts = Object.entries(EVIDENCE).map(([key, label]) => `${findings.filter(item => item.evidence === key).length} ${label}`).join(", ");
+  return `${status}${routeList}
+    ${section(project, "rounds", `Rounds (${rounds.length})`, `<table><tr><th>#</th><th>When</th><th>Spent</th><th>Main obstacle after it</th><th>Findings</th></tr>${roundRows}</table>`)}
+    ${findings.length ? section(project, "findings", `Findings (${findings.length}: ${counts})`, `<ul class="findings">${findings.map(item =>
+      `<li><code>${escapeHtml(item.name)}</code> <span class="chip${item.evidence === "lean" ? " good" : ""}">${escapeHtml(EVIDENCE[item.evidence] || item.evidence)}</span><div class="note">${escapeHtml(item.statement.slice(0, 500))}</div></li>`).join("")}</ul>`) : ""}`;
+}
+// The results of a project and how many are proved, as one line.
+function formalized(project) {
+  const entries = [...project.members, ...(project.runs || [])];
+  return `${entries.length} results, ${entries.filter(entry => entry.job?.status === "proved").length} proved`;
+}
 function projectGoal(project) {
   const goal = (project.goal || "").trim();
   if (!goal) return "";
@@ -1635,6 +1737,22 @@ document.addEventListener("toggle", event => {
     ? "Goal" : event.target.querySelector("p").textContent.split("\n")[0];
 }, true);
 
+// The autopilot: within a budget approved once, the project starts its own
+// research rounds, each on an open statement it claims (orchestrator/autopilot.py).
+function autopilotPanel(project) {
+  if (project.owner) return "";
+  const pilot = project.autopilot, data = `data-project="${project.name}"`;
+  if (pilot) return `<div class="plan-callout">Autopilot: ${MONEY(project.autopilot_usd || 0)} of ${MONEY(pilot.usd)} committed, rounds of ${MONEY(pilot.round_usd)}, ${pilot.parallel} at once.
+    ${escapeHtml(pilot.stopped || "Rounds start as earlier ones finish.")}
+    <button type="button" class="plain" data-autopilot="stop" ${data}>Stop the autopilot</button></div>`;
+  return section(project, "autopilot", "Autopilot", `<p class="note">The project starts research rounds itself: each claims the open statement the latest referee ranks most promising, with a bonus for statements attempted less often, and a flagged strategy review runs first. It stops when the budget is spent, when a round returns a complete argument, or after the given number of rounds that establish nothing.</p>
+    <div class="row"><label>Budget (USD) <input type="number" min="1" step="1" value="100" data-pilot="usd"></label>
+    <label>Per round (USD) <input type="number" min="1" step="1" value="20" data-pilot="round_usd"></label>
+    <label>Rounds at once <input type="number" min="1" max="4" value="1" data-pilot="parallel"></label>
+    <label>Stop after idle rounds <input type="number" min="1" max="10" value="3" data-pilot="idle"></label>
+    <button type="button" data-autopilot="start" ${data}>Start the autopilot</button></div>`);
+}
+
 function projectCard(project) {
   const data = `data-project="${project.name}"`, link = path => `/api/projects/${project.name}/${path}${PAGE_QUERY}`;
   const idle = `${data} ${project.tasks.some(task => task.state === "running") ? "disabled" : ""}`;
@@ -1643,20 +1761,26 @@ function projectCard(project) {
     + hideButton(project.hidden, `-project ${data}`, "project");
   // A project shows its title and a summary line until it is opened, as a run does.
   const open = openProjects.has(project.name);
-  const entries = [...project.members, ...(project.runs || [])];
-  const proved = entries.filter(entry => entry.job?.status === "proved").length;
   const head = `<section class="project"><div class="card-icons">${icons}</div><h2><a href="#" data-toggle-project ${data} aria-expanded="${open}">${escapeHtml(project.title)}</a>`
     + `${project.owner ? ` <small>managed by ${escapeHtml(project.owner)}'s server; view only here</small>` : ""}${project.hidden ? " <small>hidden</small>" : ""}</h2>
-    <div class="note">${entries.length} results, ${proved} proved; ${project.tasks.length} research tasks; ${MONEY(project.spent_usd)} on hosted models${project.research_usd ? `, of which ${MONEY(project.research_usd)} on research` : ""}</div>`;
+    <div class="note">${formalized(project)}; ${project.tasks.length} research tasks; ${MONEY(project.spent_usd)} on hosted models${project.research_usd ? `, of which ${MONEY(project.research_usd)} on research` : ""}</div>`;
   if (!open) return `${head}</section>`;
+  // While the goal is open, compute goes to its main obstacle; the results around it
+  // are formalized after a complete argument.
+  const proving = approach(project) === "prove", unsettled = project.goal_open;
   return `${head}
     ${projectGoal(project)}
+    ${project.strategy_review ? `<div class="plan-callout">${escapeHtml(project.strategy_review)}
+      <button type="button" ${change} data-task="${REVIEW_QUESTION}" ${idle}>Review the strategy</button></div>` : ""}
+    ${autopilotPanel(project)}
     ${openPlan === project.name ? `<div id="blueprint" data-project="${project.name}"></div>` : ""}
-    ${projectResults(project)}
+    ${proving ? proofProgress(project) : projectResults(project)}
+    ${proving ? section(project, "formalization", `Formalization (${formalized(project)})`,
+      `${unsettled ? `<p class="note">Formalization starts once a round returns a complete argument${project.members.length ? "; the results below were planned before" : ""}.</p>` : ""}${project.members.length || (project.runs || []).length ? projectResults(project) : ""}`) : ""}
     <div class="row">
-      ${unstarted(project).length && !project.owner ? `<button type="button" data-launch ${data}>Start remaining results</button>` : ""}
+      ${unstarted(project).length && !project.owner ? `<button type="button" ${unsettled ? 'class="plain"' : ""} data-launch ${data}>${unsettled ? "Formalize established results" : "Start remaining results"}</button>` : ""}
       <button type="button" ${change} data-edit ${data}>Add theorem to prove</button>
-      <button type="button" ${change} data-task="${PLAN_QUESTION}" ${idle}>Plan blueprint</button>
+      <button type="button" ${change} data-task="${proving ? PLAN_QUESTION : DECOMPOSE_QUESTION}" ${unsettled ? `data-continue="${project.judged}"` : ""} ${idle}>Plan a solution</button>
       <button type="button" ${change} data-task="" ${idle}>Research</button>
       <button type="button" ${change} data-paper ${idle}>Write paper</button>
       ${project.members.length ? `<button type="button" class="plain" data-toggle-plan ${data} aria-pressed="${openPlan === project.name}">Blueprint</button>` : ""}
@@ -1669,7 +1793,9 @@ function projectCard(project) {
     ${section(project, "shared", `Shared by the results: the Lean library${project.source_files.length ? ` and ${project.source_files.length} source files` : ""}`,
       `<p class="note">Each result builds on the Lean library, and its orchestrator may read the source.</p>
       <ul><li><a href="${link("library")}" target="_blank">Lean library: ${escapeHtml(project.library)}</a></li>
-      ${project.source_files.map(file => `<li><a href="${link(`source/${encodeURI(file)}`)}" target="_blank">${escapeHtml(file)}</a></li>`).join("")}</ul>`)}</section>`;
+      ${project.source_files.map(file => `<li><a href="${link(`source/${encodeURI(file)}`)}" target="_blank">${escapeHtml(file)}</a></li>`).join("")}</ul>
+      ${project.owner ? "" : `<label>Add source files <small>papers or notes for planning, research, and the orchestrator; a zip adds its files</small>
+        <input type="file" multiple data-add-source="${escapeHtml(project.name)}"></label>`}`)}</section>`;
 }
 // The run list moves under its project's row, with its panels and handlers.
 function placeRunList() {
@@ -1703,15 +1829,65 @@ function renderProjects() {
 }
 const showProjectPlan = name => { openPlan = name; shownProjects = ""; return refreshProjects(); };
 // Whether the call succeeded; the project list refreshes either way.
+// A running task's sessions, refreshed while the window is open: each
+// session's last steps and memory, and an explore task's shared ledger.
+let liveTimer = null;
+// The parts of the window opened by a click stay open across refreshes.
+const liveDetails = (key, summary, body, open = false) => `<details data-section="live/${escapeHtml(key)}"${openSections.has(`live/${key}`) || open ? " open" : ""}>`
+  + `<summary>${summary}</summary><div class="live-steps">${escapeHtml(body)}</div></details>`;
+async function showLive(name, taskId) {
+  const live = await api(`/api/projects/${name}/tasks/${encodeURIComponent(taskId)}/live${PAGE_QUERY}`).catch(error => ({error: error.message}));
+  if (!$("live-dialog").open) return;
+  if (live.error) { $("live-note").textContent = live.error; return; }
+  const ago = time => `${Math.max(0, Math.round(Date.now() / 1000 - time))} s ago`;
+  // An agent's direction is its latest sketch in the ledger.
+  const sketches = Object.fromEntries(live.ledger.filter(entry => entry.kind === "sketch").map(entry => [entry.agent, entry]));
+  const sessions = live.sessions.map(item => {
+    const sketch = sketches[item.name];
+    return `<div><h4>${escapeHtml(item.name)} <small>updated ${ago(item.updated)}</small></h4>
+    ${sketch ? `<p><small>Direction (#${sketch.id})</small><br>${escapeHtml(sketch.title)}</p>${liveDetails(`${item.name}/sketch`, "Sketch", sketch.body)}` : ""}
+    ${item.steps.length ? `<div class="live-steps">${item.steps.map(escapeHtml).join("\n")}</div>` : ""}
+    ${item.memory ? liveDetails(`${item.name}/memory`, "Memory", item.memory, !item.steps.length) : ""}
+    ${item.report ? liveDetails(`${item.name}/report`, "Report so far", item.report) : ""}</div>`;
+  }).join("");
+  const ledger = live.ledger.length ? `<h4>Shared ledger (${live.ledger.length})</h4>${[...live.ledger].reverse().map(entry => liveDetails(`entry/${entry.id}`,
+    `#${entry.id} <small>${escapeHtml([entry.kind, entry.status, entry.agent, entry.topic].filter(Boolean).join(" · "))}</small> ${escapeHtml(entry.title || "")}`,
+    entry.body + (entry.files.length ? `\n\nFiles: ${entry.files.join(", ")}` : ""))).join("")}` : "";
+  $("live-note").textContent = live.sessions.length ? "Refreshed every 5 seconds while open." : "No session has started yet.";
+  $("live-body").innerHTML = `<div class="live-grid">${sessions}</div>${ledger}`;
+}
+function watchTask(name, taskId) {
+  $("live-title").textContent = `Research ${taskTime(taskId)}`;
+  $("live-body").innerHTML = "";
+  $("live-dialog").showModal();
+  // The next refresh waits for the last, so that slow ones do not pile up.
+  const poll = () => showLive(name, taskId).finally(() => { if ($("live-dialog").open) liveTimer = setTimeout(poll, 5000); });
+  poll();
+}
+$("live-close").onclick = () => $("live-dialog").close();
+$("live-dialog").addEventListener("close", () => clearTimeout(liveTimer));
 const projectCall = (name, path, method, body) => api(`/api/projects/${name}/${path}${PAGE_QUERY}`, {method, body: JSON.stringify(body)})
   .then(() => true, error => { alert(error.message); return false; }).finally(refreshProjects);
 const startTask = (name, body) => projectCall(name, "tasks", "POST", body);
 
 $("show-hidden-projects").onchange = renderProjects;
+$("project-list").addEventListener("change", async event => {
+  const name = event.target.dataset.addSource;
+  if (!name) return;
+  for (const file of event.target.files) {
+    await api(`/api/projects/${name}/source${PAGE_QUERY}&file=${encodeURIComponent(file.name)}`, {method: "POST", body: file}).catch(error => alert(error.message));
+  }
+  refreshProjects();
+});
 $("project-list").addEventListener("click", async event => {
-  const {projectRun: run, runTab: tab, togglePlan, edit, index, project: name, task, launch, paper, continue: after, settings: openSettings, formalize, claim,
-         toggleProject, hideProject, unhideProject} = event.target.dataset;
+  const {projectRun: run, runTab: tab, togglePlan, edit, index, project: name, task, launch, paper, continue: after, settings: openSettings, formalize, claim, watch,
+         toggleProject, hideProject, unhideProject, autopilot} = event.target.dataset;
   const project = projects.find(entry => entry.name === name);
+  if (autopilot) {
+    const values = Object.fromEntries([...event.target.parentElement.querySelectorAll("[data-pilot]")].map(input => [input.dataset.pilot, Number(input.value)]));
+    if (autopilot === "start" && !confirm(`Approve up to ${MONEY(values.usd)} of research rounds on ${project.title}, started without further confirmation?`)) return;
+    return projectCall(name, "autopilot", "PUT", autopilot === "start" ? values : {usd: 0});
+  }
   if (toggleProject !== undefined) {
     event.preventDefault();
     if (openProjects.has(name)) {
@@ -1733,15 +1909,28 @@ $("project-list").addEventListener("click", async event => {
     showProjectPlan(openPlan === name ? null : name);
   }
   if (edit !== undefined) { event.preventDefault(); openMember(project, index); }
+  // Continuing on one main obstacle explores it with the plan's agents.
+  const {crux} = event.target.dataset;
+  const focus = crux && project.tasks.find(entry => entry.id === after)?.cruxes?.[crux];
   if (task !== undefined || after) {
     const earlier = project.tasks.find(entry => entry.id === after);
-    Object.assign($("task-form").dataset, {project: name, blueprint: task === PLAN_QUESTION, after: after || ""});
+    // A plan to prove explores with several agents; a division is one session.
+    Object.assign($("task-form").dataset, {project: name, blueprint: [PLAN_QUESTION, DECOMPOSE_QUESTION].includes(task),
+                                            kind: task === REVIEW_QUESTION ? "review" : task === PLAN_QUESTION || focus ? "explore" : "research", after: after || ""});
     $("task-after").textContent = earlier ? `Continues the research of ${taskTime(earlier.id)}, "${taskTitle(earlier)}" (${earlier.state}); its session reads that report first.` : "";
-    $("task-question").value = task || "";
+    $("task-question").value = focus ? `Settle the open statement ${crux}: prove it, refute it, or find a route to the goal that avoids it.\n\n${focus}` : task || "";
+    // A plan spends on the main obstacle: more follow-ups, within a larger limit.
+    const plan = task === PLAN_QUESTION || !!focus;
+    $("task-limit").value = plan ? 60 : 20;
+    $("task-follow-ups").value = plan ? 3 : [DECOMPOSE_QUESTION, REVIEW_QUESTION].includes(task) ? 0 : 1;
     $("task-dialog").showModal();
   }
-  if (launch !== undefined && confirm(`Queue the remaining results of ${project.title}? Each run spends hosted-model and GPU time.`)) projectCall(name, "launch", "POST");
+  if (launch !== undefined && confirm(project.goal_open
+    ? `The goal of ${project.title} is open. Formalize its established results now, before a complete argument? Research on its main obstacle comes first in the intended order; each run spends hosted-model and GPU time.`
+    : `Queue the remaining results of ${project.title}? Each run spends hosted-model and GPU time.`))
+    projectCall(name, "launch", "POST");
   if (paper !== undefined) startTask(name, {kind: "paper"});
+  if (watch !== undefined) watchTask(name, watch);
   if (openSettings !== undefined) openProjectSettings(project);
   // Archived with decisions on claims (reviewEntry).
   // const review = project?.reviews[claim];
@@ -1764,8 +1953,10 @@ $("project-list").addEventListener("click", async event => {
 $("task-form").addEventListener("submit", event => {
   event.preventDefault();
   $("task-dialog").close();
-  const {project, blueprint, after} = $("task-form").dataset;
-  startTask(project, {kind: "research", question: $("task-question").value, max_usd: Number($("task-limit").value), blueprint: blueprint === "true", after});
+  const {project, blueprint, kind, after} = $("task-form").dataset;
+  // Research that continues a plan adds to its blueprint rather than replace it.
+  startTask(project, {kind, question: $("task-question").value, max_usd: Number($("task-limit").value),
+                      follow_ups: Number($("task-follow-ups").value), blueprint: blueprint === "true" && !after, after});
 });
 
 // Only results without a run can change.
@@ -1867,7 +2058,7 @@ $("project-form").addEventListener("submit", async event => {
     }
     const {name} = await api("/api/projects" + PAGE_QUERY, {method: "POST", body: JSON.stringify({
       service: $("project-service").value, title: $("project-title").value, goal: $("project-goal").value, gpu_group: $("project-group").value, lean_release: $("project-lean").value,
-      subagent: {provider, model, effort: ""}, library, paper_search: $("project-papers").checked})});
+      subagent: {provider, model, effort: ""}, library, paper_search: $("project-papers").checked, approach: $("project-approach").value})});
     $("project-error").textContent = "";
     const [file] = $("project-source").files;
     if (file) await api(`/api/projects/${name}/source${PAGE_QUERY}&file=${encodeURIComponent(file.name)}`, {method: "POST", body: file});
@@ -2081,6 +2272,7 @@ async function openProjectSettings(project) {
                gpu: project.gpu_group || catalog.default_gpu_group,
                lean: chosen.lean_release || leanReleases?.default || $("lean-release").value, settings: project.settings || {}});
   $("project-mode").value = project.settings?.mode === "prove" ? "prove" : "autoformalize";
+  $("project-approach-setting").value = approach(project);
   $("project-settings-title").textContent = `Settings of ${project.title}`;
   $("project-settings-error").textContent = "";
   $("project-settings-dialog").showModal();
@@ -2099,7 +2291,7 @@ $("project-settings-form").addEventListener("submit", async event => {
   for (const role of ROLES) body[role] = selection(role);
   if ($("project-mode").value === "prove") body.settings.mode = "prove";
   try {
-    await api(`/api/projects/${projectSettings.name}/settings${PAGE_QUERY}`, {method: "PUT", body: JSON.stringify(body)});
+    await api(`/api/projects/${projectSettings.name}/settings${PAGE_QUERY}&approach=${$("project-approach-setting").value}`, {method: "PUT", body: JSON.stringify(body)});
     $("project-settings-dialog").close();
     refreshProjects();
   } catch (e) {
@@ -2171,6 +2363,13 @@ $("submit").onclick = async () => {
     else if ($("library").value) body.library = $("library").value;
     else if ($("new-library").value.trim()) body.new_library = $("new-library").value.trim();
     body.extend_library = $("extend-library").checked;
+    // The reference files go to one folder, which the run reads as its source.
+    let folder = "";
+    for (const file of $("reference-files").files) {
+      const stored = await api(`/api/sources?file=${encodeURIComponent(file.name)}${folder ? `&folder=${folder}` : ""}`, {method: "POST", body: file});
+      folder = stored.folder;
+      body.source_dir = stored.source_dir;
+    }
     const result = await api("/api/runs", {method: "POST", body: JSON.stringify(body)});
     step = 0;
     go("runs");

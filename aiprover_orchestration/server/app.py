@@ -26,6 +26,7 @@ is the submitting user's own.
 """
 
 import asyncio
+import contextlib
 import fcntl
 import hashlib
 import io
@@ -37,7 +38,6 @@ import secrets
 import shutil
 import sqlite3
 import subprocess
-import sys
 import tempfile
 import time
 import urllib.request
@@ -68,8 +68,10 @@ from ..orchestrator.config import FILE_HEADER, MAIN_NAME, current_names
 from ..agents.base import TOKENS_PER_USD
 from ..agents.codex_cli import DEFAULT_CODEX_MODEL
 from ..orchestrator import project as project_file
-from ..orchestrator.project import PROJECTS_DIR
-from ..orchestrator.project_tasks import ROLES, THEOREM_NAME, task_dir
+from ..orchestrator import autopilot
+from ..orchestrator.project import PROJECTS_DIR, last_judged, open_cruxes, proving, strategy_flag, task_state
+from ..orchestrator.project_tasks import ROLES, THEOREM_NAME
+from ..findings import findings
 from ..orchestrator.reports import blueprint
 from ..orchestrator.reports.informal import RESULT_ROW_SUFFIX
 from ..orchestrator.trace import Trace
@@ -119,6 +121,7 @@ MAX_IMPORT_BYTES = 2**30
 MAX_UNPACKED_BYTES = 2**32
 MAX_SOURCE_BYTES = 2**28
 MAX_TASK_USD = 200
+MAX_AUTOPILOT_USD = 2000
 MAX_IMPORTS_PER_USER = 20
 # Libraries a run may build on (orchestrator/libraries.py); uploads are kept
 # per run under uploads/.
@@ -1547,15 +1550,6 @@ def project_member(member: dict, account: str = "") -> dict:
     return member | (run_entry(job) if job else {"job": None, "lemmas": [0, 0]})
 
 
-def task_state(task: dict) -> str:
-    """A task's state; one whose process died has failed. A task recorded
-    before tasks kept their process keeps its state."""
-    pid = task.get("pid")
-    if task["state"] == "running" and pid and not Path(f"/proc/{pid}").exists():
-        return "failed"
-    return task["state"]
-
-
 def task_file(path: Path, task_id: str, name: str) -> Path | None:
     """A file of a project's task, unless it is missing or a link (a user's
     server may link its files to the server account's)."""
@@ -1624,10 +1618,17 @@ def project_view(path: Path, account: str = "", jobs: list[dict] | None = None) 
     research = project.get("research_usd", 0) + sum(
         task.get("cost_usd", 0) for task in tasks
     )
+    cruxes = open_cruxes(project)
     return project | {
         "members": members,
         "runs": runs,
         "tasks": tasks,
+        "cruxes": cruxes,
+        # While it is open, a project that proves formalizes on request only.
+        "goal_open": proving(project) and bool(cruxes),
+        "judged": last_judged(project).get("id", ""),
+        "strategy_review": strategy_flag(project),
+        **({"autopilot_usd": round(autopilot.committed(project), 2)} if project.get("autopilot") else {}),
         "research_usd": round(research, 2),
         "paper": (path.parent / path.stem / f"{path.stem}_paper.pdf").exists(),
         "source_files": source_files(project, path.parents[2]),
@@ -1755,6 +1756,12 @@ def list_projects(
     return sorted(projects, key=lambda project: project["created"], reverse=True)
 
 
+# How a project reaches its goal: "prove" proves it informally first and
+# formalizes the results around it afterwards; "formalize" divides the goal
+# into results that are formalized as they are planned.
+Approach = Literal["prove", "formalize"]
+
+
 class NewProject(BaseModel):
     title: str = Field(min_length=1, max_length=120)
     goal: str = Field("", max_length=MAX_TEXT_CHARS)
@@ -1765,6 +1772,7 @@ class NewProject(BaseModel):
     # A library in libraries/ (a file or a package) instead of a new file.
     library: str = ""
     paper_search: bool = False  # for research sessions and member runs
+    approach: Approach = "prove"
 
 
 @app.post("/api/projects", status_code=201)
@@ -1825,6 +1833,7 @@ def create_project(
         "service": body.service,
         "selection": selection,
         "paper_search": body.paper_search,
+        "approach": body.approach,
         "settings": {"paper_search": True} if body.paper_search else {},
         "members": [],
         "created": time.time(),
@@ -1866,22 +1875,62 @@ async def upload_source(
     file: str, request: Request, name: str = Depends(known_project)
 ) -> dict:
     """Add the body, a paper or a zip of its files, to the project's source."""
-    body = await request.body()
+    return await asyncio.to_thread(store_source, name, file, await request.body())
+
+
+def unpack(target: Path, file: str, body: bytes) -> None:
+    """Add a file, or the files of a zip, to the folder `target`."""
     if len(body) > MAX_SOURCE_BYTES:
         raise HTTPException(413, "source too large")
-    return await asyncio.to_thread(store_source, name, file, body)
+    target.mkdir(parents=True, exist_ok=True)
+    if zipfile.is_zipfile(io.BytesIO(body)):
+        with zipfile.ZipFile(io.BytesIO(body)) as archive:
+            try:
+                unpack_files(archive, target)
+            except ValueError as error:
+                raise HTTPException(400, str(error)) from error
+    else:
+        (target / Path(file).name).write_bytes(body)
+    add_text_versions(target)
+
+
+def add_text_versions(folder: Path) -> None:
+    """Write beside each PDF of `folder` without one a text version, which
+    sessions can search; skipped where pdftotext is not installed. A scanned
+    PDF gives garbled formulas, so the PDF stays the authority."""
+    if not shutil.which("pdftotext"):
+        return
+    for pdf in folder.rglob("*.pdf"):
+        text = pdf.with_suffix(".txt")
+        if not text.exists():
+            # A PDF that pdftotext cannot read in time stays without one.
+            with contextlib.suppress(subprocess.TimeoutExpired):
+                subprocess.run(["pdftotext", "-layout", str(pdf), str(text)],
+                               capture_output=True, timeout=120)
+
+
+# Reference files of single runs, each upload's in a folder of its own.
+SOURCES_DIR = PROJECTS_DIR.parent / "sources"
+SOURCE_FOLDER = re.compile(r"\d{8}_\d{6}_[0-9a-f]{6}")
+
+
+@app.post("/api/sources", status_code=201)
+async def upload_reference(
+    file: str, request: Request, folder: str = "", user: str = Depends(current_user)
+) -> dict:
+    """Add a paper, or a zip of files, to the reference material of a run
+    about to be submitted, in `folder` if given (a later file of the same
+    submission) or else in a new folder; the run names it as `source_dir`."""
+    if folder and not SOURCE_FOLDER.fullmatch(folder):
+        raise HTTPException(400, "unknown folder")
+    folder = folder or f"{time.strftime('%Y%m%d_%H%M%S')}_{os.urandom(3).hex()}"
+    await asyncio.to_thread(unpack, SOURCES_DIR / folder, file, await request.body())
+    return {"folder": folder, "source_dir": str(SOURCES_DIR / folder)}
 
 
 def store_source(name: str, file: str, body: bytes) -> dict:
     target = PROJECTS_DIR / name / "source"
-    target.mkdir(parents=True, exist_ok=True)
-    if zipfile.is_zipfile(io.BytesIO(body)):
-        with zipfile.ZipFile(io.BytesIO(body)) as archive:
-            if sum(i.file_size for i in archive.infolist()) > MAX_UNPACKED_BYTES:
-                raise HTTPException(413, "source unpacks to too much data")
-            archive.extractall(target)
-    else:
-        (target / Path(file).name).write_bytes(body)
+    unpack(target, file, body)
     project_file.update(
         name, lambda project: project.update(source=str(target))
     )
@@ -1918,7 +1967,8 @@ def check_extras(project: dict, extras: list[str]) -> None:
 
 @app.put("/api/projects/{name}/settings")
 def set_project_settings(
-    body: Submission, name: str = Depends(known_project)
+    body: Submission, name: str = Depends(known_project),
+    approach: Approach | None = None,
 ) -> dict:
     """The models, GPU group, Lean release and run settings of the results
     the project starts from now on, from the configuration step of a run
@@ -1943,7 +1993,7 @@ def set_project_settings(
             "gpu_group": body.gpu_group,
             "settings": run_settings,
             "paper_search": bool(run_settings.get("paper_search")),
-        }
+        } | ({"approach": approach} if approach else {})
         # Research and checks run on the orchestrator's service.
         if orchestrator in ("claude", "codex"):
             project["service"] = orchestrator
@@ -1981,26 +2031,20 @@ def set_members(
 
 class Task(BaseModel):
     # "check", a referee of one claim, is archived with decisions on claims.
-    kind: Literal["research", "paper"]
+    kind: Literal["research", "explore", "review", "paper"]
     question: str = Field("", max_length=MAX_TEXT_CHARS)
     max_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
     blueprint: bool = False  # the report's theorems replace the unstarted ones
     after: str = Field("", pattern=rf"^({TASK_ID.pattern})?$")  # the task it continues
+    # Tasks that continue an open research or explore task on its cruxes,
+    # within its limit.
+    follow_ups: int = Field(0, ge=0, le=5)
+    agents: int = Field(3, ge=1, le=8)  # of an explore task
 
 
 def task_user(request: Request) -> str:
     """Tasks spend without an approval, so they need one's token."""
     return approver(request) if AUTH_REQUIRED else current_user(request)
-
-
-def project_lean(project: dict) -> dict[str, str]:
-    """The Lean of a project's tasks: its runs' release and the variables of
-    its library (libraries.environment)."""
-    environment = {}
-    release = (project.get("selection") or {}).get("lean_release")
-    if release and release != DEFAULT_LEAN_RELEASE:
-        environment["AIPROVER_LEAN_RELEASE"] = release
-    return environment | project_file.library_environment(project.get("library", ""))
 
 
 @app.post("/api/projects/{name}/tasks", status_code=201)
@@ -2014,35 +2058,52 @@ def start_task(
     # A paper's writer is Claude on every project.
     service = "claude" if body.kind == "paper" else project_service
     require_sign_in({"orchestrator": {"provider": service}})
-    task_id = time.strftime("%Y%m%d_%H%M%S")
+    task_id = project_file.new_task_id(name)
+    follow_ups = body.follow_ups if body.kind in ("research", "explore") else 0
     task = body.model_dump() | {
-        "id": task_id, "state": "running", "started": time.time(),
+        "id": task_id, "state": "running", "started": time.time(), "follow_ups": follow_ups,
     }
+    # The rounds of a task with follow-ups share its limit equally.
+    if follow_ups:
+        task |= {"chain_usd": body.max_usd,
+                 "max_usd": round(body.max_usd / (follow_ups + 1), 2)}
 
     def change(project: dict) -> None:
         if any(task_state(other) == "running" for other in project["tasks"]):
             raise HTTPException(409, "a task of this project is running")
-        folder = task_dir(name, task_id)
-        folder.mkdir(parents=True)
-        task["pid"] = subprocess.Popen(
-            [sys.executable, "-m",
-             "aiprover_orchestration.orchestrator.project_tasks",
-             name, task_id],
-            cwd=folder,
-            stdout=subprocess.DEVNULL,
-            stderr=subprocess.DEVNULL,
-            env={
-                **os.environ,
-                **accounts.environment(),
-                **project_lean(project),
-                "PYTHONPATH": str(ROOT),
-            },
-            start_new_session=True,
-        ).pid
+        task["pid"] = autopilot.spawn(name, task_id, task_environment(project))
         project["tasks"].append(task)
 
     project_file.update(name, change)
     return task
+
+
+def task_environment(project: dict) -> dict:
+    return {**os.environ, **accounts.environment(), **project_file.task_environment(project)}
+
+
+class Autopilot(BaseModel):
+    usd: float = Field(ge=0, le=MAX_AUTOPILOT_USD)  # 0 stops the autopilot
+    round_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
+    parallel: int = Field(1, ge=1, le=4)  # rounds at once
+    idle: int = Field(3, ge=1, le=10)  # rounds without progress before it stops
+
+
+@app.put("/api/projects/{name}/autopilot")
+def set_autopilot(body: Autopilot, name: str = Depends(known_project),
+                  user: str = Depends(task_user)) -> dict:  # fmt: skip
+    """Approve a budget within which the project starts its research rounds
+    (orchestrator/autopilot.py), and start the first; running rounds finish."""
+    project = project_file.load(name)
+    require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
+
+    def change(project: dict) -> None:
+        project.pop("autopilot", None)
+        if body.usd:
+            project["autopilot"] = body.model_dump() | {"since": time.time()}
+
+    project_file.update(name, change)
+    return {"started": autopilot.schedule(name, task_environment(project)) if body.usd else []}
 
 
 # Decisions on claims are archived: no one used them, and a claim is settled
@@ -2095,7 +2156,12 @@ def project_blueprint(path: Path = Depends(project_path)) -> dict:
             "run": job["run_id"] if job else "",
         }
 
-    return {"version": 1, "nodes": [*map(node, members)], "problems": []}
+    cruxes = [
+        {"name": name, "lean": "", "statement": text, "idea": "", "uses": [],
+         "status": "open", "run": ""}
+        for name, text in open_cruxes(project).items()
+    ]  # fmt: skip
+    return {"version": 1, "nodes": [*map(node, members), *cruxes], "problems": []}
 
 
 @app.get("/api/projects/{name}/tasks/{task_id}/report")
@@ -2106,6 +2172,80 @@ def project_report(task_id: str, path: Path = Depends(project_path)) -> FileResp
     if report is None:
         raise HTTPException(404, "no report")
     return FileResponse(report, media_type="text/plain; charset=utf-8")
+
+
+LIVE_EVENTS, LIVE_CHARS, LIVE_REPORT_CHARS, LIVE_LOG_BYTES = 40, 400, 30000, 256_000
+
+
+def event_lines(event: dict) -> list[str]:
+    """One line for each step of a session's stream event: its text, a tool
+    call, or a tool's result (Claude); a message or a command (Codex)."""
+    item = event.get("item") or {}
+    if item.get("type") == "agent_message":
+        return [item.get("text", "")]
+    if item.get("type") == "command_execution":
+        return [f"$ {item.get('command', '')}"]
+    lines = []
+    for part in (event.get("message") or {}).get("content") or []:
+        if not isinstance(part, dict):
+            continue
+        if part.get("type") == "text":
+            lines.append(part["text"])
+        elif part.get("type") == "tool_use":
+            given = part.get("input") or {}
+            target = given.get("command") or given.get("file_path") or given.get("pattern") or ""
+            lines.append(f"{part.get('name')}: {target}")
+        elif part.get("type") == "tool_result":
+            result = part.get("content")
+            text = result if isinstance(result, str) else " ".join(
+                piece.get("text", "") for piece in result or [] if isinstance(piece, dict))
+            lines.append(f"  -> {text}")
+    return [" ".join(line.split())[:LIVE_CHARS] for line in lines if line.strip()]
+
+
+@app.get("/api/projects/{name}/tasks/{task_id}/live")
+def project_task_live(task_id: str, path: Path = Depends(project_path)) -> dict:
+    """What a task's sessions are doing: the last steps of each session (the
+    task's own folder is its referee's), the end of an agent's memory, its
+    report so far, and an explore task's shared ledger, whose sketches give
+    each agent's direction."""
+    folder = path.with_suffix("") / "tasks" / task_id
+    if not TASK_ID.fullmatch(task_id) or not folder.is_dir():
+        raise HTTPException(404, "no task")
+
+    def part(file: Path, size: int, end: bool = False) -> str:
+        """The first `size` bytes of a file, or its last; a session may write
+        a link in its folder, which is not followed."""
+        if file.is_symlink() or not file.exists():
+            return ""
+        with open(file, "rb") as handle:
+            if end:
+                handle.seek(max(0, handle.seek(0, 2) - size))
+            return handle.read(size).decode(errors="replace")
+
+    sessions = []
+    for place in [folder, *sorted(p for p in folder.iterdir() if p.is_dir())]:
+        log, memory, report = (place / name for name in ("events.jsonl", "memory.md", "report.md"))
+        if place.is_symlink() or not (log.exists() or memory.exists()):
+            continue
+        steps = []
+        # The tail of a long log starts within a line, which is skipped.
+        for line in part(log, LIVE_LOG_BYTES, end=True).splitlines()[-4 * LIVE_EVENTS:]:
+            try:
+                steps += event_lines(json.loads(line))
+            except (json.JSONDecodeError, AttributeError):
+                continue
+        sessions.append({
+            "name": "referee" if place == folder else place.name,
+            "updated": max(f.stat().st_mtime for f in (log, memory) if f.exists()),
+            "steps": steps[-LIVE_EVENTS:],
+            "memory": part(memory, 2000, end=True),
+            "report": part(report, LIVE_REPORT_CHARS),
+        })
+    ledger = [{key: entry.get(key) for key in ("id", "kind", "status", "agent", "topic", "title", "body")}
+              | {"files": [file["path"] for file in entry.get("files", [])]}
+              for entry in findings.entries(folder / "shared")]  # fmt: skip
+    return {"sessions": sessions, "ledger": ledger}
 
 
 def project_files(path: Path) -> dict[str, Path]:
