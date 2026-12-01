@@ -91,3 +91,9 @@ $PY -m aiprover_orchestration.library verify NAME FILE [--disprove]             
 $PY -m aiprover_orchestration.orchestrator.grade results/<run_id> --dry-run         # rubric grading (grading.md)
 $PY -m unittest discover -s tests -t .                                                # tests
 ```
+
+The tests need no network, model server, or GPU, and those that need Lean run
+only with a built workspace; `AIPROVER_REPLAY_RESULTS=1` adds a replay of every
+trace in `results/`, a check of a machine's own records after a change of the
+trace format. The workflow `.github/workflows/test.yml` runs the lint and the
+tests on every push.

@@ -18,8 +18,15 @@ def log(line: str) -> None:
 
 def main(command: str, *args: str) -> int:
     if command == "submit":
-        job = f"job{len(list(STATE.glob('job*.submitted'))) + 1}"
-        (STATE / f"{job}.submitted").touch()
+        # Concurrent submissions each claim the next free name atomically.
+        number = 1
+        while True:
+            job = f"job{number}"
+            try:
+                os.close(os.open(STATE / f"{job}.submitted", os.O_CREAT | os.O_EXCL))
+                break
+            except FileExistsError:
+                number += 1
         log(f"submit {job}")
         print(job)
     elif command == "wait":

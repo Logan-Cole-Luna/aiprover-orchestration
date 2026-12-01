@@ -1,0 +1,21 @@
+# Lint and the unit tests, without Lean, network, model servers, or GPUs: tests that need
+# a built Lean workspace skip. The runner's kernel provides the Landlock ABI that the
+# sandbox requires.
+name: test
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -e ".[cas,test]"
+      - run: ruff check --select E9,F aiprover_orchestration tests
+      - run: sh -n setup && sh -n scripts/user/aiprover-server && bash -n orchestration_plugin/setup.sh && bash -n scripts/slurm/setup.sh
+      - run: timeout 900 python -m unittest discover -s tests -t .

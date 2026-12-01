@@ -26,7 +26,7 @@ from aiprover_orchestration.lean import tool_check
 from aiprover_orchestration.lean.sandbox import abi_version
 from aiprover_orchestration.orchestrator import libraries, project_tasks
 from aiprover_orchestration.sat import sat_solve
-from aiprover_orchestration.search import arxiv_index, paper_search, papers
+from aiprover_orchestration.search import arxiv_index, paper_search
 from aiprover_orchestration.server import models, settings
 
 
@@ -371,6 +371,9 @@ class SessionRestrictionsTest(unittest.TestCase):
 
     @unittest.skipIf(abi_version() < 4, "Landlock ABI 4 unavailable")
     def check_sat_solve(self):
+        # The solver is the CaDiCaL of the Lean toolchain.
+        if not (sat_solve.ELAN_HOME / "bin" / "lean").exists():
+            self.skipTest("needs the Lean toolchain of elan")
         script = """import sys
 n = int(sys.argv[1])  # n + 1 pigeons in n holes
 hole = lambda p, h: p * n + h + 1
@@ -400,7 +403,9 @@ for h in range(n):
             directory = os.getcwd()
             os.chdir(folder)
             try:
-                with mock.patch.dict(os.environ, {"SAT_SEARCH_LOG": str(log)}):
+                # The certificate is small; the free-space floor guards real runs.
+                with mock.patch.dict(os.environ, {"SAT_SEARCH_LOG": str(log)}), \
+                        mock.patch.object(sat_solve, "MIN_FREE_BYTES", 0):
                     named = sat_solve.main(["named.cnf"])
                     pigeons = sat_solve.main(["pigeons.py", "4"])
                     sweep = sat_solve.main(["pigeons.py", "--sweep", "0..2"])
@@ -435,6 +440,11 @@ for h in range(n):
         self.assertEqual(settings.validate({"bv_decide": True}), {"bv_decide": True})
 
     def check_paper_search(self):
+        # The paper search runs in an environment of its own (`./setup --search`).
+        try:
+            from aiprover_orchestration.search import papers
+        except ImportError:
+            self.skipTest("needs the paper search environment (torch)")
         page = b"""<OAI-PMH xmlns="http://www.openarchives.org/OAI/2.0/"><ListRecords>
 <record><metadata><arXiv xmlns="http://arxiv.org/OAI/arXiv/"><id>2604.00001</id>
 <created>2026-04-01</created><authors><author><keyname>Noether</keyname>

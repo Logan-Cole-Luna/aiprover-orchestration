@@ -1,5 +1,6 @@
 """Reconstruction of a run's state from its trace (`restore_state`)."""
 
+import os
 import unittest
 
 from aiprover_orchestration.orchestrator.resume import restore_state
@@ -35,12 +36,14 @@ SKETCH = decision(
 
 
 class RecordedTracesTest(unittest.TestCase):
-    """Every trace in results/ replays to a consistent state."""
+    """Every trace in results/ replays to a consistent state: a check of a
+    machine's own records after a change of the trace format, run with
+    AIPROVER_REPLAY_RESULTS=1."""
 
     def test_replay(self):
         paths = sorted(RESULTS.glob("*/trace.json"))
-        if not paths:
-            self.skipTest("no recorded traces")
+        if not os.environ.get("AIPROVER_REPLAY_RESULTS") or not paths:
+            self.skipTest("set AIPROVER_REPLAY_RESULTS=1 to replay results/")
         for path in paths:
             with self.subTest(run=path.parent.name):
                 document = Trace.load(path)
