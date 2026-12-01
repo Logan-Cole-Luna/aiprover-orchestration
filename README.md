@@ -47,8 +47,9 @@ evolved agentic harness, by Jana et al.
 ([paper](https://arxiv.org/abs/2610.05367),
 [project page](https://jprithwish.github.io/AIProver/),
 [model](https://huggingface.co/prithwish-jana/aiprover-119b)). Its harness
-([PrithwishJana/AIProver](https://github.com/PrithwishJana/AIProver)) is the
-submodule `vendor/AIProver/`, which `./setup` builds; the model runs on a GPU
+([AIProver/AIProver-Harness](https://github.com/AIProver/AIProver-Harness),
+based on [PrithwishJana/AIProver](https://github.com/PrithwishJana/AIProver))
+is the submodule `vendor/AIProver/`, which `./setup` builds; the model runs on a GPU
 server that the harness reaches over HTTP. This repository is the
 orchestration around it, which plans, checks, and assembles the proofs.
 
