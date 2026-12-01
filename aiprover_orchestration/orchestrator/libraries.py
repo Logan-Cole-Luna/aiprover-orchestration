@@ -43,6 +43,7 @@ from pathlib import Path
 
 from ..utils.vocabulary import modernize
 from ..lean.checker import (
+    FORBIDDEN_PATTERNS,
     LeanChecker,
     build_lock,
     build_locked,
@@ -55,6 +56,7 @@ from ..lean.text import (
     drop_imports,
     imports,
     statements_only,
+    strip_comments,
 )
 from ..paths import (
     DEFAULT_LEAN_RELEASE,
@@ -221,9 +223,9 @@ def release_workspace(lean_release: str) -> Path:
     return RELEASES_DIR / lean_release / "workspace"
 
 
-# Constructs a library may not use: they run code when it builds, or prove by
-# trusting the compiler or an unchecked assumption.
-UNSOUND = re.compile(r"\b(?:native_decide|implemented_by|extern)\b|^axiom\s", re.M)
+# An unchecked assumption, which a library may not declare; constructs that
+# run code or trust the compiler are `executable_constructs`.
+UNSOUND = re.compile(FORBIDDEN_PATTERNS["axiom"], re.M)
 MAX_PACKAGE_BYTES = 2**28
 
 
@@ -268,7 +270,9 @@ def create_package(name: str, lean_release: str, archive: bytes) -> dict:
     files = package_files(archive)
     texts = {path: data.decode("utf-8", "replace") for path, data in files.items()}
     for path, text in texts.items():
-        found = sorted({*executable_constructs(text), *UNSOUND.findall(text)})
+        found = sorted(
+            {*executable_constructs(text), *UNSOUND.findall(strip_comments(text))}
+        )
         if found:
             raise ValueError(f"{path} uses {', '.join(found)}")
     workspace = release_workspace(lean_release)
@@ -423,12 +427,6 @@ def extend_package(path: str, added: str, theorem_name: str, source: str) -> dic
     root = package / f"{EXTENSIONS}.lean"
     name = re.sub(r"\W", "_", theorem_name)
     module = package / EXTENSIONS / f"{name}.lean"
-    if module.exists():
-        return {
-            "added": False,
-            "declarations": [],
-            "problem": f"{theorem_name} is already in the library",
-        }
     constructs = executable_constructs(added)
     if constructs:
         return {
@@ -437,6 +435,14 @@ def extend_package(path: str, added: str, theorem_name: str, source: str) -> dic
             "problem": rejected(constructs).output,
         }
     with build_lock(package):
+        # Checked under the lock: a concurrent add of the same theorem
+        # would otherwise overwrite this module and, failing, delete it.
+        if module.exists():
+            return {
+                "added": False,
+                "declarations": [],
+                "problem": f"{theorem_name} is already in the library",
+            }
         earlier = root.read_text() if root.exists() else ""
         imports = "".join(
             f"import {r}\n" for r in root_modules(path) if r != EXTENSIONS

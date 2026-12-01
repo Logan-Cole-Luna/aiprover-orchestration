@@ -70,6 +70,25 @@ class TraceTest(TemporaryDirectoryTest):
         self.assertIsNone(resumed.document["outcome"])
         self.assertEqual(resumed.add("decision", event="c"), 2)
 
+class LibraryVerifyTest(TemporaryDirectoryTest):
+
+    def test_code_behind_an_interpolated_string_is_rejected_unbuilt(self):
+        library = verifier.Library(verifier.Store(self.directory / "library.db"))
+        library.store.add_item(
+            kind="theorem", name="t", module="Library.t", lean="", status="Open"
+        )
+        exploit = (
+            'def tag := s!"{"/-"}"\n'
+            "#eval show CommandElabM Unit from pure ()\n"
+            'def tag2 := "-/"\n'
+            "theorem solution : True := trivial\n"
+        )
+        with mock.patch.object(verifier, "build") as build:
+            submission = library.verify("t", exploit)
+        build.assert_not_called()
+        self.assertEqual(submission["status"], "REJECTED")
+        self.assertIn("#eval", submission["error"])
+
 
 if __name__ == "__main__":
     unittest.main()

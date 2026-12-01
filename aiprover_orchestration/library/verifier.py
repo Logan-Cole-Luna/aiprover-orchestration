@@ -227,14 +227,16 @@ class Library:
             )
 
         axioms = result.axioms.get(SOLUTION_NAME, [])
-        unexpected = set(nonstandard_axioms(result, SOLUTION_NAME) or [])
-        unexpected -= {child["name"] for child in children}
-        if unexpected:
+        reported = nonstandard_axioms(result, SOLUTION_NAME)
+        unexpected = set(reported or []) - {child["name"] for child in children}
+        if reported is None or unexpected:
             solution_path.unlink(missing_ok=True)
             return self._finish(
                 submission_id,
                 "REJECTED",
-                f"nonstandard axioms: {sorted(unexpected)}",
+                f"nonstandard axioms: {sorted(unexpected)}"
+                if unexpected
+                else "Lean reported no axioms for the solution",
             )
 
         self.store.add_edges(submission_id, {c["id"] for c in children})

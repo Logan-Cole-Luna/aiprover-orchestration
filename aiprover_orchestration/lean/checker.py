@@ -101,10 +101,11 @@ _MESSAGE_RE = re.compile(
     r"(?: (?P<severity>error|warning|info)(?:\([^)]*\))?:)?",
     re.M,
 )
+# A name may contain `'` (`'foo'' depends on axioms: ...`).
 _AXIOMS_RE = re.compile(
-    r"'(?P<name>[^']+)' depends on axioms: \[(?P<axioms>[^\]]*)\]"
+    r"'(?P<name>.+?)' depends on axioms: \[(?P<axioms>[^\]]*)\]"
 )
-_NO_AXIOMS_RE = re.compile(r"'(?P<name>[^']+)' does not depend on any axioms")
+_NO_AXIOMS_RE = re.compile(r"'(?P<name>.+?)' does not depend on any axioms")
 _DECLARATION_RE = re.compile(
     r"^(?:(?:private|protected|noncomputable)\s+)*"
     r"(?:theorem|lemma|def|abbrev|instance|structure|inductive|class)\s+"

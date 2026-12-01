@@ -145,7 +145,8 @@ class SessionRestrictionsTest(unittest.TestCase):
                 for bad in ({"../Lib.lean": "x"}, {"Lib/A.lean": "y", "B/C.lean": "z"}):
                     with self.assertRaises(ValueError):
                         libraries.package_files(archive(bad))
-                for unsound in ("by native_decide", "axiom bad : False"):
+                self.assertTrue(libraries.executable_constructs("by native_decide"))
+                for unsound in ("axiom bad : False", "private axiom bad : False"):
                     self.assertTrue(libraries.UNSOUND.search(unsound))
                 with self.assertRaises(ValueError):
                     libraries.create_package("../x", "v4.23.0", b"")

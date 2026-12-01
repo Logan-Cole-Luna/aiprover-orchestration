@@ -1,15 +1,20 @@
 """Lean text handling: comments, statement keys, filters."""
 
 import unittest
+from pathlib import Path
+from unittest import mock
 
+from aiprover_orchestration.lean import checker
 from aiprover_orchestration.lean.checker import (
     COMPILER_AXIOMS,
     STANDARD_AXIOMS,
     CheckResult,
+    executable_constructs,
+    forbidden_constructs,
     forbidden_problems,
     nonstandard_axioms,
 )
-from aiprover_orchestration.lean.text import statements_only
+from aiprover_orchestration.lean.text import statements_only, strip_comments
 
 
 class ForbiddenTest(unittest.TestCase):
@@ -48,6 +53,35 @@ class FilterEvasionTest(unittest.TestCase):
         ):
             self.assertTrue(forbidden_problems(text), text)
         self.assertFalse(forbidden_problems("theorem h_axiom : Nat.axiom := x"))
+
+    def test_an_interpolated_string_hides_no_code(self):
+        # Lean reads `s!"{"/-"}"` as one string; a reader that takes `"{"`
+        # for the whole literal sees a comment open, which would hide the
+        # `#eval` below from the filters while Lean elaborates it.
+        exploit = (
+            'def tag := s!"{"/-"}"\n'
+            "set_option debug.skipKernelTC true in\n"
+            "#eval show CommandElabM Unit from pure ()\n"
+            'def tag2 := "-/"\n'
+            "theorem solution : 1 = 2 := bad.elim\n"
+        )
+        self.assertIn("#eval", executable_constructs(exploit))
+        self.assertIn("debug.skipKernelTC", forbidden_constructs(exploit))
+        self.assertFalse(forbidden_problems('def greet (n : Nat) := s!"n = {n}"'))
+        self.assertEqual(strip_comments('"a" -- note\nx'), '"a" \nx')
+
+
+class AxiomOutputTest(unittest.TestCase):
+
+    def test_names_with_primes(self):
+        output = (
+            "'foo'' does not depend on any axioms\n"
+            "'bar'' depends on axioms: [propext,\n Quot.sound]"
+        )
+        with mock.patch.object(checker, "run_lean", return_value=(0, output)):
+            result = checker._run(["lean"], Path("."), 60)
+        self.assertEqual(result.axioms, {"foo'": [], "bar'": ["propext", "Quot.sound"]})
+        self.assertEqual(nonstandard_axioms(result, "bar'"), [])
 
 
 class StatementsOnlyTest(unittest.TestCase):

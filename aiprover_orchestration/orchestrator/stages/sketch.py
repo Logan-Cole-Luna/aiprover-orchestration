@@ -32,7 +32,7 @@ import logging
 from concurrent.futures import ThreadPoolExecutor
 
 from ...agents.base import AgentCallError, AgentLimitReached
-from ...lean.checker import forbidden_problems, nonstandard_axioms
+from ...lean.checker import SORRY_PROBLEM, forbidden_problems, nonstandard_axioms
 from ...lean.text import (
     declaration_names,
     drop_imports,
@@ -160,24 +160,27 @@ class SketchStage:
                     + "\n",
                     repair=repair,
                 )
-                extra_axioms = sorted(
-                    {
-                        axiom
-                        for name in names
-                        for axiom in nonstandard_axioms(
-                            result, name, self.accepted_axioms
-                        )
-                        or []
-                    }
-                )
-                if result.ok and not extra_axioms:
+                found = [
+                    nonstandard_axioms(result, name, self.accepted_axioms)
+                    for name in names
+                ]
+                extra_axioms = sorted({a for axioms in found for a in axioms or []})
+                if (
+                    result.ok
+                    and not result.has_sorry_warning
+                    and None not in found
+                    and not extra_axioms
+                ):
                     logger.info(f"setting facts proved: {names}")
                     break
-                problems.append(
-                    result.error_report()
-                    if not result.ok
-                    else f"the facts depend on {extra_axioms}"
-                )
+                if not result.ok:
+                    problems.append(result.error_report())
+                elif result.has_sorry_warning:
+                    problems.append(SORRY_PROBLEM)
+                else:
+                    problems.append(
+                        f"the facts depend on {extra_axioms or 'unreported axioms'}"
+                    )
             logger.info(f"vacuity check repair {repair}: {problems[0][:200]}")
             feedback = prompts.VACUITY_CHECK_REPAIR_TEMPLATE.format(
                 facts=facts, errors="\n".join(problems)[:6000]

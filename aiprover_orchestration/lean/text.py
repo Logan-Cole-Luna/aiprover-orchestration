@@ -65,7 +65,13 @@ def strip_comments(lean_text: str) -> str:
                 literal = _CHAR_RE.match(lean_text, i)
             elif lean_text[i] == "«":
                 literal = _GUILLEMET_RE.match(lean_text, i)
-        if literal:
+        if literal and lean_text[i] == '"' and "{" in literal.group(0):
+            # An interpolated string (`s!"{"/-"}"`) nests terms, and strings
+            # within them, that this reader does not parse; the rest of the
+            # text is kept verbatim, so nothing after it passes as a comment.
+            out.append(lean_text[i:])
+            i = len(lean_text)
+        elif literal:
             out.append(literal.group(0))
             i = literal.end()
         elif lean_text[i] == '"' and not depth:
