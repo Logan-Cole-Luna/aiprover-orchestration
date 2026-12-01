@@ -52,6 +52,7 @@ from ..paths import (
     SITE,
     STATE_DIR,
     TEMP_DIR,
+    default_run_config,
     locate,
 )
 from ..lean import releases
@@ -67,8 +68,8 @@ PROBLEM_DIR = STATE_DIR / "problems"
 # Every JSONL file in data/ is offered as a source of problems.
 DATASET = DATA_DIR / "examples.jsonl"
 # The run configuration of the page, before the selected models: the site's,
-# else the generic one, whose prover uses the model server of ./setup.
-CONFIG = ROOT / SITE.get("served_config", "configs/orchestrator/default.json")
+# else the generic one, whose prover uses the model server of ./setup if any.
+CONFIG = ROOT / SITE["served_config"] if "served_config" in SITE else default_run_config()
 # Per-phase orchestrator settings applied to a run whose options set
 # `orchestrator_phases` (our own runs); other runs use the selected model as is.
 ORCHESTRATOR_PHASES = CONFIG_DIR / "orchestrator" / "orchestrator_phases.json"

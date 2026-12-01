@@ -14,7 +14,7 @@
 #   --timeout SEC        wall clock of one AIProver session (default 5400)
 #   --max-turns N        turn budget of one AIProver session (default 200)
 #   --lean-project PATH  use an existing Lean project (default: aiprover/lean_project)
-#   --harness PATH       use the AIProver harness checkout at PATH instead of the AIProver/
+#   --harness PATH       use the AIProver harness checkout at PATH instead of the vendor/AIProver/
 #                        submodule (linked as aiprover/harness; the central AIProver repository
 #                        passes its harness/); kept on later runs until --harness is given again
 #   --no-plugin          link the config but install no Claude Code plugin (another
@@ -57,7 +57,7 @@ HARNESS=""
 PLUGIN=yes
 SEARCH=no
 # Prebuilt search indexes, as Hugging Face datasets. The Mathlib index is built locally
-# (docs/server.md, "Search indexes") until the license of its descriptions is confirmed.
+# (docs/guide/setup.md) until the license of its descriptions is confirmed.
 INDEXES="data/arxiv_index=LoganLuna/aiprover-arxiv-math-index"
 
 say() { printf '%s\n' "$*"; }
@@ -106,6 +106,16 @@ check_platform() {
   *) die "unsupported architecture $arch" ;;
   esac
   step "Platform: $platform ($arch)"
+  # Lean runs under Landlock ABI 4 (aiprover_orchestration/lean/sandbox.py), which needs
+  # Linux 6.7; the sandbox refuses older kernels rather than run Lean unconfined.
+  if [ "$os" = Linux ]; then
+    release=$(uname -r)
+    major=${release%%.*}
+    minor=${release#*.}
+    minor=${minor%%[!0-9]*}
+    [ "$major" -gt 6 ] || { [ "$major" -eq 6 ] && [ "$minor" -ge 7 ]; } \
+      || die "Linux $release is older than 6.7, which the Lean sandbox (Landlock ABI 4) needs"
+  fi
   free_kb=$(df -Pk . | awk 'NR == 2 { print $4 }')
   [ "$((free_kb / 1048576))" -ge "$MIN_FREE_GB" ] \
     || warn "less than $MIN_FREE_GB GB free here: Mathlib and the Nix store need about that"
@@ -114,7 +124,7 @@ check_platform() {
 fetch_submodules() {
   if [ -n "$HARNESS" ]; then
     [ -x "$HARNESS/AIProver_plugin/bin/aiprover" ] || die "no AIProver harness at $HARNESS"
-    step "Harness: $HARNESS (linked as aiprover/harness; the AIProver/ submodule is not used)"
+    step "Harness: $HARNESS (linked as aiprover/harness; the vendor/AIProver/ submodule is not used)"
     run mkdir -p aiprover
     run ln -sfn "$HARNESS" aiprover/harness
     return
@@ -123,7 +133,7 @@ fetch_submodules() {
     step "Harness: keeping aiprover/harness -> $(readlink aiprover/harness) (pass --harness to replace it)"
     return
   fi
-  step "Submodules: AIProver/"
+  step "Submodules: vendor/AIProver/"
   run git submodule update --init --recursive
 }
 
@@ -186,7 +196,7 @@ choose_endpoint() {
   return 0
 }
 
-reachable() { curl -s -m 8 -o /dev/null -f "$1/v1/models"; }
+reachable() { curl -s -m 8 -o /dev/null -f -H "Authorization: Bearer $API_KEY" "$1/v1/models"; }
 
 # write_config: orchestration_plugin/aiprover.toml for this device, read by the AIProver CLI.
 write_config() {
@@ -201,6 +211,9 @@ write_config() {
   turns=200
   timeout="${TIMEOUT:-$timeout}"
   turns="${TURNS:-$turns}"
+  # A URL given with its API path (`http://host:port/v1`) names the same server.
+  ENDPOINT=${ENDPOINT%/}
+  ENDPOINT=${ENDPOINT%/v1}
   case "$ENDPOINT" in
   "" | none | http://* | https://*) ;;
   *) die "unknown endpoint $ENDPOINT: give the model server's URL (http://host:port) or none" ;;
@@ -264,7 +277,7 @@ write_config() {
   endpoint_config=$(
     cat <<EOF
 # Connection of the aiprover-orchestrator skill to the model server, written by ./setup for this
-# device ($mode, $target). Same [endpoint] format as AIProver/AIProver_plugin/aiprover.toml.
+# device ($mode, $target). Same [endpoint] format as vendor/AIProver/AIProver_plugin/aiprover.toml.
 # Edit it freely; ./setup keeps it unless --endpoint is given. After an edit:
 #   orchestration_plugin/setup.sh endpoint doctor
 
@@ -298,7 +311,7 @@ upstream = "$upstream"
 max_reply_tokens = 16384
 
 [runtime]
-work_root = "$root/aiprover/work"
+work_root = "${AIPROVER_ORCHESTRATION_HOME:-$root}/aiprover/work"
 EOF
   )
   # The harness's configuration: the model through the local proxy.
@@ -306,7 +319,7 @@ EOF
     cat <<EOF
 # AIProver configuration of the aiprover-orchestrator skill, written by ./setup for this device.
 # The harness reaches the model through the local reasoning proxy, which forwards to the
-# server of endpoint.toml ($mode, $target). Same format as AIProver/AIProver_plugin/aiprover.toml.
+# server of endpoint.toml ($mode, $target). Same format as vendor/AIProver/AIProver_plugin/aiprover.toml.
 
 [endpoint]
 mode = "direct"
@@ -317,7 +330,7 @@ api_key = "$API_KEY"
 model = ""
 
 [runtime]
-work_root = "$root/aiprover/work"
+work_root = "${AIPROVER_ORCHESTRATION_HOME:-$root}/aiprover/work"
 # Concurrent AIProver sessions on this device (about 5 GB of memory each).
 max_parallel = $parallel
 timeout_sec = $timeout

@@ -24,7 +24,7 @@
 # Rerun `claude` after editing the skill: an installed plugin runs from a cached copy that is
 # refreshed only on reinstallation.
 #
-# The harness is the AIProver/ submodule, or the checkout named by $AIPROVER_HARNESS or by the
+# The harness is the vendor/AIProver/ submodule, or the checkout named by $AIPROVER_HARNESS or by the
 # aiprover/harness link (./setup --harness PATH; the central AIProver repository sets it).
 # =============================================================================
 set -euo pipefail
@@ -37,7 +37,7 @@ export AIPROVER_CONFIG="$HERE/aiprover.toml"
 ENDPOINT_CONFIG="$HERE/endpoint.toml"
 if [ -n "${AIPROVER_HARNESS:-}" ]; then HARNESS="$AIPROVER_HARNESS"
 elif [ -e "$ROOT/aiprover/harness" ]; then HARNESS="$(readlink -f "$ROOT/aiprover/harness")"
-else HARNESS="$ROOT/AIProver"; fi
+else HARNESS="$ROOT/vendor/AIProver"; fi
 AIP="$HARNESS/AIProver_plugin/bin/aiprover"
 [ -d "$ROOT/aiprover/nix/tools/bin" ] && export PATH="$ROOT/aiprover/nix/tools/bin:$PATH"
 
@@ -55,11 +55,12 @@ step_lean() {
   "$HARNESS/AIProver_plugin/setup.sh" lean
   # orchestration_workspace/ pins the same Mathlib and cslib; the module statement check
   # builds against the packages already built in the AIProver Lean project.
-  local packages
+  local packages link
   packages="$("$AIP" config --shell | sed -n 's/^AIP_LEAN_PROJECT=//p')/.lake/packages"
   mkdir -p "$ROOT/orchestration_workspace/.lake"
-  [ -e "$ROOT/orchestration_workspace/.lake/packages" ] \
-    || ln -s "$packages" "$ROOT/orchestration_workspace/.lake/packages"
+  # A link follows a changed --lean-project; a real folder of packages is kept.
+  link="$ROOT/orchestration_workspace/.lake/packages"
+  { [ -d "$link" ] && [ ! -L "$link" ]; } || ln -sfn "$packages" "$link"
   ok "orchestration_workspace/.lake/packages -> $(readlink -f "$ROOT/orchestration_workspace/.lake/packages")"
 }
 
@@ -244,7 +245,7 @@ step_endpoint() {
   fi
   step_connect
   say "Tunnel and reasoning proxy"
-  local mode listen upstream model max_reply_tokens tunnel_port socket dest
+  local mode listen upstream model api_key max_reply_tokens tunnel_port socket dest
   eval "$(python3 - "$ENDPOINT_CONFIG" <<'PYEOF'
 import os, shlex, sys, tomllib
 config = tomllib.load(open(sys.argv[1], "rb"))
@@ -253,6 +254,7 @@ user, host = endpoint.get("ssh_user", ""), endpoint.get("ssh_host", "")
 for name, value in (("mode", endpoint.get("mode", "ssh")),
                     ("listen", proxy["listen"]), ("upstream", proxy["upstream"]),
                     ("model", endpoint.get("model", "")),
+                    ("api_key", endpoint.get("api_key", "EMPTY")),
                     ("max_reply_tokens", proxy.get("max_reply_tokens", 16384)),
                     ("tunnel_port", endpoint.get("local_port", 18555)),
                     ("socket", os.path.expanduser(endpoint.get("control_socket", ""))),
@@ -269,7 +271,8 @@ PYEOF
   fi
   # The orchestrator's model roles request the model by the name `aiprover`; the proxy names
   # the served model in every request (empty [endpoint].model: the first id /v1/models reports).
-  [ -n "$model" ] || model=$(curl -s -m 30 "$upstream/v1/models" | jq -r '.data[0].id // empty' || true)
+  [ -n "$model" ] || model=$(curl -s -m 30 -H "Authorization: Bearer $api_key" "$upstream/v1/models" \
+    | jq -r '.data[0].id // empty' || true)
   [ -n "$model" ] || die "no model listed at $upstream/v1/models"
   local state="$ROOT/aiprover/work/proxy.json" running
   running=$(curl -s -m 5 "http://127.0.0.1:$listen/upstreams" | jq -r '.upstreams[0].url // empty' 2>/dev/null || true)
@@ -359,13 +362,17 @@ step_stop() {
 # tool-call parser returns them as text ([TOOL_CALLS]name[ARGS]{...}), which the reasoning proxy
 # converts; without structured calls every session ends without an answer (status `empty`).
 check_tool_calls() {
-  local api
+  local api config
   api=$("$AIP" config --shell | sed -n 's/^AIP_API_BASE=//p')
-  python3 - "$api" <<'PYEOF'
-import json, sys, urllib.request
-api = sys.argv[1]
+  config=$("$AIP" config --shell | sed -n 's/^AIP_CONFIG=//p')
+  python3 - "$api" "$config" <<'PYEOF'
+import json, sys, tomllib, urllib.request
+api, config = sys.argv[1:]
+key = tomllib.load(open(config, "rb")).get("endpoint", {}).get("api_key") or "EMPTY"
+auth = {"Authorization": f"Bearer {key}"}
 try:
-    models = json.load(urllib.request.urlopen(f"{api}/models", timeout=30))
+    models = json.load(urllib.request.urlopen(
+        urllib.request.Request(f"{api}/models", headers=auth), timeout=30))
     body = {"model": models["data"][0]["id"], "max_tokens": 400,
             "messages": [{"role": "user", "content": "Use the tool to read the file Work.lean."}],
             "tools": [{"type": "function", "function": {
@@ -373,19 +380,21 @@ try:
                 "parameters": {"type": "object", "properties": {"path": {"type": "string"}},
                                "required": ["path"]}}}]}
     request = urllib.request.Request(f"{api}/chat/completions", json.dumps(body).encode(),
-                                     {"Content-Type": "application/json"})
+                                     {"Content-Type": "application/json", **auth})
     message = json.load(urllib.request.urlopen(request, timeout=300))["choices"][0]["message"]
 except Exception as error:
     print(f"  FAIL  structured tool calls             no answer from {api}: {error}")
-    sys.exit(0)
+    sys.exit(1)
 if message.get("tool_calls"):
     print("  PASS  structured tool calls             the endpoint returns tool_calls")
 elif "[TOOL_CALLS]" in (message.get("content") or ""):
     print("  FAIL  structured tool calls             tool calls arrive as text: the server has no "
           "tool-call parser; connect through the reasoning proxy (or start vLLM with "
           "--enable-auto-tool-choice --tool-call-parser mistral)")
+    sys.exit(1)
 else:
     print("  FAIL  structured tool calls             the model answered without calling the tool")
+    sys.exit(1)
 PYEOF
 }
 
@@ -401,23 +410,32 @@ check_sandbox() {
   else
     echo "  FAIL  Lean sandbox                     lean/sandbox.py:"
     sed 's/^/        /' "$dir/out"
+    echo "        Lean runs only under Landlock ABI 4 (Linux 6.7 or later) or macOS Seatbelt."
+    rm -rf "$dir"
+    return 1
   fi
   rm -rf "$dir"
 }
 
 # Not --agents: that check asks the agents through `claude -p`, which the skill avoids.
+# Fails if a check a run needs fails; without a model server, the harness's model rows are
+# expected to fail and do not count.
 step_doctor() {
   say "doctor $*"
-  check_sandbox
+  local failed=0
+  check_sandbox || failed=1
   if [ "$(endpoint_mode)" = none ]; then
     "$AIP" doctor "$@" \
       || echo "   some rows failed: without a model server, the model rows are expected to fail"
+    [ "$failed" = 0 ] || die "the Lean sandbox fails (above)"
     return 0
   fi
-  "$AIP" doctor "$@" || echo "   some rows failed: the skill's preflight (SKILL.md step 0) lists the rows a run needs"
-  check_tool_calls
+  "$AIP" doctor "$@" \
+    || { echo "   some rows failed: the skill's preflight (SKILL.md step 0) lists the rows a run needs"; failed=1; }
+  check_tool_calls || failed=1
   "$AIP" slots >/dev/null 2>&1 \
     || echo "   note: this AIProver CLI has no 'slots'/'grow': jobs then keep the sessions they start with"
+  [ "$failed" = 0 ] || die "the doctor found failing checks (above)"
 }
 
 # ---------------------------------------------------------------------------

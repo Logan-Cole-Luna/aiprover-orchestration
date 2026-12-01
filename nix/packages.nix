@@ -28,7 +28,7 @@ in
     name = "search";
     project = ./python/search;
   };
-  # The three lean-lsp-mcp fixes of AIProver/AIProver_plugin/setup.sh (step_venvs).
+  # The lean-lsp-mcp and leanclient fixes of vendor/AIProver/AIProver_plugin/setup.sh (step_venvs).
   venv-mcp = virtualenv {
     name = "mcp";
     project = ./python/mcp;

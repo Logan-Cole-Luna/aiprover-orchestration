@@ -1,7 +1,9 @@
 # Setup
 
-`./setup` takes a fresh clone to a working installation on Linux, WSL2, or
-macOS, with about 15 GB of disk. It checks the platform, fetches the
+`./setup` takes a fresh clone to a working installation on Linux 6.7 or
+later (including WSL2) or macOS, with `git`, `curl`, and about 15 GB of disk.
+Lean runs only under the sandbox of `aiprover_orchestration/lean/sandbox.py`,
+which needs Landlock ABI 4 on Linux, so `./setup` stops on an older kernel. It checks the platform, fetches the
 submodules, installs Nix if needed (after confirmation; sudo once, to create
 `/nix`), builds the tools and the AIProver virtualenvs into `aiprover/nix/`,
 builds the Lean project, connects the AIProver model server through a local
@@ -15,7 +17,8 @@ the installation.
 # with the arXiv index for paper search.
 ./setup --endpoint http://gpu-host:8041 --search
 
-# No model server: every role, the prover included, uses a hosted model.
+# No model server: every role, the prover included, uses a hosted model;
+# runs without --config then use configs/orchestrator/claude.json.
 ./setup --endpoint none
 
 # A model server reachable only from another host: an SSH tunnel through it.
@@ -48,7 +51,7 @@ for one.
 | `--max-turns N` | Turn budget of one AIProver session (default 200) |
 | `--search` | Build the search virtualenv (CPU torch) and download the arXiv index (about 2 GB) |
 | `--lean-project PATH` | Use an existing Lean project instead of `aiprover/lean_project` |
-| `--harness PATH` | Use an AIProver harness checkout instead of the `AIProver/` submodule; kept until given again |
+| `--harness PATH` | Use an AIProver harness checkout instead of the `vendor/AIProver/` submodule; kept until given again |
 | `--no-lean` | Skip the Lean build and the plugin installation |
 | `--no-plugin` | Link the configuration but install no Claude Code plugin |
 | `--yes` | Accept every default |
@@ -94,10 +97,12 @@ Mathlib, is built with the steps in `aiprover_orchestration/search/__init__.py`.
 
 ## Services
 
-`scripts/systemd/install <unit>...` writes systemd user units for this
-checkout and account, with the interpreters that `./setup` builds, and
-starts them. `sudo loginctl enable-linger $USER` keeps them running after
-logout.
+On Linux with systemd, `scripts/systemd/install <unit>...` writes user units
+for this checkout and account, with the interpreters that `./setup` builds,
+and starts them; `sudo loginctl enable-linger $USER` keeps them running after
+logout. Elsewhere, including macOS, the web server runs in the foreground
+with `aiprover/nix/tools/bin/python3 -m uvicorn
+aiprover_orchestration.server.app:app --host 127.0.0.1 --port 8443`.
 
 | Unit | Port | Role |
 | --- | --- | --- |
@@ -108,6 +113,7 @@ logout.
 ## Without Nix
 
 The requirements are elan with Lean v4.23.0, the Mathlib project linked by
-`orchestration_workspace/`, Python 3.12 with `fastapi`, `uvicorn`, `aiohttp`,
-`pygments`, `anthropic`, and `psutil`, and `pdflatex`; the search services
+`orchestration_workspace/`, Python 3.11 or later with the package installed
+from the checkout (`pip install -e .`, or `pip install -e .[cas]` for the
+computer algebra commands), and `pdflatex`; the search services
 add `torch`, `transformers`, `numpy`, and `huggingface_hub`.

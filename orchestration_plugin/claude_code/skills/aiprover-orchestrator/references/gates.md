@@ -1,7 +1,7 @@
 # Lean gates
 
 Every proposal passes its gate before it changes the run, as in the
-pipeline (`docs/orchestration.md` §5.1). All files start with the header
+pipeline (`docs/guide/orchestration.md`). All files start with the header
 
 ```lean
 import Mathlib

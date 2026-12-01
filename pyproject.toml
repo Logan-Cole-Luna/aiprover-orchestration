@@ -1,0 +1,29 @@
+# The orchestration's Python package, for an installation without Nix (`pip install -e .` in
+# a checkout, which the package reads its configs and data from) and for CI. ./setup builds
+# the same dependencies, pinned by flake.lock, in nix/tools.nix.
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "aiprover-orchestration"
+version = "0.1.0"
+description = "Verified Lean 4 proofs from an orchestration of model roles and the AIProver prover"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = ["aiohttp", "anthropic", "fastapi", "psutil", "pygments", "uvicorn"]
+
+[project.optional-dependencies]
+# The computer algebra commands (aiprover_orchestration/cas/).
+cas = ["numpy", "scipy", "sympy"]
+test = ["httpx", "ruff"]
+
+[project.scripts]
+aiprover-run = "aiprover_orchestration.orchestrator.run:main"
+aiprover-project = "aiprover_orchestration.orchestrator.project:main"
+aiprover-grade = "aiprover_orchestration.orchestrator.grade:main"
+aiprover-slurm = "aiprover_orchestration.server.slurm:main"
+aiprover-library = "aiprover_orchestration.library.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["aiprover_orchestration*"]

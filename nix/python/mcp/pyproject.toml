@@ -1,6 +1,6 @@
 # Virtualenv of the lean-lsp MCP server used by the harness and the coding agents, built by
 # nix/venvs.nix with uv2nix. The pins are exactly
-# AIProver/AIProver_plugin/setup/requirements-mcp.lock; uv.lock resolves them
+# vendor/AIProver/AIProver_plugin/setup/requirements-mcp.lock; uv.lock resolves them
 # for Linux and macOS. Regenerate both after a change of that file.
 [project]
 name = "aiprover-mcp-env"

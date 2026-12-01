@@ -1,7 +1,7 @@
 """AIProver harness as a prover backend.
 
 An AIProver call is a complete agentic Lean session: the evolved hevo harness
-(`AIProver/AIProver_plugin`) drives a model through lean-lsp tools for
+(`vendor/AIProver/AIProver_plugin`) drives a model through lean-lsp tools for
 up to `max_turns` turns and writes a Lean file. The model is whatever
 OpenAI-compatible endpoint the AIProver configuration names (`[endpoint]` of
 `aiprover.toml`), so the same backend serves a small local model now and a
@@ -281,7 +281,8 @@ class AIProverAgent(Agent):
         self.config_path = (ROOT / config).resolve()
         self.cli = (
             AIPROVER_CLI
-            if cli in (None, DEFAULT_AIPROVER_CLI)
+            # Traces recorded before the submodule moved name its old path.
+            if cli in (None, DEFAULT_AIPROVER_CLI, "AIProver/AIProver_plugin/bin/aiprover")
             else (ROOT / cli).resolve()
         )
         with open(self.config_path, "rb") as config_file:

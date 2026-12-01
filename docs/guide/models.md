@@ -16,11 +16,11 @@ pipeline parallelism (`PP=2`) in a Ray cluster. The checkpoint, a folder with
 `params.json` and `tekken.json`, is not part of this repository.
 
 On the GPU host, vLLM is installed and the serve script of the AIProver
-repository (the `AIProver/` submodule) is started with the checkpoint:
+repository (the `vendor/AIProver/` submodule) is started with the checkpoint:
 
 ```bash
-pip install vllm
-PORT=8041 AIProver/AIProver_plugin/serve/serve_aiprover.sh /path/to/aiprover_model
+pip install vllm==0.26.0
+PORT=8041 vendor/AIProver/AIProver_plugin/serve/serve_aiprover.sh /path/to/aiprover_model
 curl http://<gpu-host>:8041/v1/models      # lists aiprover-model once loaded
 ```
 

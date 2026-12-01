@@ -1,6 +1,6 @@
 # Virtualenv of the AIProver harness's agent loop (mistral-vibe), built by
 # nix/venvs.nix with uv2nix. The pins are exactly
-# AIProver/AIProver_plugin/setup/requirements-vibe.lock; uv.lock resolves them
+# vendor/AIProver/AIProver_plugin/setup/requirements-vibe.lock; uv.lock resolves them
 # for Linux and macOS. Regenerate both after a change of that file.
 [project]
 name = "aiprover-vibe-env"

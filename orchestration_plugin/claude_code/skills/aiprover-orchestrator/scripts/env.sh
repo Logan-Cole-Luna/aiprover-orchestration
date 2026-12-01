@@ -12,10 +12,10 @@ ROOT=$(cd ~/.config/aiprover_orchestration/root && pwd -P)
 # else the plugin's aiprover.toml as linked by setup.sh.
 export AIPROVER_CONFIG=${AIPROVER_CONFIG:-$(readlink -f ~/.config/aiprover_orchestration/aiprover.toml)}
 # The harness: $AIPROVER_HARNESS, else the aiprover/harness link of ./setup --harness, else the
-# AIProver/ submodule.
+# vendor/AIProver/ submodule.
 if [ -n "${AIPROVER_HARNESS:-}" ]; then HARNESS=$AIPROVER_HARNESS
 elif [ -e "$ROOT/aiprover/harness" ]; then HARNESS=$(cd "$ROOT/aiprover/harness" && pwd -P)
-else HARNESS=$ROOT/AIProver; fi
+else HARNESS=$ROOT/vendor/AIProver; fi
 AIP=$HARNESS/AIProver_plugin/bin/aiprover
 WS=$ROOT/orchestration_workspace
 JOBS=$("$AIP" config --shell | sed -n 's/^AIP_WORK_ROOT=//p')/jobs

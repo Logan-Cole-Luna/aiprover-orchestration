@@ -1,14 +1,14 @@
 # aiprover-orchestrator plugin
 
 A Claude Code skill that runs the orchestration method
-(`aiprover_orchestration/orchestrator/`, `docs/orchestration.md`) with the
+(`aiprover_orchestration/orchestrator/`, `docs/guide/orchestration.md`) with the
 session's agent as orchestrator. The session's subagents act as faithfulness checker, reviewer
 and writer; lemmas are proved by AIProver jobs. The skill makes no
 programmatic model calls.
 
 The harness, every Lean check and the lean-lsp tools run on the machine of
 the Claude Code session. Only AIProver model inference goes to the model
-server, reached as the AIProver plugin reaches it (`AIProver/AIProver_plugin/README.md`).
+server, reached as the AIProver plugin reaches it (`vendor/AIProver/AIProver_plugin/README.md`).
 
 ## Setup
 
@@ -73,20 +73,20 @@ repeated for that host.
 
 | Built by Nix | Linked at | Content |
 |---|---|---|
-| `.#tools` | `aiprover/nix/tools` | Python 3.12 (pygments, aiohttp), jq, ripgrep, git, curl, ssh, GNU userland, flock, pdflatex |
+| `.#tools` | `aiprover/nix/tools` | Python 3.12 (pygments, aiohttp), jq, ripgrep, git, curl, GNU userland (ssh is the system's), flock, pdflatex |
 | `.#venv-vibe` | `aiprover/nix/venv_vibe` | the harness's agent loop, mistral-vibe 2.24.2 (`nix/python/vibe/`) |
-| `.#venv-mcp` | `aiprover/nix/venv_mcp` | lean-lsp-mcp 0.30.0 with AIProver's three fixes (`nix/python/mcp/`) |
+| `.#venv-mcp` | `aiprover/nix/venv_mcp` | lean-lsp-mcp 0.30.0 with AIProver's fixes (`nix/python/mcp/patches/`) |
 
 The skill's `env.sh` puts `aiprover/nix/tools/bin` first on `PATH`, so a
 Claude Code app started outside the Nix shell uses the same tools. The
-virtualenvs pin exactly `AIProver/AIProver_plugin/setup/requirements-*.lock`.
+virtualenvs pin exactly `vendor/AIProver/AIProver_plugin/setup/requirements-*.lock`.
 `nix develop` (or `direnv allow`) gives the same tools interactively. Lean is
 installed by elan into `~/.elan`, with Mathlib, the REPL and cslib in
 `aiprover/lean_project` (`--lean-project PATH` reuses an existing project).
 
 | `setup.sh` step | Effect |
 |---|---|
-| `lean` | elan, Lean 4.23.0, the Mathlib project with REPL and cslib (`AIProver/AIProver_plugin/setup.sh lean`); `orchestration_workspace/.lake/packages` linked to its packages |
+| `lean` | elan, Lean 4.23.0, the Mathlib project with REPL and cslib (`vendor/AIProver/AIProver_plugin/setup.sh lean`); `orchestration_workspace/.lake/packages` linked to its packages |
 | `claude` | links `~/.config/aiprover_orchestration/{root,aiprover.toml}`; installs the plugin from the local marketplace (without the `claude` CLI, prints the `/plugin` commands for the app) |
 | `connect` | opens the SSH master of an SSH endpoint (asks for the host's credentials); nothing for a direct endpoint |
 | `endpoint` | `connect`, the SSH tunnel (AIProver CLI, follows a handoff file) and the local reasoning proxy |
@@ -94,7 +94,7 @@ installed by elan into `~/.elan`, with Mathlib, the REPL and cslib in
 | `doctor` | `aiprover doctor` (environment, model endpoint, the model thinks) and a structured tool-call check |
 | `full` | `aiprover doctor --full`: as `doctor`, plus one live AIProver rollout |
 
-`AIProver/AIProver_plugin/STARTUP.md` §5 maps each failing doctor row to its
+`vendor/AIProver/AIProver_plugin/STARTUP.md` §5 maps each failing doctor row to its
 fix. The skill runs `aiprover doctor` itself before every run.
 
 ## Use

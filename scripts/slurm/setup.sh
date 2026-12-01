@@ -7,7 +7,7 @@
 #   bash scripts/slurm/setup.sh [--claude] [--codex] [--search] [--no-build]
 #
 # Each step is skipped when its result exists:
-#   1. the AIProver/ submodule (the harness)
+#   1. the vendor/AIProver/ submodule (the harness)
 #   2. virtualenvs with uv: aiprover/venv_tools (server and pipeline),
 #      aiprover/venv_vibe and aiprover/venv_mcp (the harness's, from the locks
 #      in nix/python/, with the patches of nix/packages.nix)
@@ -86,11 +86,11 @@ if [ ! -e aiprover ] && [ -n "${SCRATCH:-}" ]; then
   mkdir -p "$SCRATCH/aiprover_envs" && ln -s "$SCRATCH/aiprover_envs" aiprover
 fi
 
-step "Harness: AIProver/ submodule"
-if [ -x AIProver/AIProver_plugin/bin/aiprover ] || [ -e aiprover/harness ]; then
+step "Harness: vendor/AIProver/ submodule"
+if [ -x vendor/AIProver/AIProver_plugin/bin/aiprover ] || [ -e aiprover/harness ]; then
   ok "present"
 else
-  git submodule update --init AIProver
+  git submodule update --init vendor/AIProver
 fi
 
 step "Virtualenvs"
@@ -124,7 +124,11 @@ if [ -x aiprover/bin/rg ]; then
 else
   mkdir -p aiprover/bin
   tmp=$(mktemp -d)
-  curl -sSfL "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-x86_64-unknown-linux-musl.tar.gz" -o "$tmp/rg.tgz"
+  case $(uname -m) in
+  aarch64 | arm64) target=aarch64-unknown-linux-gnu ;;
+  *) target=x86_64-unknown-linux-musl ;;
+  esac
+  curl -sSfL "https://github.com/BurntSushi/ripgrep/releases/download/${RG_VERSION}/ripgrep-${RG_VERSION}-${target}.tar.gz" -o "$tmp/rg.tgz"
   tar xzf "$tmp/rg.tgz" -C "$tmp" && install -m 0755 "$tmp"/ripgrep-*/rg aiprover/bin/rg
   rm -rf "$tmp"
   ok "aiprover/bin/rg"
@@ -135,10 +139,10 @@ if [ ! -x "$ELAN_HOME/bin/elan" ]; then
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
     | sh -s -- -y --default-toolchain none --no-modify-path
 fi
-elan toolchain install "$LEAN_TOOLCHAIN" >/dev/null 2>&1 || true
+elan toolchain install "$LEAN_TOOLCHAIN" >/dev/null
 mkdir -p "$LEAN_PROJECT"
 for f in lakefile.lean lake-manifest.json lean-toolchain; do
-  [ -f "$LEAN_PROJECT/$f" ] || cp "AIProver/AIProver_plugin/setup/lean_project/$f" "$LEAN_PROJECT/$f"
+  [ -f "$LEAN_PROJECT/$f" ] || cp "vendor/AIProver/AIProver_plugin/setup/lean_project/$f" "$LEAN_PROJECT/$f"
 done
 [ -f "$LEAN_PROJECT/TmpProjDir.lean" ] || echo "-- library root (intentionally empty)" > "$LEAN_PROJECT/TmpProjDir.lean"
 # An interrupted download leaves a package checkout with an emptied index or

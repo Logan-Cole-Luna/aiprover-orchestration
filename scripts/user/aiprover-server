@@ -29,10 +29,6 @@
 # `upstream` and `model`, the `api_key_file` of its key if it requires one (readable by every
 # user), the harness `config` it starts from, the `sessions` it serves to all users at once,
 # and the `host_address` that the printed command connects to.
-#
-# TEMPORARY: other accounts read this checkout and its toolchain from the owner's home,
-# opened for development (docs/server.md, "Per-user server"). The access is closed once a
-# read-only deployment exists at /opt/aiprover_orchestration.
 set -eu
 
 ROOT=$(cd "$(dirname "$0")/../.." && pwd -P)

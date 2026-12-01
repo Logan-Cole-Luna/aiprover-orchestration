@@ -13,6 +13,9 @@
     "cluster: a Slurm cluster reached over an SSH ControlMaster. submit is called with checkpoint,",
     "  partition, nodes and wall time, with HANDOFF and SBATCH_JOB_NAME exported, and prints",
     "  'Submitted batch job N'; the job writes 'node=<n> port=<p> job=<id>' to HANDOFF.",
+    "  tunnel_config: the site's harness config in ssh mode, which opens the cluster's tunnels;",
+    "  like a group's prover_config, a copy of vendor/AIProver/AIProver_plugin/aiprover.toml",
+    "  that the site writes under configs/aiprover/ (untracked).",
     "groups: GPU groups whose server jobs run on the cluster.",
     "hardware: GPUs and hourly price of each server, from a date, for the reported GPU cost."
   ],

@@ -23,7 +23,14 @@ from dataclasses import fields
 from pathlib import Path
 
 from ..agents import stop_run
-from ..paths import CONFIG_DIR, DATA_DIR, LOGS_DIR, RESULTS_DIR, TEMP_DIR
+from ..paths import (
+    CONFIG_DIR,
+    DATA_DIR,
+    LOGS_DIR,
+    RESULTS_DIR,
+    TEMP_DIR,
+    default_run_config,
+)
 from ..utils.files import write_atomic
 from ..utils.vocabulary import FORMER_NAMES
 from . import libraries
@@ -33,7 +40,7 @@ from .trace import Trace
 
 # The bundled example problems.
 DATASET = DATA_DIR / "examples.jsonl"
-DEFAULT_CONFIG = CONFIG_DIR / "orchestrator" / "default.json"
+DEFAULT_CONFIG = default_run_config()
 
 
 def library_of(args: argparse.Namespace) -> str:

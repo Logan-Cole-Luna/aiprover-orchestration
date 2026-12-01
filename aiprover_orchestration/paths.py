@@ -8,6 +8,7 @@ server (scripts/user/aiprover-server) runs from a shared, read-only checkout.
 
 import json
 import os
+import tomllib
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -19,6 +20,17 @@ CONFIG_DIR = ROOT / "configs"
 # the file, the deployment is a Slurm cluster serving AIPROVER_MODEL if that is
 # set (docs/guide/slurm.md), else the model server that ./setup connects.
 SITE_FILE = Path(os.environ.get("AIPROVER_SITE") or CONFIG_DIR / "site.json")
+
+
+def default_run_config() -> Path:
+    """The run configuration of a run that names none: hosted models in every
+    role where ./setup connected no model server (`--endpoint none`), else
+    hosted roles with the AIProver prover."""
+    endpoint = ROOT / "orchestration_plugin" / "endpoint.toml"
+    serverless = endpoint.exists() and (
+        tomllib.loads(endpoint.read_text()).get("endpoint", {}).get("mode") == "none"
+    )
+    return CONFIG_DIR / "orchestrator" / ("claude.json" if serverless else "default.json")
 
 
 def slurm_site(model: str) -> dict:
@@ -110,7 +122,7 @@ STATE_DIR = HOME_DIR / "state"  # databases of server and library
 
 LIBRARY_DATABASE = STATE_DIR / "library.db"
 
-# AIProver: the harness (the AIProver/ submodule, or the checkout named by
+# AIProver: the harness (the vendor/AIProver/ submodule, or the checkout named by
 # AIPROVER_HARNESS or by the aiprover/harness link that ./setup --harness
 # writes, e.g. the harness/ of the central AIProver repository) and its
 # runtime (venvs, ripgrep, jobs).
@@ -120,12 +132,12 @@ HARNESS_DIR = Path(
     or (
         AIPROVER_RUNTIME / "harness"
         if (AIPROVER_RUNTIME / "harness").exists()
-        else ROOT / "AIProver"
+        else ROOT / "vendor" / "AIProver"
     )
 ).resolve()
 AIPROVER_CLI = HARNESS_DIR / "AIProver_plugin" / "bin" / "aiprover"
-# The CLI path run configurations name for the AIProver/ submodule.
-DEFAULT_AIPROVER_CLI = "AIProver/AIProver_plugin/bin/aiprover"
+# The CLI path run configurations name for the vendor/AIProver/ submodule.
+DEFAULT_AIPROVER_CLI = "vendor/AIProver/AIProver_plugin/bin/aiprover"
 AIPROVER_JOBS = HOME_DIR / "aiprover" / "work" / "jobs"
 
 # Top-level directories of HOME_DIR: relative paths into them (such as a

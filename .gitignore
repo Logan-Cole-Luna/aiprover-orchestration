@@ -57,6 +57,8 @@ analysis/
 # Python
 __pycache__/
 *.pyc
+*.egg-info/
+/build/
 .venv*/
 
 # Editor and OS

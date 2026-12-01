@@ -39,9 +39,11 @@ report (C). Proved results extend a shared library.*
 
 ## 1. Setup
 
-**For Slurm clusters** (login node, GPU model server job, no Nix), follow the [Slurm guide](docs/guide/slurm.md) instead of `./setup`.
-
-Linux, WSL2, or macOS, with about 15 GB of disk. `./setup` installs Nix if
+A Slurm cluster without Nix follows the [Slurm guide](docs/guide/slurm.md)
+instead of `./setup`. Otherwise the requirements are Linux 6.7 or later
+(including WSL2), whose Landlock sandbox confines Lean, or macOS; `git` and
+`curl`; about 15 GB of disk; and a Claude Code login or an API key for the
+hosted roles, whose use is billed by the provider. `./setup` installs Nix if
 needed, builds the tools and the Lean project, and connects the AIProver
 model server ([setup guide](docs/guide/setup.md); serving the model and
 chat models of other providers: [models guide](docs/guide/models.md)):
@@ -67,7 +69,7 @@ scripts/systemd/install aiprover_query_server aiprover_paper_search   # run the 
 | `--dry-run`                      | Print the steps and change nothing                                                         |
 
 The AIProver model is served with vLLM
-(`AIProver/AIProver_plugin/serve/serve_aiprover.sh <checkpoint>`); its FP8
+(`vendor/AIProver/AIProver_plugin/serve/serve_aiprover.sh <checkpoint>`); its FP8
 weights, about 112 GB and not in this repository, need well over 112 GB of
 GPU memory.
 
@@ -149,7 +151,7 @@ flowchart LR
     S --> O[Orchestrator<br/>orchestrator/]
     CLI --> O
     O -->|orchestrator, checker,<br/>reviewer, writer| C[Model APIs<br/>agents/]
-    O -->|provers| A[AIProver harness<br/>AIProver/]
+    O -->|provers| A[AIProver harness<br/>vendor/AIProver/]
     A --> V[AIProver model<br/>vLLM server]
     O --> W[Lean workspace<br/>orchestration_workspace/]
     O --> P[Search<br/>search/]
@@ -161,7 +163,7 @@ flowchart LR
 | `configs/`                | run, harness, and server configurations                    |
 | `scripts/`                | systemd units, per-user server, guide export               |
 | `orchestration_plugin/`   | the Claude Code skill                                      |
-| `AIProver/`               | AIProver harness and prover (submodule)                    |
+| `vendor/AIProver/`               | AIProver harness and prover (submodule)                    |
 | `data/`, `results/`     | problem datasets; run records                              |
 
 ## 6. Configuration

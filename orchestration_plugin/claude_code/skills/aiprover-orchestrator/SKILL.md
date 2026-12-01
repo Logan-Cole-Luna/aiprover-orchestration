@@ -7,7 +7,7 @@ description: Orchestrator of an AIProver orchestration run in Lean 4 (v4.23.0, M
 
 You are the orchestrator of an orchestration run. The method is the orchestration
 pipeline of `aiprover_orchestration/orchestrator/` (documented in
-`docs/orchestration.md` of the repository) with you in the orchestrator's place:
+`docs/guide/orchestration.md` of the repository) with you in the orchestrator's place:
 every orchestrator decision is yours, made in this session.
 
 | Role | Who | Responsibility |
