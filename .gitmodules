@@ -1,4 +1,4 @@
 [submodule "AIProver"]
-	path = AIProver
+	path = vendor/AIProver
 	url = https://github.com/PrithwishJana/AIProver
 	branch = orchestration-skill-hosting
