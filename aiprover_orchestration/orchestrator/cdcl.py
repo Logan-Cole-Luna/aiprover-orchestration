@@ -45,7 +45,6 @@ from .structures import Lemma, recorded_lemmas, refers_to
 #   conflict_cause the decision a backjump retracted, and the shared cause
 #   fact           any other fact the orchestrator learned (an absent Mathlib
 #                  declaration, a working lemma, a pitfall of the encoding)
-CLAUSE_KINDS = ("refuted", "failed_route", "conflict_cause", "fact")
 # Clause text per prompt: a prover job repeats its prompt in every session,
 # while an orchestrator prompt is long already and the orchestrator acts on routes.
 MAX_CLAUSES_CHARS = 4000

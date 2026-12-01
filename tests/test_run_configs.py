@@ -20,11 +20,6 @@ class RunConfigTest(unittest.TestCase):
                 self.assertLessEqual(set(settings), names)
                 self.assertEqual(set(Config(**settings).agents), {"orchestrator", "checker", "reviewer", "writer", "prover"})
 
-    def test_every_option_of_the_comments_is_a_key_of_the_file(self):
-        for name in PROVIDED:
-            raw = json.loads((CONFIG_DIR / "orchestrator" / f"{name}.json").read_text())
-            self.assertEqual(set(raw["_options"]), {k for k in raw if not k.startswith("_") and k != "agents"}, name)
-
 
 if __name__ == "__main__":
     unittest.main()

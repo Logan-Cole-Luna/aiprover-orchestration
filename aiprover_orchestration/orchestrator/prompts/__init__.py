@@ -104,16 +104,6 @@ CLAUSE_OUTPUT = (
     "lemma that does a step, or why a route fails. A clause never holds a "
     "proof.\n"
 )
-BACKJUMP_ACTION = (
-    "- Backjump, when the cause lies in the decision: <backjump>theorem "
-    "{decision_name} <binders> : <type> := by sorry</backjump>, the decision "
-    "restated so that the cause is removed (for example in standard Mathlib "
-    "vocabulary). All lemmas below `{decision_name}` are retracted; "
-    "`{decision_name}` is reopened with the new statement and handed to "
-    "provers, and proofs of retracted lemmas are reused if their statements "
-    "return. The main proof and the proofs that use `{decision_name}` must "
-    "still compile with the new statement.\n"
-)
 ESCALATION_PROVERS = (
     "Prover agents have failed {attempts} times to prove the lemma "
     "`{lemma_name}` of your proof sketch. The other lemmas are still being "
@@ -191,12 +181,6 @@ DRAFT_TEMPLATE = template("draft")
 INVESTIGATION_TEMPLATE = template("investigation")
 INVESTIGATION_REFUTATION = template("investigation_refutation")
 REDRAFT_TEMPLATE = template("redraft")
-SIDE_TEMPLATE = template("side")
-APPROACHES_TEMPLATE = template("approaches")
-RANK_APPROACHES_TEMPLATE = template("rank_approaches")
-ORCHESTRATOR_PROOFS_TEMPLATE = template("orchestrator_proofs")
-GAPS_SKETCH_TEMPLATE = template("gaps_sketch")
-GAPS_JUDGE_TEMPLATE = template("gaps_judge")
 JUDGE_PREVIOUS_TEMPLATE = template("judge_previous")
 REFUTE_SUSPECTS_TEMPLATE = template("refute_suspects")
 PROPOSAL_CHECK_TEMPLATE = template("proposal_check")

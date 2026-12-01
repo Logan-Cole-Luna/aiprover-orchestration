@@ -3,7 +3,34 @@
 ## Run configs
 
 A run config (`configs/orchestrator/*.json`) gives each role a backend and a
-model, and the run's settings (fields of `orchestrator/config.py`).
+model, and the settings in which the run departs from the defaults of
+`orchestrator/config.py`, where each setting is documented; the command line
+accepts each setting as an option (`--max-replans 3`). The roles are as
+follows.
+
+| Role | Task |
+| --- | --- |
+| `orchestrator` | Formalizes the problem, plans the proof as lemmas, and takes the lemmas that the prover could not prove |
+| `checker` | Audits each formal statement against the informal one and judges each sketch |
+| `reviewer` | Referees the verified file against the source; a run is proved only if the reviewer finds it faithful |
+| `writer` | Writes the report and the informal proof |
+| `prover` | Proves each lemma; the backend `aiprover` runs the AIProver harness on the site's model server |
+
+Each role is an object with the following fields.
+
+| Field | Meaning |
+| --- | --- |
+| `backend` | `claude` or `codex` (the provider's client), `openai_compatible` (any server with that API), or `aiprover` (the harness) |
+| `model` | The model name; the AIProver server is served as `aiprover` |
+| `base_url` | Address of an `openai_compatible` role; `http://127.0.0.1:18575/v1` is the model server of the default GPU group |
+| `group` | GPU group of `configs/site.json` whose server hosts an `openai_compatible` model |
+| `api_key_file` | Absolute path of a file with the key of an external API |
+| `tools` | Whether the role may use the Lean tools |
+| `effort` | Reasoning effort of a hosted role |
+| `timeout` | Seconds allowed for one call; for the prover, for one job |
+| `max_output_tokens` | Tokens allowed in one reply |
+| `config`, `max_turns` | Prover only: the harness configuration and the turns of one session |
+| `phases` | Overrides for the phases of a role whose names start with the key, such as `judge` or `escalation` |
 
 | Backend | Serves |
 | --- | --- |

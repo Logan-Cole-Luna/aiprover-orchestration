@@ -4,8 +4,9 @@ values a run takes when it sets none (the served config over the defaults
 of `Config`). The worker passes a run's settings to run.py as options, so a
 resumed run keeps them.
 
-Not offered: resources of the machine (`lean_parallel`, session slots,
-lemma concurrency), conflict-driven learning (pending evaluation), and the
+Not offered: resources of the machine (`lean_parallel`, session slots),
+conflict-driven learning (pending evaluation), the safety checks
+(`vacuity_check`, `sketch_judge`, `fidelity_probes`), which stay on, and the
 library, which the form sets on its own.
 """
 
@@ -29,9 +30,6 @@ SETTINGS = {
         "Formalize the given proof, or prove the theorem",
         choices=("autoformalize", "prove"),
     ),
-    "disproof": Setting(
-        "Proof search", "In prove mode, disprove the theorem if judged false"
-    ),
     "workers": Setting("Proof search", "Prover chains per lemma", 1, 8),
     "max_repairs": Setting(
         "Proof search", "Lean-error repair rounds per chain", 0, 10
@@ -41,20 +39,6 @@ SETTINGS = {
     ),
     "max_audit_rounds": Setting(
         "Proof search", "Formalization revisions after an audit", 0, 5
-    ),
-    "vacuity_check": Setting(
-        "Proof search", "Check the hypotheses for vacuity before planning"
-    ),
-    "sketch_judge": Setting("Proof search", "Judge each compiled sketch"),
-    "lemma_counterexamples": Setting(
-        "Proof search", "Test each sketch lemma for counterexamples"
-    ),
-    "open_subgoals": Setting(
-        "Proof search", "Name open subgoals, proved after routine lemmas"
-    ),
-    "approaches": Setting("Proof search", "Ranked drafts in prove mode", 1, 4),
-    "orchestrator_first": Setting(
-        "Proof search", "Orchestrator proves short lemmas before AIProver"
     ),
     "lean_timeout": Setting(
         "Proof search", "Time limit of a Lean check (s)", 30, 1800
@@ -116,12 +100,6 @@ SETTINGS = {
     ),
     "aiprover_relevant_context": Setting(
         "AIProver", "Give a job only the lemmas relevant to it"
-    ),
-    "max_stall_hours": Setting(
-        "Hosted-model budget",
-        "Hours without a newly proved lemma, from the first prover job, before the run stops (0: never)",
-        0,
-        48,
     ),
     "max_hosted_calls": Setting(
         "Hosted-model budget", "Hosted-model calls per run (0: unlimited)", 0, 1000

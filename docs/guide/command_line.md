@@ -47,7 +47,6 @@ all. The most used:
 | Flag | Effect |
 | --- | --- |
 | `--mode autoformalize\|prove` | Formalize the given proof (default), or withhold it and prove the theorem |
-| `--disproof true` | In prove mode, prove the negation if the theorem is judged false |
 | `--library FILE`, `--extend-library true` | Build on a library of verified results, and add a proved, reviewed result to it |
 | `--library-extra FILE` | Definitions that follow the library in the run's files, added to it with the result |
 | `--sketch-approval true` | Stop after the proof plan for review; on resume, `--sketch-approval false` approves (`--sketch-guidance TEXT` adds comments), and `--sketch-feedback TEXT --plan-revision N` asks for a revision |
@@ -62,7 +61,7 @@ all. The most used:
 | `--aiprover-job-sessions N` | Parallel AIProver sessions per job |
 | `--aiprover-guidance orchestrator\|sketch\|""` | What each job receives besides the source proof: the orchestrator's proof of the lemma, the sketch's comments, or nothing |
 | `--aiprover-offline true` | Keep AIProver sessions off the internet |
-| `--lemma-counterexamples true`, `--vacuity-check true`, `--sketch-judge true` | Test lemmas for counterexamples, check hypotheses for vacuity, and judge each sketch |
+| `--vacuity-check false`, `--sketch-judge false` | Skip the vacuity check of the hypotheses or the judge of each sketch (both on by default) |
 | `--max-hosted-calls N`, `--max-hosted-usd X` | Hosted-model budget of the run (0: unlimited) |
 
 `AIPROVER_LEAN_RELEASE=<release>` runs on another Lean release, and

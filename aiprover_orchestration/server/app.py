@@ -94,7 +94,6 @@ from . import accounts, model_servers, models, settings
 from .jobs import (
     CONFIG,
     DATA_DIR,
-    ROOT,
     DATABASE,
     OPEN_STATES,
     PLAN_REVIEW,

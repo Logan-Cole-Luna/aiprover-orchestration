@@ -410,11 +410,7 @@ class EscalationStage:
                 [decision, *stuck_leaves], list(phase.sketch.lemmas)
             ),
             clause_output=self._clause_output(),
-            backjump_action=(
-                prompts.BACKJUMP_ACTION.format(decision_name=decision.name)
-                if self.config.cdcl_backjump
-                else prompts.NO_BACKJUMP
-            ),
+            backjump_action=prompts.NO_BACKJUMP,
         )
         logger.info(
             f"conflict at {decision.name}: {len(names)} stuck lemma(s) "
@@ -434,10 +430,9 @@ class EscalationStage:
             if problems:
                 return problems
             facts = extract_clauses(reply)
-            restated = extract_tag(reply, "backjump")
-            if restated and not self.config.cdcl_backjump:
-                return ["backjumping is off in this run; choose <local/>"]
-            if not restated and "<local" in reply:
+            if extract_tag(reply, "backjump"):
+                return ["backjumping is off; choose <local/>"]
+            if "<local" in reply:
                 self._decision(
                     "conflict", **conflict, action="local", diagnosis=diagnosis
                 )
@@ -449,56 +444,7 @@ class EscalationStage:
                     )
                 logger.info(f"conflict at {decision.name}: local causes")
                 return []
-            if not restated:
-                return ["the reply names no action"]
-            with phase.lock:
-                subtree = cdcl.subtree(decision.name, phase.sketch.lemmas)
-                below = frozenset(other.name for other in subtree)
-            new, problems = self._restated_lemma(
-                phase,
-                decision,
-                restated,
-                "backjump",
-                f"{decision.name}_backjump",
-                without=below,
-            )
-            if new is None:
-                return problems
-            previous = decision.statement
-            with phase.lock:
-                removed = self._retract(phase, decision)
-                decision.statement = new.statement
-                decision.knowledge = ""
-                self.state.load_attempts(decision)
-            retracted = [other.name for other in removed]
-            self._decision(
-                "conflict", **conflict, action="backjump", diagnosis=diagnosis
-            )
-            self._decision(
-                "backjump",
-                lemma=decision.name,
-                statement=decision.statement,
-                previous_statement=previous,
-                retracted=retracted,
-                diagnosis=diagnosis,
-            )
-            self._learn(
-                cdcl.LearnedClause(
-                    "conflict_cause", previous, diagnosis, decision.name
-                )
-            )
-            for fact in facts:
-                self._learn(
-                    cdcl.LearnedClause(
-                        "failed_route", previous, fact, decision.name
-                    )
-                )
-            logger.info(
-                f"backjump to {decision.name}: restated, "
-                f"{len(retracted)} lemma(s) retracted"
-            )
-            self._submit(phase, decision)
-            return []
+            return ["the reply names no action"]
 
         problems = self._orchestrator_repairs(
             prompt, f"conflict/{decision.name}", apply

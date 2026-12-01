@@ -9,7 +9,6 @@ import unittest
 import zipfile
 from unittest import mock
 
-from aiprover_orchestration import paths
 from aiprover_orchestration.server import jobs
 from aiprover_orchestration.server.jobs import JobStore
 from aiprover_orchestration.server.model_servers import PERSISTENT_GROUP

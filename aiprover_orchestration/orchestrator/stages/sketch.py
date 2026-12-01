@@ -204,12 +204,8 @@ class SketchStage:
         compiled one is accepted."""
         feedback = replan_feedback
         compiled = None
-        # The judge's objections to the accepted sketch, if it never accepted
-        # one (the pipeline may then pass to the next approach).
-        self.sketch_rejected = ""
         # The judge's blocking objections to the previous version, if any.
         self._judged = ""
-        gaps_note = prompts.GAPS_SKETCH_TEMPLATE if self.config.open_subgoals else ""
         for repair in range(self.config.max_repairs + 1):
             try:
                 reply = self._orchestrator(
@@ -218,7 +214,7 @@ class SketchStage:
                         preamble=form.preamble,
                         signature=form.signature,
                         informal_proof=self.row["informal_proof"],
-                        feedback=gaps_note + feedback,
+                        feedback=feedback,
                     ),
                     phase=f"sketch{repair}",
                 )
@@ -334,7 +330,6 @@ class SketchStage:
                             )
                         )
                         continue
-                    self.sketch_rejected = issues
                     return self._accept_sketch(candidate, repair)
                 problems.append(result.error_report())
             logger.info(f"sketch repair {repair}: {problems[0][:200]}")
@@ -520,14 +515,12 @@ class SketchStage:
     def _counterexamples(
         self, form: Formalization, sketch: Sketch, lemmas: list[Lemma] | None = None
     ) -> str:
-        """Lemmas that Lean's `plausible` falsifies on random small instances,
-        with the instance it found: `lemmas`, or every lemma of the sketch
-        when the check is on. A lemma whose types `plausible` cannot sample
-        yields no evidence either way."""
+        """Lemmas of `lemmas` that Lean's `plausible` falsifies on random
+        small instances, with the instance it found; none without `lemmas`.
+        A lemma whose types `plausible` cannot sample yields no evidence
+        either way."""
         if lemmas is None:
-            if not self.config.lemma_counterexamples:
-                return ""
-            lemmas = sketch.lemmas
+            return ""
         shown: set[str] = set()
         definitions = [
             block for lemma in sketch.lemmas for block in new_definitions(lemma, shown)

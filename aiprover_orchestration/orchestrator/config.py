@@ -10,13 +10,28 @@ FILE_HEADER = f"import {LEAN_IMPORT}\n{LIBRARY_IMPORTS}set_option autoImplicit f
 MAIN_NAME = "solution"
 
 
+# Settings of earlier versions without an effect now; a recorded run that
+# names them resumes without them.
+REMOVED_SETTINGS = {
+    "disproof",
+    "lemma_counterexamples",
+    "open_subgoals",
+    "approaches",
+    "orchestrator_first",
+    "aiprover_lemma_concurrency",
+    "max_stall_hours",
+    "cdcl_backjump",
+}
+
+
 def current_names(values: dict) -> dict:
     """`values` with each setting, and each role of its agents, under its
-    current name, and without comments (keys that start with an underscore)."""
+    current name, and without comments (keys that start with an underscore)
+    or removed settings."""
     return {
         key: value
         for key, value in modernize(values).items()
-        if not key.startswith("_")
+        if not key.startswith("_") and key not in REMOVED_SETTINGS
     }
 
 
@@ -149,9 +164,6 @@ class Config:
     # "prove" finds a proof (stages/draft.py), of the row's formal statement if
     # it has one, kept as given, or else of its formalized informal statement.
     mode: str = "autoformalize"
-    # In prove mode the orchestrator first judges whether the statement holds;
-    # judged false, the run proves its negation (stages/draft.py).
-    disproof: bool = False
     workers: int = 4  # parallel prover chains per lemma
     max_repairs: int = 4  # Lean-error feedback rounds per chain
     # Sketch revisions after failed lemmas; a revision that follows the
@@ -164,18 +176,6 @@ class Config:
     # A second model judges each compiled sketch; a REVISE verdict counts as a
     # failed repair round, except in the last round.
     sketch_judge: bool = True
-    # Lean's `plausible` tests each sketch lemma on random instances before
-    # the judge; a counterexample rejects the sketch (stages/sketch.py).
-    lemma_counterexamples: bool = False
-    # Open steps (stages/gaps.py): the sketch names them `gap_...`; they are
-    # attempted after the routine lemmas and remain proof targets, with a
-    # Lean-checked reduction recorded once only gaps are left.
-    open_subgoals: bool = False
-    # Drafts in prove mode, ranked by a judge; a sketch the judge still
-    # rejects passes to the next.
-    approaches: int = 1
-    # The orchestrator proves the routine lemmas it can before AIProver jobs.
-    orchestrator_first: bool = False
     max_audit_rounds: int = 2  # formalization revisions after REVISE
     # Lean probes of each audited statement (fidelity.py); a proof of `False`
     # from its hypotheses is a REVISE that no judge can overrule.
@@ -188,9 +188,6 @@ class Config:
     # where tokens without a price count at agents.base.TOKENS_PER_USD;
     # 0 = unlimited. No recorded run above 34 USD reached a proof.
     max_hosted_usd: int = 50
-    # AIProver lemma jobs in flight at once; 0 = all pending lemmas. Each job
-    # runs `workers` sessions that share one model server.
-    aiprover_lemma_concurrency: int = 0
     # Failed attempts per lemma statement over the run (AIProver jobs that
     # run to completion, or prove phases of chat provers); jobs stopped by a
     # lost model server or an interruption do not count. A replan may not
@@ -212,11 +209,6 @@ class Config:
     aiprover_escalation_after: int = 0
     # Escalations per run; 0 = unlimited. Conflict analyses count as well.
     max_escalations: int = 0
-    # Hours without a newly proved lemma after which the run stops, counted
-    # from its first prover job or resumption; 0 = never. Off until a paired
-    # experiment shows its value; two runs that reached their spending limit
-    # had proved nothing in their last 0.3 and 3.7 hours.
-    max_stall_hours: int = 0
     # Escalate a lemma once more when its statement has used its attempts,
     # rather than leaving it to the replan at the end of the phase; once per
     # statement, counted as an escalation.
@@ -262,9 +254,8 @@ class Config:
     # Conflict-driven learning (cdcl.py), off by default pending a
     # controlled evaluation and not offered on the server pages: learned
     # clauses and conflict analysis, whose proofs of stuck lemmas are
-    # applied at once; backjumping is a separate switch.
+    # applied at once.
     cdcl: bool = False
-    cdcl_backjump: bool = False
     # Stuck leaves under one decision that make a conflict; a refuted leaf
     # makes one alone.
     cdcl_conflict_leaves: int = 3

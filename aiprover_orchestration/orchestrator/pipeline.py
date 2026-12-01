@@ -58,7 +58,6 @@ from .stages.aiprover import AIProverStage
 from .stages.assemble import AssembleStage
 from .stages.draft import DraftStage
 from .stages.formalize import FormalizeStage
-from .stages.gaps import GAP_ATTEMPTS, GapStage, is_gap
 from .stages.escalation import EscalationStage
 from .stages.prove import ProveStage
 from .stages.review import ReviewStage
@@ -92,7 +91,6 @@ GUIDED_PHASES = ("sketch", "guidance", "escalation", "conflict")
 
 class Orchestration(
     DraftStage,
-    GapStage,
     FormalizeStage,
     SketchStage,
     ProveStage,
@@ -110,9 +108,6 @@ class Orchestration(
         self.row = row
         self.config = config
         self.run_id = run_id
-        # When this process started its first prover job or last recorded a
-        # proved lemma; None before its first job.
-        self.progress_at = None
         self.workspace = WORKSPACE
         self.temp_dir = TEMP_DIR / run_id
         self.log_dir = LOGS_DIR / run_id
@@ -129,7 +124,6 @@ class Orchestration(
         self.checker_system = prompts.checker_system()
         self.reference: Formalization | None = None
         self.reference_attempted = False
-        self.sketch_rejected = ""
         # A run with SAT search accepts the axioms of `bv_decide`.
         self.accepted_axioms = STANDARD_AXIOMS | (
             COMPILER_AXIOMS if config.bv_decide else set()
@@ -299,7 +293,6 @@ class Orchestration(
         return result, ""
 
     def _record_proof(self, lemma: Lemma, worker, round: int = 0) -> None:
-        self.progress_at = time.time()
         self._decision(
             "lemma_proved",
             lemma=lemma.name,
@@ -328,12 +321,8 @@ class Orchestration(
         return allowed
 
     def _exhausted(self, lemma) -> bool:
-        """No attempts left on `lemma`'s statement in this run; a gap has
-        `GAP_ATTEMPTS` before its escalation."""
-        allowed = self._attempts_allowed(lemma.reviewed_at)
-        if self.config.open_subgoals and is_gap(lemma):
-            allowed = min(allowed, lemma.reviewed_at + GAP_ATTEMPTS)
-        return lemma.attempts >= allowed
+        """No attempts left on `lemma`'s statement in this run."""
+        return lemma.attempts >= self._attempts_allowed(lemma.reviewed_at)
 
     def _decision(self, event: str, **fields) -> None:
         self.trace.add("decision", event=event, **fields)
@@ -494,8 +483,6 @@ class Orchestration(
                 summary["formalization"] = asdict(form)
                 summary["status"] = "unfaithful_formalization"
                 return summary
-            if prove and self.config.disproof:
-                form = self.choose_side(form)
             if self.config.vacuity_check and not state.vacuity_checked:
                 with self._timed("sketch"):
                     facts = self.check_vacuity(form)
@@ -523,7 +510,7 @@ class Orchestration(
                     return summary
             if prove and not found:
                 with self._timed("sketch"):
-                    self.row["informal_proof"] = self.draft_approaches(form)
+                    self.row["informal_proof"] = self.draft_proof(form)
             replans_used = state.replans_started
             assembly_rounds = state.assembly_rounds
             if not found and state.sketch is None:
@@ -532,11 +519,6 @@ class Orchestration(
                     sketch = self.sketch(
                         form, seed.read_text() if seed.exists() else ""
                     )
-                    first = sketch, self.row["informal_proof"]
-                    while self.sketch_rejected and self.next_approach():
-                        sketch = self.sketch(form)
-                    if self.sketch_rejected and sketch is not first[0]:
-                        sketch = self.restore_first_approach(*first)
             elif not found:
                 sketch = state.sketch
                 with self._timed("sketch"):
@@ -584,14 +566,6 @@ class Orchestration(
                     return summary
                 with self._timed("prove"):
                     self.prove(form, sketch)
-                    # Every routine lemma proved: the gaps' turn.
-                    if self._only_gaps_left(sketch):
-                        self.prove(form, sketch)
-                # A checkpoint, not a result: the gaps remain proof targets,
-                # and the replan below continues on them.
-                if self._only_gaps_left(sketch):
-                    with self._timed("assemble"):
-                        summary["reduction"] = self.reduction(form, sketch)
                 if all(lemma.proved for lemma in sketch.lemmas):
                     with self._timed("assemble"):
                         standalone, checks = self.assemble(form, sketch)
@@ -706,11 +680,6 @@ class Orchestration(
                 benchmark.summarize(self.result_dir, self.trace.document)
             except benchmark.ACCOUNTING_ERRORS as error:
                 logger.warning(f"benchmark summary not written: {error}")
-
-    def _only_gaps_left(self, sketch) -> bool:
-        """With `config.open_subgoals`, every unproved lemma is a gap, and one is."""
-        unproved = [lemma for lemma in sketch.lemmas if not lemma.proved]
-        return self.config.open_subgoals and bool(unproved) and all(map(is_gap, unproved))
 
     def _lift_limits(self, calls: int) -> None:
         """Open the hosted-model limits for the review and documents of a result,

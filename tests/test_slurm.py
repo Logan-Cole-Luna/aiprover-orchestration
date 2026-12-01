@@ -355,7 +355,6 @@ class SlurmTest(ServerProcessTest):
         self.assertNotIn("--problem-uuid", arguments)
 
     def test_a_run_job_addresses_a_chat_server_directly_and_may_skip_the_egress_session(self):
-        fake = self.fake
         job = JOB.replace(
             '"solver": {',
             '"chat": {"backend": "openai_compatible", "model": "chat", "group": "o"},\n'

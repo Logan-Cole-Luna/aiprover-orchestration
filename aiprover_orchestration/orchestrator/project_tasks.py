@@ -57,14 +57,14 @@ from ..paths import LIBRARIES_DIR
 from ..limits import TOOL_TIMEOUT_ENV
 from . import prompts
 from .autopilot import schedule
-from .project import (PAPER_MODELS, PROJECTS_DIR, load, new_task_id, paper, proving,
+from .project import (HOSTED_MODELS, PAPER_MODELS, PROJECTS_DIR, load, new_task_id, paper, proving,
                       replace_unstarted, strategy_flag, task_dir, task_state, update)
 from .structures import extract_named, extract_tag
 
 THEOREM_NAME = re.compile(r"[A-Za-z0-9_-]{1,80}")
 ROLES = ("background", "main")
 
-MODEL = "claude-opus-5-5"
+MODEL = HOSTED_MODELS["orchestrator"]
 # A session of the hand-run research took at most this long.
 SESSION_SECONDS = 3 * 3600
 # As in those sessions: no web, whose pages could steer a session with Python.

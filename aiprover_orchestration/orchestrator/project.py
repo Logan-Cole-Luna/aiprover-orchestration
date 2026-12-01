@@ -47,7 +47,7 @@ import time
 from pathlib import Path
 
 from ..agents import AgentPool, build_agent, role_spec
-from ..paths import DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
+from ..paths import CONFIG_DIR, DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
 from ..utils.files import write_atomic
 from . import prompts
 from .config import MAIN_NAME
@@ -71,7 +71,15 @@ PAPER_AGENT = {
     "max_output_tokens": 128000,
     "tools": False,
 }
-PAPER_MODELS = {"writer": "claude-sonnet-5-5", "reviewer": "claude-opus-5-5"}
+# Project sessions run on the hosted client of configs/orchestrator/claude.json,
+# whose models of the roles are the ones a project uses.
+HOSTED_MODELS = {
+    role: agent["model"]
+    for role, agent in json.loads(
+        (CONFIG_DIR / "orchestrator" / "claude.json").read_text()
+    )["agents"].items()
+}
+PAPER_MODELS = {role: HOSTED_MODELS[role] for role in ("writer", "reviewer")}
 
 
 def load(name: str, folder: Path | None = None) -> dict:

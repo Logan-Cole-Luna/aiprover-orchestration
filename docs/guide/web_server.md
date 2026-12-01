@@ -19,8 +19,8 @@ chooses between formalizing the given proof and proving the theorem: a run in
 the second mode withholds any given proof, keeps a Lean statement exactly as
 given, and drafts its own proof before decomposing it. Its "Orchestrator
 settings" set escalations, retries, attempts, session limits, the
-hosted-model budget, and optional stages such as counterexample tests, open
-subgoals, arXiv search, and review of the proof plan. A run follows a
+hosted-model budget, and optional stages such as arXiv search and review of
+the proof plan. A run follows a
 library, takes a name that becomes its id, may wait for another run to end,
 and chooses a Lean release; one not installed is downloaded with its matching
 Mathlib, REPL, and CSLib.
@@ -145,9 +145,7 @@ after the library when the result is saved.
 
 A library file given with a run is compiled when the run is submitted, under
 the import the run will use, and a library that does not compile is refused
-with Lean's error. With `max_stall_hours` set, a run stops once no lemma has
-been proved for that many hours, counted from its first prover job or its
-resumption; it is off by default.
+with Lean's error.
 
 An explore task, started from the command line ([command line](command_line.md)),
 puts several sessions on one question at once, three unless the task names

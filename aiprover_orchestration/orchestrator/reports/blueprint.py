@@ -11,7 +11,7 @@ import threading
 from pathlib import Path
 from types import SimpleNamespace
 
-from ...utils.files import read_json, read_record, write_atomic
+from ...utils.files import read_record, write_atomic
 from ..config import MAIN_NAME
 from ..structures import (
     Formalization,

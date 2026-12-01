@@ -16,7 +16,6 @@ from aiprover_orchestration.agents.base import (
 from aiprover_orchestration.agents.pool import AgentPool
 from aiprover_orchestration.orchestrator.config import Config
 from aiprover_orchestration.orchestrator.structures import Lemma, Sketch
-from aiprover_orchestration.server import jobs
 from tests.support import (
     FakeProver,
     ScriptedPool,

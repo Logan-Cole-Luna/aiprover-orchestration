@@ -124,8 +124,7 @@ class SketchReplyTest(unittest.TestCase):
     def rejected(self, reply, excluded=None, earlier=()):
         stage = Stage(None)
         stage.config = SimpleNamespace(
-            max_repairs=0, sketch_judge=False, lemma_counterexamples=False,
-            open_subgoals=False,
+            max_repairs=0, sketch_judge=False,
         )
         stage.row = {"informal_proof": ""}
         stage._orchestrator = lambda *args, **fields: reply

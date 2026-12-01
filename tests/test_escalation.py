@@ -8,12 +8,10 @@ from unittest import mock
 
 from aiprover_orchestration.agents import Agent, AgentLimitReached, Completion
 from aiprover_orchestration.orchestrator import grade
-from aiprover_orchestration.orchestrator.config import Config
 from aiprover_orchestration.orchestrator.resume import restore_state
 from aiprover_orchestration.orchestrator.structures import (
     Lemma,
     Sketch,
-    statement_key,
     stub_listing,
 )
 from tests.support import (
@@ -105,54 +103,6 @@ class EscalationTest(TemporaryDirectoryTest):
         run._escalation(aiprover_phase(run, sketch), other)
         self.assertEqual(other.statement, "theorem other : (1 : Nat) = 2")
         self.assertIn(("lemma_escalation", "retry"), self.decisions(run))
-
-    def conflict_run(self, replies, config):
-        """A split of `goal` whose child is stuck, and a run whose orchestrator
-        answers its conflict analysis with `replies`."""
-        goal = Lemma("goal", GOAL)
-        sketch = Sketch([goal], "trivial")
-        first, _ = self.escalation([SPLIT], goal, sketch)
-        child = sketch.lemmas[0]
-        child.handed_back = True
-        run = self.orchestration(ScriptedPool(replies), config)
-        run.trace.document["steps"] += first.trace.document["steps"]
-        return run, goal, child, sketch
-
-    def test_conflict_backjump_and_replay(self):
-        run, goal, child, sketch = self.conflict_run(
-            [
-                "<diagnosis>bad split</diagnosis>"
-                f"<backjump>{GOAL}</backjump>"
-                "<clause>splitting does not help</clause>"
-            ],
-            Config(cdcl=True, cdcl_backjump=True),
-        )
-        phase = aiprover_phase(run, sketch)
-        run._conflict(phase, goal, [child])
-        self.assertEqual(sketch.lemmas, [goal])
-        self.assertFalse(goal.proved)
-        self.assertEqual(phase.pool.lemmas, [goal])
-        self.assertEqual(len(run.clauses.clauses()), 2)
-        # The trace of the escalation and the backjump replays to the same
-        # sketch.
-        run.trace.document["steps"].insert(
-            0,
-            {
-                "kind": "decision",
-                "event": "sketch_accepted",
-                "lemmas": [GOAL],
-                "main_proof": "trivial",
-            },
-        )
-        state = restore_state(run.trace.document)
-        self.assertEqual(
-            [(lemma.name, lemma.proved) for lemma in state.sketch.lemmas],
-            [("goal", False)],
-        )
-        self.assertEqual(
-            statement_key(state.sketch.lemmas[0].statement),
-            statement_key(GOAL),
-        )
 
 
 class GradeTest(TemporaryDirectoryTest):

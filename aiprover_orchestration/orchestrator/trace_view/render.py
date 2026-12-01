@@ -37,7 +37,7 @@ from ...agents.aiprover import (
     split_session_reasoning,
 )
 from ...paths import AIPROVER_JOBS
-from ...utils.files import read_json, read_record, write_atomic
+from ...utils.files import read_record, write_atomic
 from ...utils.vocabulary import modernize
 from ..benchmark import run_costs
 from ..trace import Trace

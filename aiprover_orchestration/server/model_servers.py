@@ -28,9 +28,8 @@ from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ..paths import CONFIG_DIR, ROOT, SITE, STATE_DIR
+from ..paths import ROOT, SITE, STATE_DIR
 
-AIPROVER_CONFIGS = CONFIG_DIR / "aiprover"
 # The configuration ./setup writes for this device: the harness, which talks
 # to the local reasoning proxy, and the connection naming that proxy's port.
 DEVICE_CONFIG = ROOT / "orchestration_plugin" / "aiprover.toml"

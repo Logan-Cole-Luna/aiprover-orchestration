@@ -1,4 +1,4 @@
-"""Role guides: orchestrator, checker, prover, and the library agent guide (skill)."""
+"""Role guides of the orchestrator and the faithfulness checker."""
 
 from pathlib import Path
 

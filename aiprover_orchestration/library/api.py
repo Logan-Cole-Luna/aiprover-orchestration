@@ -1,17 +1,12 @@
-"""HTTP access to the library.
-
-    uvicorn aiprover_orchestration.library.api:app --port 8443
-
-The query server (`server/app.py`) mounts `router` behind its token
-authentication; the standalone `app` applies none and is meant for
-localhost. Endpoints are synchronous, so FastAPI runs each Lean build in its
-thread pool. The library is a dependency (`get_library`) so that tests can
-replace it.
+"""HTTP access to the library, which the query server (`server/app.py`)
+mounts as `router` behind its authentication. Endpoints are synchronous, so
+FastAPI runs each Lean build in its thread pool. The library is a dependency
+(`get_library`) so that tests can replace it.
 """
 
 from functools import lru_cache
 
-from fastapi import APIRouter, Depends, FastAPI, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
 from .verifier import Library, Rejected
@@ -116,6 +111,3 @@ def submission(
 ) -> dict:
     return found(library.store.submission(submission_id), "submission")
 
-
-app = FastAPI(title="Theorem library")
-app.include_router(router)

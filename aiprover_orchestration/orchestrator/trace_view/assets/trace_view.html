@@ -524,7 +524,6 @@ function liveJobsPanel() {
 function chapterProveAIProver(jobs) {
   const prover = TRACE.agents?.prover || {};
   const perJob = cfg.workers ?? 1;
-  const concurrency = cfg.aiprover_lemma_concurrency || null;
   const peak = peakInFlight();
   const firstJob = [...lemmaWins.values()].filter(w => jobOf(w) && jobNumber(jobOf(w)) === 1).length;
   return `
@@ -534,8 +533,7 @@ function chapterProveAIProver(jobs) {
   (samples) that run in parallel. A session is an agentic Lean loop with the lean-lsp tools, limited to
   ${prover.max_turns ?? "N"} turns and ${formatDuration(prover.timeout ?? 0)}. From each sample's final file the
   pipeline extracts the lemma's proof and checks it with Lean; the first proof that compiles is kept.
-  ${concurrency ? `Up to ${plural(concurrency, "lemma job")} run at once, so up to ${concurrency * perJob} sessions.`
-    : "All pending lemma jobs are submitted at once."} A lemma that is not proved is retried by a new
+  All pending lemma jobs are submitted at once. A lemma that is not proved is retried by a new
   job, up to ${plural(cfg.aiprover_attempts_per_lemma ?? 1, "completed job")} per statement, and after a replan.
   Jobs stopped by a lost model server do not count and are not shown.</p>
   <div class="stats">

@@ -8,7 +8,6 @@ built from a specification in the run configuration:
      "base_url": "http://localhost:8000/v1"}
     {"backend": "aiprover", "model": "aiprover",
      "config": "orchestration_plugin/aiprover.toml"}
-    {"backend": "python", "class": "my_package.my_module:MyAgent", ...}
     {"backend": "claude", "model": "claude-opus-5-5",
      "phases": {"judge": {"model": "claude-sonnet-5-5"}}}
     {"backend": "claude", "model": "claude-opus-5-5", "tools": true}
@@ -21,9 +20,7 @@ set, otherwise through the logged-in `claude` CLI (Claude subscription);
 completions schema, such as a local vLLM server or a provider's API, with
 Lean tools if its specification sets `tools`. `aiprover` runs the AIProver
 harness (a full agentic Lean session per call; prover role only) with the
-model named in its own configuration. `python` loads a user-defined
-subclass of `Agent`, so a custom agent can replace any role without changes
-to the pipeline.
+model named in its own configuration.
 
 `tools` gives an agent Lean tools (agents/common.py, agents/session_tools.py);
 `role_spec` sets the defaults: on for a service's orchestrator except its judge
@@ -36,7 +33,6 @@ failures, and records every call in `calls.jsonl` and in the run trace.
 probes every role's agent.
 """
 
-import importlib
 import json
 import logging
 import os
@@ -141,18 +137,10 @@ def _build(spec: dict) -> Agent:
         from .aiprover import AIProverAgent
 
         return AIProverAgent(**options)
-    if backend == "python":
-        module_name, class_name = options.pop("class").split(":")
-        agent_class = getattr(importlib.import_module(module_name), class_name)
-        if not issubclass(agent_class, Agent):
-            raise TypeError(
-                f"{agent_class} is not a subclass of agents.base.Agent"
-            )
-        return agent_class(**options)
     if backend not in BACKENDS:
         raise ValueError(
             f"unknown backend {backend!r}; expected one of "
-            f"{sorted(BACKENDS) + ['aiprover', 'python']}"
+            f"{sorted(BACKENDS) + ['aiprover']}"
         )
     return BACKENDS[backend](**options)
 

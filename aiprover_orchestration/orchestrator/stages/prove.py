@@ -25,7 +25,6 @@ from ...lean.text import (
     indent,
 )
 from .. import prompts
-from .gaps import is_gap
 from ..structures import (
     Formalization,
     Lemma,
@@ -41,22 +40,12 @@ logger = logging.getLogger(__name__)
 class ProveStage:
 
     def prove(self, form: Formalization, sketch: Sketch) -> None:
-        """Prove the pending lemmas. With `config.open_subgoals`, the routine lemmas
-        come first and the gaps only once all of them are proved; with
-        `config.orchestrator_first`, the orchestrator proves what it can before the
-        provers start."""
-        if self.config.orchestrator_first:
-            self.orchestrator_proofs(form, sketch)
+        """Prove the pending lemmas."""
         pending = [
             (k, lemma)
             for k, lemma in enumerate(sketch.lemmas)
             if not lemma.proved
         ]
-        if self.config.open_subgoals:
-            routine = [(k, lemma) for k, lemma in pending if not is_gap(lemma)]
-            pending = routine or pending
-            if routine:
-                logger.info(f"proving {len(routine)} routine lemma(s) first")
         if not pending:
             return
         if isinstance(self.agents.agents["prover"], AIProverAgent):

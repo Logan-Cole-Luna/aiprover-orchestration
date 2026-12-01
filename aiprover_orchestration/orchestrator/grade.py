@@ -20,7 +20,6 @@ from pathlib import Path
 from ..agents import AgentCallError, AgentPool, build_agent
 from ..paths import AIPROVER_JOBS
 from ..utils.files import read_json, read_jsonl
-from .stages.gaps import GAP_PREFIX
 from .structures import declared_names, extract_tag, parse_lemmas, recorded_lemmas, refers_to
 from .trace import Trace, is_usage_limit
 
@@ -46,6 +45,10 @@ SYSTEM = ("You grade one output of an automated pipeline that formalizes and pro
           "Lean 4 with Mathlib. Apply the rubric exactly. The evidence marked mechanical was computed "
           "from the run's trace and Lean; it is settled fact, not a claim to re-examine. Judge only "
           "what the rubric leaves to judgment, and answer in the requested tags.")
+
+# The prefix of open steps in plans of an earlier version, which recorded runs
+# may hold.
+GAP_PREFIX = "gap_"
 
 
 def clip(text, limit: int = EXCERPT) -> str:
@@ -122,7 +125,7 @@ class Run:
                 return "prover_capability" if step.get("worker") == "orchestrator" else "budget_or_infrastructure"
             if step.get("action") in causes:
                 return causes[step["action"]] if self.effective(step) else None
-        # A step the plan itself declared open (stages/gaps.py).
+        # A step the plan of an earlier version declared open.
         return "open_step" if lemma.startswith(GAP_PREFIX) else None
 
 

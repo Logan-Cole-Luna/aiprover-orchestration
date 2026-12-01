@@ -22,7 +22,7 @@ from aiprover_orchestration.utils.vocabulary import modernize
 class SettingsTest(unittest.TestCase):
 
     def test_values_are_checked(self):
-        accepted = {"max_escalations": 5, "sketch_judge": False,
+        accepted = {"max_escalations": 5, "aiprover_offline": True,
                     "aiprover_guidance": ""}
         self.assertEqual(settings.validate(accepted), accepted)
         for rejected in (
@@ -80,7 +80,7 @@ class SettingsTest(unittest.TestCase):
             stage._check = lambda label, text: SimpleNamespace(ok=False)
             self.assertIsNone(stage.fixed_formalization())
         with self.subTest("the judge and the reviewer know the proof is a draft"):
-            stage.config = SimpleNamespace(mode="prove", open_subgoals=False)
+            stage.config = SimpleNamespace(mode="prove")
             self.assertIn("own draft", stage.proof_for("judge"))
             self.assertIn("no reason for UNFAITHFUL", stage.proof_for("review"))
             stage.config.mode = "autoformalize"
@@ -91,7 +91,7 @@ class SettingsTest(unittest.TestCase):
                 "untestable": "error: Failed to create a `testable` instance",
             }
             judge = SimpleNamespace(
-                config=SimpleNamespace(lemma_counterexamples=True, lean_parallel=2),
+                config=SimpleNamespace(lean_parallel=2),
                 _standalone=lambda form, body: body,
                 _decision=lambda *args, **fields: None,
                 _check=lambda label, text, **fields: SimpleNamespace(
@@ -99,7 +99,9 @@ class SettingsTest(unittest.TestCase):
                 ),
             )
             lemmas = [Lemma(name, f"theorem {name} : True") for name in outputs]
-            found = SketchStage._counterexamples(judge, None, Sketch(lemmas, "trivial"))
+            found = SketchStage._counterexamples(
+                judge, None, Sketch(lemmas, "trivial"), lemmas
+            )
             self.assertIn("`false_one` is false", found)
             self.assertIn("n := 7", found)
             self.assertNotIn("untestable", found)
@@ -130,27 +132,11 @@ class SettingsTest(unittest.TestCase):
                 stage.result_dir = Path(folder)
                 (stage.result_dir / "draft.md").write_text("kept\n")
                 self.assertEqual(stage.draft_proof(form), "kept\n")
-        with self.subTest("a statement judged false becomes its negation"):
+        with self.subTest("the negation of a statement"):
             self.assertEqual(negation(" : P "), " : ¬ (P) ")
             self.assertEqual(negation(" {n : ℕ} (h : 0 < n) : f n = (1 : ℕ) "),
                              " : ¬ (∀ {n : ℕ} (h : 0 < n), f n = (1 : ℕ)) ")
-            self.assertEqual(settings.validate({"disproof": True}), {"disproof": True})
-            replies = []
-            stage.agents = SimpleNamespace(
-                complete=lambda *args, **fields: replies.append(1)
-                or "<reason>n = 0 fails</reason><side>disprove</side>")
-            stage._own_definitions = lambda form: form.definitions
-            stage._check = lambda label, text: checked.append(text) or SimpleNamespace(ok=True)
-            with tempfile.TemporaryDirectory() as folder:
-                stage.result_dir = Path(folder)
-                negated = stage.choose_side(stage.fixed_formalization())
-                self.assertEqual(negated.statement, "theorem slug : ¬ "
-                                 "(∀ (n : ℕ), double n = n + n) := by sorry")
-                self.assertIn(negated.statement, checked[-1])
-                self.assertEqual(stage.row["side"], "disprove")
-                # A resumed run keeps the choice without asking again.
-                stage.choose_side(stage.fixed_formalization())
-                self.assertEqual(len(replies), 1)
+
 
 if __name__ == "__main__":
     unittest.main()
