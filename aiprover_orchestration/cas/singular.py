@@ -14,22 +14,20 @@ Its answers direct the search and prove nothing: a certificate
 """
 
 import argparse
-import json
 import os
-import shutil
-import subprocess
 import sys
-import time
 from pathlib import Path
 
-SANDBOX = Path(__file__).resolve().parents[1] / "lean" / "sandbox.py"
+sys.path.insert(0, str(Path(__file__).resolve().parents[2]))
+
+from aiprover_orchestration.cas import find, sandboxed  # noqa: E402
+
 MAX_SECONDS = 1800
-MAX_REPLY = 20000
 
 
 def executable() -> str:
     """The Singular executable of this site, or '' if it has none."""
-    return os.environ.get("SINGULAR") or shutil.which("Singular") or ""
+    return find("SINGULAR", "Singular")
 
 
 def main(arguments: list[str]) -> str:
@@ -40,28 +38,8 @@ def main(arguments: list[str]) -> str:
     seconds = max(1, min(options.seconds, MAX_SECONDS))
     program = os.path.realpath(executable())
     tree = os.environ.get("SINGULAR_READ") or str(Path(program).parents[1])
-    start = time.time()
-    try:
-        run = subprocess.run(
-            [sys.executable, "-I", str(SANDBOX), "--read", tree,
-             "--execute", program, "--write", str(Path.cwd()),
-             "--cpu-seconds", str(seconds),
-             "--", program, "-q", "--no-rc", str(options.script)],
-            capture_output=True, text=True, timeout=seconds + 30,
-        )  # fmt: skip
-        reply = run.stdout + run.stderr
-        answer = "error" if run.returncode else "done"
-    except subprocess.TimeoutExpired:
-        reply, answer = "", "timeout"
-    elapsed = round(time.time() - start, 1)
-    if log := os.environ.get("SINGULAR_LOG"):
-        with open(log, "a") as records:
-            records.write(json.dumps({
-                "time": round(start), "script": str(options.script),
-                "answer": answer, "seconds": elapsed,
-            }) + "\n")  # fmt: skip
-    reply = reply if len(reply) <= MAX_REPLY else reply[:MAX_REPLY] + "\n[output truncated]"
-    return f"{reply}\n[{answer} in {elapsed} s]"
+    return sandboxed([program, "-q", "--no-rc", str(options.script)], tree, seconds + 30,
+                     seconds, "SINGULAR_LOG", {"script": str(options.script)})  # fmt: skip
 
 
 if __name__ == "__main__":

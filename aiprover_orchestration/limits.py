@@ -42,6 +42,13 @@ LEAN_CHECK_WALL_SECONDS = 600
 LEAN_CHECK_TIMEOUT_MS = 1000 * (
     LEAN_CHECK_SLOT_SECONDS + LEAN_CHECK_WALL_SECONDS + 30
 )
+# The longest a command with tools (`homotopy`) may run.
+MAX_TOOL_SECONDS = 3600
+# The Bash limit of an agent's command, which may wait for a Lean slot or run
+# up to its own limit: the longer of `lean-check` and MAX_TOOL_SECONDS with a margin.
+TOOL_TIMEOUT_MS = max(LEAN_CHECK_TIMEOUT_MS, 1000 * (MAX_TOOL_SECONDS + 120))
+TOOL_TIMEOUT_ENV = {"BASH_DEFAULT_TIMEOUT_MS": str(TOOL_TIMEOUT_MS),
+                    "BASH_MAX_TIMEOUT_MS": str(TOOL_TIMEOUT_MS)}  # fmt: skip
 # Seconds between attempts to take a slot, randomized to spread the waiters.
 SLOT_POLL_SECONDS = (0.5, 2.0)
 

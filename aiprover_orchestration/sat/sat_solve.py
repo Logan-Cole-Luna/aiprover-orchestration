@@ -2,14 +2,28 @@
 formulas with CaDiCaL, the SAT solver shipped with the Lean toolchain.
 Run with `python3 -I`.
 
-    sat-solve FORMULA [ARGUMENT]... [--seconds N]
+    sat-solve FORMULA [ARGUMENT]... [--seconds N] [--no-lex] [--graph N]
               [--sweep A..B | --all K | --split NAME,... | --lrat NAME]
 
 FORMULA is a DIMACS CNF file, or a Python script that prints one. A script
 receives the ARGUMENTs, so that one encoding serves several sizes or cases,
 and runs under the sandbox of lean/sandbox.py: it writes only in the working
 directory and opens no connection. A comment line `c var <n> <name>` names
-variable n, and assignments are printed by these names.
+variable n, and assignments are printed by these names. A line
+`c lex V W [G]`, with V and W comma-separated literals of equal length and G
+optional guard literals, adds the clauses stating that the values of V are
+lexicographically at most those of W (false before true) whenever all of G
+hold: the lex-leader constraint of a symmetry that maps V to W. `--no-lex`
+ignores these lines, so that answers and counts with and without symmetry
+breaking can be compared.
+
+`--graph N` searches for graphs on N vertices with SAT Modulo Symmetries
+(https://github.com/markirch/sat-modulo-symmetries), which checks during the
+search that the adjacency matrix is lexicographically minimal among its vertex
+permutations, and so meets each graph once up to isomorphism. Variables 1 to
+N(N-1)/2 are the edges {0,1}, {0,2}, ..., {0,N-1}, {1,2}, ... in this order.
+Lines `c sms --name value` pass the options of SMS_OPTIONS to the solver. With
+`--all K` the command lists the graphs up to isomorphism.
 
 The command covers what `bv_decide` does not: `--sweep` decides the formula
 of a script for each size from A to B, appended as its last argument, to find
@@ -54,12 +68,16 @@ MAX_CERTIFICATE_BYTES = 200 * 2**20
 MIN_FREE_BYTES = 5 * 2**30
 # CaDiCaL's exit codes.
 SATISFIABLE, UNSATISFIABLE = 10, 20
+SMS_OPTIONS = {"non010", "triangle-vars", "cutoff", "frequency"}
+ANSWERS = {SATISFIABLE: "SATISFIABLE", UNSATISFIABLE: "UNSATISFIABLE"}
 
 
-def formula_text(formula: Path, arguments: list[str], seconds: int) -> str:
-    """The DIMACS text of a file, or the output of a script."""
+def formula_text(formula: Path, arguments: list[str], seconds: int, lex: bool = True) -> str:
+    """The DIMACS text of a file, or the output of a script, with the clauses
+    of its `c lex` lines unless `lex` is false."""
     if formula.suffix != ".py":
-        return formula.read_text()
+        text = formula.read_text()
+        return with_lex(text) if lex else text
     python = sys.executable
     reads = [
         flag
@@ -75,28 +93,58 @@ def formula_text(formula: Path, arguments: list[str], seconds: int) -> str:
     run = subprocess.run(command, capture_output=True, text=True)
     if run.returncode:
         sys.exit(f"sat-solve: the script failed:\n{run.stderr[-4000:]}")
-    return run.stdout
+    return with_lex(run.stdout) if lex else run.stdout
+
+
+def append(text: str, clauses: list[list[int]], variables: int | None = None) -> str:
+    """The formula with `clauses` added and its header updated."""
+    header = re.search(r"^p cnf (\d+) (\d+)", text, re.M)
+    if not header or not clauses:
+        return text
+    return (
+        text[: header.start()]
+        + f"p cnf {variables or header[1]} {int(header[2]) + len(clauses)}"
+        + text[header.end():].rstrip("\n") + "\n"
+        + "".join(" ".join(map(str, clause)) + " 0\n" for clause in clauses)
+    )
+
+
+def with_lex(text: str) -> str:
+    """The formula with the clauses of its `c lex V W [G]` lines. A fresh
+    variable per position records that the prefixes before it are equal."""
+    header = re.search(r"^p cnf (\d+) (\d+)", text, re.M)
+    if not header:
+        return text
+    top, clauses = int(header[1]), []
+    for line in re.findall(r"^c lex\b.*$", text, re.M):
+        fields = line.split()[2:]
+        try:
+            v, w, guards = ([int(x) for x in f.split(",")] if f else [] for f in [*fields, ""][:3])
+        except ValueError:
+            v = guards = []
+        if not 2 <= len(fields) <= 3 or not v or len(v) != len(w) or 0 in v + w + guards:
+            sys.exit(f"sat-solve: malformed line {line!r}; lists are comma-separated")
+        premise = [-g for g in guards]
+        for i, (a, b) in enumerate(zip(v, w)):
+            clauses.append(premise + [-a, b])
+            if i + 1 < len(v):
+                top += 1
+                clauses += [premise + [a, b, top], premise + [-a, -b, top]]
+                premise = [-top]
+    return append(text, clauses, top)
 
 
 def solve(text: str, seconds: float, extra: list[list[int]] = ()) -> tuple[str, list[int]]:
     """The answer of CaDiCaL on the toolchain of the working directory for
     `text` with the clauses `extra`, and a satisfying assignment."""
-    if extra:
-        header = re.search(r"^p cnf (\d+) (\d+)", text, re.M)
-        text = (
-            text[: header.start()]
-            + f"p cnf {header[1]} {int(header[2]) + len(extra)}"
-            + text[header.end():]
-            + "".join(" ".join(map(str, clause)) + " 0\n" for clause in extra)
-        )
+    text = append(text, list(extra))
     run = subprocess.run(
         [str(cadical()), "-q", "-t", str(max(1, round(seconds)))],
         input=text, capture_output=True, text=True,
     )  # fmt: skip
-    if run.returncode == UNSATISFIABLE:
-        return "UNSATISFIABLE", []
-    if run.returncode != SATISFIABLE:
-        return "UNKNOWN", []
+    answer = ANSWERS.get(run.returncode, "UNKNOWN")
+    if answer != "SATISFIABLE":
+        return answer, []
     literals = [
         int(value)
         for line in run.stdout.splitlines()
@@ -150,7 +198,7 @@ def lrat(text: str, name: str, seconds: int) -> tuple[str, list[str]]:
                 f"{MAX_CERTIFICATE_BYTES // 2**20} MB and was discarded: "
                 "break symmetries or split the formula"
             ), ["UNKNOWN"]
-        answer = "SATISFIABLE" if solver.returncode == SATISFIABLE else "UNKNOWN"
+        answer = ANSWERS.get(solver.returncode, "UNKNOWN")
         return f"{answer} ({took:.1f} s); no certificate", [answer]
     certificate = " ".join(proof.read_text().split())
     Path(f"{name}.lean").write_text(
@@ -164,6 +212,40 @@ def lrat(text: str, name: str, seconds: int) -> tuple[str, list[str]]:
         "`import Mathlib.Tactic.Sat.FromLRAT`; its theorem binds one proposition "
         "per variable, variable 1 first, and states that some clause is false."
     ), ["UNSATISFIABLE"]
+
+
+def graph(text: str, vertices: int, seconds: int, limit: int = 0) -> tuple[str, list[str]]:
+    """The answer of SAT Modulo Symmetries on graphs with `vertices` vertices,
+    or the graphs up to isomorphism, at most `limit` shown."""
+    smsg = shutil.which("smsg")
+    if not smsg:
+        sys.exit("sat-solve: --graph needs smsg (SAT Modulo Symmetries), which ./setup installs")
+    options = []
+    for line in re.findall(r"^c sms (.*)$", text, re.M):
+        for name, value in re.findall(r"--([\w-]+)(?: +([^-\s]\S*))?", line):
+            if name not in SMS_OPTIONS:
+                sys.exit(f"sat-solve: unsupported SMS option --{name}")
+            options += [f"--{name}", value] if value else [f"--{name}"]
+    formula = Path(f"graph_{os.getpid()}.cnf")
+    formula.write_text(text)
+    start = time.time()
+    run = subprocess.run(
+        [smsg, "--vertices", str(vertices), "--dimacs", str(formula),
+         "--timeout", str(seconds), *options, *(["--all-graphs"] if limit else [])],
+        capture_output=True, text=True,
+    )  # fmt: skip
+    took = time.time() - start
+    formula.unlink()
+    code = re.findall(r"^Result: (\d+)", run.stdout, re.M)
+    if not code and run.returncode not in (0, SATISFIABLE, UNSATISFIABLE):
+        sys.exit(f"sat-solve: smsg failed:\n{(run.stderr or run.stdout)[-4000:]}")
+    answer = ANSWERS.get(int(code[-1]) if code else 0, "UNKNOWN")
+    graphs = [line for line in run.stdout.splitlines() if line.startswith("[")]
+    if limit:
+        head = (f"exactly {len(graphs)} graph(s) up to isomorphism" if answer == "UNSATISFIABLE"
+                else f"at least {len(graphs)} graph(s); the time limit ended the count")
+        return f"{head} ({took:.1f} s)\n" + "\n".join(graphs[:limit]), [answer]
+    return f"{answer} ({took:.1f} s)" + (f"\n{graphs[0]}" if graphs else ""), [answer]
 
 
 def names_of(text: str) -> dict[int, str]:
@@ -209,7 +291,7 @@ def sweep(options, seconds: int) -> tuple[str, list[str]]:
         if left < 1:
             lines.append(f"{size}: not decided (total time limit of {seconds} s)")
             break
-        text = formula_text(options.formula, [*options.arguments, str(size)], seconds)
+        text = formula_text(options.formula, [*options.arguments, str(size)], seconds, not options.no_lex)
         answer, _, took = timed(text, left)
         answers.append(answer)
         lines.append(f"{size}: {answer} ({took:.1f} s)")
@@ -286,6 +368,8 @@ def main(arguments: list[str]) -> str:
     parser.add_argument("formula", type=Path)
     parser.add_argument("arguments", nargs="*")
     parser.add_argument("--seconds", type=int, default=60)
+    parser.add_argument("--no-lex", action="store_true", help="ignore `c lex` lines")
+    parser.add_argument("--graph", type=int, help="search graphs on N vertices up to isomorphism")
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--sweep", help="A..B: each size, appended to the arguments")
     modes.add_argument("--all", type=int, help="enumerate up to K assignments")
@@ -294,18 +378,22 @@ def main(arguments: list[str]) -> str:
     options = parser.parse_args(arguments)
     seconds = max(1, min(options.seconds, MAX_SECONDS))
     start = time.time()
+    if options.graph and (options.sweep or options.split or options.lrat):
+        sys.exit("sat-solve: --graph combines only with --all")
     if options.sweep:
         if options.formula.suffix != ".py" or not re.fullmatch(r"\d+\.\.\d+", options.sweep):
             sys.exit("sat-solve: --sweep A..B needs a script and two sizes")
         reply, answers = sweep(options, seconds)
         variables = clauses = None
     else:
-        text = formula_text(options.formula, options.arguments, seconds)
+        text = formula_text(options.formula, options.arguments, seconds, not options.no_lex)
         header = re.search(r"^p cnf (\d+) (\d+)", text, re.M)
         if not header:
             sys.exit("sat-solve: no `p cnf <variables> <clauses>` line")
         variables, clauses = int(header[1]), int(header[2])
-        if options.all:
+        if options.graph:
+            reply, answers = graph(text, options.graph, seconds, min(options.all or 0, MAX_ALL))
+        elif options.all:
             reply, answers = enumerate_all(text, min(options.all, MAX_ALL), seconds)
         elif options.split:
             reply, answers = split(text, options.split, seconds)
@@ -314,7 +402,7 @@ def main(arguments: list[str]) -> str:
         else:
             reply, answers = single(text, seconds)
     if log := os.environ.get("SAT_SEARCH_LOG"):
-        mode = next((m for m in ("sweep", "all", "split", "lrat") if getattr(options, m)), "solve")
+        mode = next((m for m in ("graph", "sweep", "all", "split", "lrat") if getattr(options, m)), "solve")
         with open(log, "a") as records:
             record = {
                 "time": round(start),

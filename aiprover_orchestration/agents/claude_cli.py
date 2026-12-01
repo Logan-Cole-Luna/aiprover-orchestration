@@ -23,7 +23,7 @@ import os
 import shutil
 import subprocess
 
-from ..limits import LEAN_CHECK_TIMEOUT_MS
+from ..limits import TOOL_TIMEOUT_ENV
 from ..paths import LEAN_IMPORT
 from ..utils.processes import ProcessStopped, run_group
 from .base import STOPPING, Agent, Completion, Terminated
@@ -160,10 +160,7 @@ def invoke_once(
         cmd[cmd.index("--system-prompt") + 1] += SOURCE_NOTE
     workdir.mkdir(parents=True, exist_ok=True)
     if tools:
-        # `lean-check` may wait for a Lean slot of the machine.
-        env["BASH_DEFAULT_TIMEOUT_MS"] = env["BASH_MAX_TIMEOUT_MS"] = str(
-            LEAN_CHECK_TIMEOUT_MS
-        )
+        env |= TOOL_TIMEOUT_ENV
     try:
         proc = run_group(
             cmd,

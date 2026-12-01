@@ -31,7 +31,7 @@ from ..agents import (
     raise_if_stopping,
     role_spec,
 )
-from ..cas import singular
+from ..cas import site_commands
 from ..lean.checker import (
     COMPILER_AXIOMS,
     SORRY_PROBLEM,
@@ -150,11 +150,13 @@ class Orchestration(
             # Read by the agents with tools, for the note on `bv_decide`.
             os.environ["BV_DECIDE"] = "1"
         if config.sat_search:
-            # Read by `sat-solve` and by the agents with tools.
+            # Read by `sat-solve` and `ff-points` and by the agents with tools.
             os.environ["SAT_SEARCH_LOG"] = str(self.result_dir / "sat_search.jsonl")
-        if singular.executable():
-            # A site with Singular gives the agents with tools `singular`.
-            os.environ["SINGULAR_LOG"] = str(self.result_dir / "singular.jsonl")
+            os.environ["FF_POINTS_LOG"] = str(self.result_dir / "ff_points.jsonl")
+        # A site with Singular, msolve, or HomotopyContinuation.jl gives the
+        # agents with tools the command.
+        for name in site_commands():
+            os.environ[f"{name.upper()}_LOG"] = str(self.result_dir / f"{name}.jsonl")
         if config.aiprover_offline and prover.get("backend") == "aiprover":
             specs["prover"] = {**prover, "offline": True}
         agents = {

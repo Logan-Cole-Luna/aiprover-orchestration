@@ -6,6 +6,7 @@ import io
 import os
 import subprocess
 import zipfile
+import shutil
 import tempfile
 import threading
 import unittest
@@ -392,6 +393,9 @@ for h in range(n):
             (Path(folder) / "free.cnf").write_text(
                 "c var 1 a\nc var 2 b\np cnf 2 1\n1 2 0\n"
             )
+            (Path(folder) / "ordered.cnf").write_text(
+                "c var 1 a\nc var 2 b\nc lex 1 2\np cnf 2 1\n1 2 0\n"
+            )
             directory = os.getcwd()
             os.chdir(folder)
             try:
@@ -400,6 +404,12 @@ for h in range(n):
                     pigeons = sat_solve.main(["pigeons.py", "4"])
                     sweep = sat_solve.main(["pigeons.py", "--sweep", "0..2"])
                     count = sat_solve.main(["free.cnf", "--all", "10"])
+                    if shutil.which("smsg"):
+                        (Path(folder) / "edges.cnf").write_text("p cnf 6 0\n")
+                        graphs = sat_solve.main(["edges.cnf", "--graph", "4", "--all", "20"])
+                        self.assertTrue(graphs.startswith("exactly 11 graph(s)"), graphs)
+                    ordered = sat_solve.main(["ordered.cnf", "--all", "10"])
+                    unordered = sat_solve.main(["ordered.cnf", "--all", "10", "--no-lex"])
                     cases = sat_solve.main(["named.cnf", "--split", "a"])
                     kernel = sat_solve.main(["pigeons.py", "3", "--lrat", "php"])
                     self.assertTrue((Path(folder) / "php.lean").read_text().startswith("lrat_proof php"))
@@ -413,10 +423,13 @@ for h in range(n):
                 ["0: UNSATISFIABLE", "1: UNSATISFIABLE", "2: UNSATISFIABLE"],
             )
             self.assertTrue(count.startswith("exactly 3 assignment(s)"))
+            self.assertTrue(ordered.startswith("exactly 2 assignment(s)"))
+            self.assertTrue(unordered.startswith("exactly 3 assignment(s)"))
             self.assertRegex(cases, r"^a = true: UNSATISFIABLE .*\na = false: SATISFIABLE")
             modes = [json.loads(line)["mode"] for line in log.read_text().splitlines()]
             self.assertTrue(kernel.startswith("UNSATISFIABLE"))
-            self.assertEqual(modes, ["solve", "solve", "sweep", "all", "split", "lrat"])
+            graph = ["graph"] if shutil.which("smsg") else []
+            self.assertEqual(modes, ["solve", "solve", "sweep", "all", *graph, "all", "all", "split", "lrat"])
         self.assertEqual(settings.validate({"sat_search": True}), {"sat_search": True})
         self.assertEqual(settings.validate({"bv_decide": True}), {"bv_decide": True})
 

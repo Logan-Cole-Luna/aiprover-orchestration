@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# The Gröbner basis engine of an agent with tools; see ../msolve.py.
+exec "${SESSION_PYTHON:-python3}" -I "$(dirname "$(readlink -f "$0")")/../msolve.py" "$@"

@@ -94,9 +94,11 @@ it, which alerts the agents who rely on it."""
 # with tools when its run searches with the SAT solver: then the run sets
 # SAT_SEARCH_LOG, where the command records each call.
 SAT_SOLVE_BIN = ROOT / "aiprover_orchestration" / "sat" / "bin"
-# Directory of `singular` (cas/singular.py), on the search path of a call with
-# tools when its run sets SINGULAR_LOG, where the command records each call.
-SINGULAR_BIN = ROOT / "aiprover_orchestration" / "cas" / "bin"
+# Directory of the computer algebra commands: `singular` (cas/singular.py),
+# `msolve`, `homotopy` and `ff-points`, each on the search path of a call with
+# tools when its run sets the command's log (SINGULAR_LOG, MSOLVE_LOG,
+# HOMOTOPY_LOG, FF_POINTS_LOG), where the command records each call.
+CAS_BIN = ROOT / "aiprover_orchestration" / "cas" / "bin"
 SINGULAR_NOTE = """
 
 Computer algebra. You may run the shell command `singular <script>
@@ -110,6 +112,59 @@ ideal, the same holds in every characteristic not dividing N, and each prime
 dividing N needs its own certificate over `ring r = p,(...),dp;`. A Rabinowitsch
 variable t with t·m - 1 encodes that m ≠ 0. Its answers prove nothing until
 Lean checks them."""
+# The system file of `homotopy` and `ff-points` (cas/polynomials.py).
+SYSTEM_FORMAT = """A system file names its variables on its first line, `vars x, y, a1..a9`,
+and then gives one equation per line, `p = q` or a polynomial p meaning
+p = 0, or an inequation `p != q`, with integer or rational coefficients, `*`
+for products and `^` for powers; `#` starts a comment."""
+MSOLVE_NOTE = """
+
+Gröbner bases with msolve. You may run the shell command `msolve <file>
+[--seconds n] [options]` (default 120 s), which runs msolve without network
+on a file whose first line lists the variables separated by commas, whose
+second line is the characteristic (0 for the rationals, or a prime below
+2^31), and whose remaining lines are the polynomials separated by commas.
+Over the rationals and for finitely many complex solutions it prints the
+real solutions as isolating boxes with rational endpoints, which decides
+whether a real solution exists; `-g 2` prints the reduced Gröbner basis, and
+`-P 1` a rational parametrization. It is often much faster than Singular
+over prime fields. A basis [1] means that the system has no solution over the
+algebraic closure; its answers prove nothing until a certificate (from
+`singular`) or an exact solution is checked in Lean."""
+HOMOTOPY_NOTE = f"""
+
+Homotopy continuation. You may run the shell command `homotopy <file>
+[--seconds n] [--certify | --decompose] [--show k] [--out file.json]`
+(default 300 s), which finds all isolated complex solutions of a square or
+overdetermined polynomial system with HomotopyContinuation.jl, without
+network, and reports the paths tracked, the nonsingular, singular, real and
+diverging solutions, and each solution's residual and condition number;
+solutions at which an inequation vanishes are counted apart. {SYSTEM_FORMAT}
+`--certify` certifies distinct and real solutions of a square system by
+interval arithmetic; `--decompose` gives the dimension and degree of every
+component, which decides numerically whether a system with infinitely many
+solutions has any. Use it to decide whether a configuration exists when a
+Gröbner basis does not finish: an ill-conditioned or singular solution, a
+large residual, or failed paths call for caution, and a least-squares
+minimizer is no substitute, since it drifts to degenerate solutions. Its
+answers prove nothing: a solution enters a proof only through exact values
+(rationals, or algebraic numbers with their minimal polynomials) that Lean
+checks."""
+FF_POINTS_NOTE = f"""
+
+Points over finite fields. You may run the shell command `ff-points <file>
+[--q q] [--seconds n] [--points k]` (default q = 101, 60 s), which counts the
+points of the variety over F_q (q a prime, or a prime power up to 256):
+exactly when q^n is at most 10^7, with each equation checked as soon as its
+variables have values, and otherwise by fixing the leading variables at
+random and enumerating the last ones, with an estimate and its standard
+error. {SYSTEM_FORMAT} List last the variables that the equations determine.
+A point it prints satisfies the system exactly over F_q and is a witness
+there. Over several primes the counts are evidence about the system over the
+complex numbers: a variety of dimension d has about q^d points for most
+primes, and a system with no complex solution has no point for all but
+finitely many primes. A count proves nothing about the rationals or the
+reals."""
 SAT_SOLVE_NOTE = """
 
 SAT solver. You may run the shell command `sat-solve <file> [arguments]
@@ -135,6 +190,15 @@ the propositions with the facts the variables encode, such as `c i = true`, and
 derive the statement by showing that each clause holds; this route needs no
 axiom beyond the standard three; a certificate of a hundred thousand steps
 takes about two minutes to check.
+A line `c lex V W [G]`, with V and W comma-separated literals of equal length
+and G optional guard literals, adds the lex-leader constraint of a symmetry
+that maps V to W, applied when G holds; `--no-lex` ignores these lines, to
+compare answers and counts with and without symmetry breaking. With such lines
+an `--lrat` certificate concerns the formula with the added clauses, so the
+symmetry must be proved before the certificate applies to the original one.
+`--graph N` searches graphs on N vertices up to isomorphism with SAT Modulo
+Symmetries, variables 1 to N(N-1)/2 being the edges {0,1}, {0,2}, ..., in
+this order; with `--all K` it lists the graphs.
 A statement about one fixed size needs none of these: decide it in Lean
 directly, with `bv_decide` when the run accepts it, and use the command only
 when that fails or when the statement concerns many sizes or a count.
@@ -267,10 +331,24 @@ def failed_call(error: str, usage: dict, limited: bool = False) -> Completion:
     )
 
 
+def source_ignored(folder: str, names: list[str]) -> list[str]:
+    """What a copy of reference material leaves out: links, which may lead
+    outside it, build folders, logs, and, in a project's folder, the folders
+    of a task's sessions (tasks/<id>/<session>), which hold their scratch;
+    the task's own folder keeps its report and Lean files."""
+    path = Path(folder)
+    sessions = path.parent.name == "tasks"
+    return [
+        name for name in names
+        if (path / name).is_symlink() or name in (".lake", "__pycache__")
+        or name.endswith(".jsonl") or (sessions and (path / name).is_dir())
+    ]  # fmt: skip
+
+
 def add_source(workdir: Path, source_dir: str) -> None:
     """Copy reference material into a call's project as `source/`, for the
     model to search. A copy, since the model can write in its project."""
-    shutil.copytree(source_dir, Path(workdir) / "source")
+    shutil.copytree(source_dir, Path(workdir) / "source", ignore=source_ignored)
 
 
 def make_lean_project(folder: Path) -> None:
@@ -301,7 +379,10 @@ def lean_scratch_project() -> Path:
 OPTIONAL_COMMANDS = (
     ("paper-search", PAPER_SEARCH_BIN, PAPER_SEARCH_NOTE, "PAPER_SEARCH_LOG"),
     ("sat-solve", SAT_SOLVE_BIN, SAT_SOLVE_NOTE, "SAT_SEARCH_LOG"),
-    ("singular", SINGULAR_BIN, SINGULAR_NOTE, "SINGULAR_LOG"),
+    ("singular", CAS_BIN, SINGULAR_NOTE, "SINGULAR_LOG"),
+    ("msolve", CAS_BIN, MSOLVE_NOTE, "MSOLVE_LOG"),
+    ("homotopy", CAS_BIN, HOMOTOPY_NOTE, "HOMOTOPY_LOG"),
+    ("ff-points", CAS_BIN, FF_POINTS_NOTE, "FF_POINTS_LOG"),
 )
 
 

@@ -24,6 +24,16 @@ pkgs.buildEnv {
     # The `singular` command of agents with tools (aiprover_orchestration/cas): Groebner bases
     # and ideal membership certificates.
     singular
+    # The `msolve` command (aiprover_orchestration/cas/msolve.py): Groebner bases over prime
+    # fields and real root isolation over the rationals.
+    msolve
+    # Julia for the `homotopy` command (aiprover_orchestration/cas/homotopy.py), whose
+    # HomotopyContinuation.jl lives in a depot that cas/homotopy_setup.jl prepares once per site
+    # (HOMOTOPY_DEPOT), with the precompiled workload that lets a call start in seconds, which
+    # julia.withPackages does not build.
+    julia-bin
+    # smsg, the solver of `sat-solve --graph` (aiprover_orchestration/sat/sat_solve.py).
+    (import ./sms.nix { inherit pkgs; })
     jq
     ripgrep
     # npm: the server installs Codex when a user first needs it.

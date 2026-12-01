@@ -8,6 +8,7 @@ from pathlib import Path
 from types import SimpleNamespace
 from unittest import mock
 
+from aiprover_orchestration.cas import homotopy, msolve, singular
 from aiprover_orchestration.orchestrator import project_tasks
 from aiprover_orchestration.orchestrator.stages.draft import DraftStage
 from aiprover_orchestration.orchestrator.structures import Formalization
@@ -173,10 +174,14 @@ class InvestigationTest(unittest.TestCase):
 
     def test_optional_tools_follow_the_project_and_the_site(self):
         names = lambda project: [name for name, *_ in project_tasks.optional_tools(project)]
-        with mock.patch.object(project_tasks.singular, "executable", lambda: ""):
+        with mock.patch.object(singular, "executable", lambda: ""), \
+                mock.patch.object(msolve, "executable", lambda: ""), \
+                mock.patch.object(homotopy, "executable", lambda: ""):  # fmt: skip
             self.assertEqual(names({}), [])
-            self.assertEqual(names({"sat_search": True}), ["sat-solve"])
-        with mock.patch.object(project_tasks.singular, "executable", lambda: "/bin/Singular"):
+            self.assertEqual(names({"sat_search": True}), ["sat-solve", "ff-points"])
+        with mock.patch.object(singular, "executable", lambda: "/bin/Singular"), \
+                mock.patch.object(msolve, "executable", lambda: ""), \
+                mock.patch.object(homotopy, "executable", lambda: ""):  # fmt: skip
             self.assertEqual(names({"paper_search": True}), ["paper-search", "singular"])
 
     def test_a_session_without_a_project_reads_only_its_source(self):
