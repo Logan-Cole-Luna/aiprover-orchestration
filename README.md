@@ -64,7 +64,7 @@ model server ([setup guide](docs/guide/setup.md); serving the model and
 chat models of other providers: [models guide](docs/guide/models.md)):
 
 ```bash
-git clone --recurse-submodules https://github.com/Logan-Cole-Luna/AIProver
+git clone --recurse-submodules https://github.com/AIProver/AIProver
 cd AIProver
 
 ./setup --endpoint http://<host>:<port> --search   # connect an AIProver model server; download the arXiv index

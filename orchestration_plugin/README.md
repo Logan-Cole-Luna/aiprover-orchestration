@@ -15,7 +15,7 @@ server, reached as the AIProver plugin reaches it (`vendor/AIProver/AIProver_plu
 One command from a fresh clone, on Linux, WSL2 or macOS:
 
 ```bash
-git clone --recurse-submodules https://github.com/Logan-Cole-Luna/AIProver && cd AIProver && ./setup --endpoint http://<model host>:<port>
+git clone --recurse-submodules https://github.com/AIProver/AIProver && cd AIProver && ./setup --endpoint http://<model host>:<port>
 ```
 
 `./setup` (repository root) checks the platform and fetches the submodules.

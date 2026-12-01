@@ -53,7 +53,7 @@ redactions: list[tuple[str, str]] = []
 README = """# orchestration-results
 
 Runs of the AIProver orchestration
-([AIProver](https://github.com/Logan-Cole-Luna/AIProver)).
+([AIProver](https://github.com/AIProver/AIProver)).
 `{completed}/` holds finished runs, `{in_progress}/` runs in progress (synced
 every 15 min). Each directory `<run_id>/` is the run's result directory:
 
