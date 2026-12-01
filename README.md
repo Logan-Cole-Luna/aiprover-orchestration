@@ -33,11 +33,19 @@ v4.23.0 and Mathlib v4.23.0.
 
 ![Orchestration overview](docs/figures/orchestration_overview.png)
 
-*Figure 1. One run: formalize and plan (A), prove the lemmas with AIProver,
-escalating stuck ones to the orchestrator (B), then assemble, review, and
-report (C). Proved results extend a shared library.*
+*Figure 1. One run checks and plans the statement, optionally investigates it
+in a sandbox, and drafts and sketches a proof (A); proves the lemmas with
+AIProver, escalating stuck ones to the orchestrator (B); and assembles,
+checks, reviews, and reports the result (C). A project explores open
+questions with agents that share a ledger, and proved results extend a shared
+library ([the orchestration](docs/guide/orchestration.md)).*
 
 ## 1. Setup
+
+In the [AIProver repository](https://github.com/Logan-Cole-Luna/AIProver),
+this repository is the submodule `orchestration/`, which the root setup of
+that repository installs together with the harness (`./setup orchestration
+--endpoint ...`); the steps below install this repository on its own.
 
 A Slurm cluster without Nix follows the [Slurm guide](docs/guide/slurm.md)
 instead of `./setup`. Otherwise the requirements are Linux 6.7 or later
@@ -123,6 +131,13 @@ $PY -m aiprover_orchestration.orchestrator.run --run-id my_result --resume   # c
 $PY -m aiprover_orchestration.orchestrator.project run <name> --config configs/orchestrator/default.json   # prove a project's results in order
 ```
 
+The folder `examples/` holds the records of the two bundled problems of
+`data/examples.jsonl`, both proved with hosted models in every role
+(`claude.json`) in about six minutes each: the Lean files, among them the
+standalone proof, the report and the informal proof with their LaTeX sources,
+the blueprint, the summary, and the trace. A zip of an example folder opens
+on the page through "Import a run", with its replay and blueprint.
+
 ## 4. Claude Code skill
 
 `./setup` also installs the `aiprover-orchestrator` skill, which runs the
@@ -154,6 +169,7 @@ flowchart LR
 | `orchestration_plugin/`   | the Claude Code skill                                      |
 | `vendor/AIProver/`               | AIProver harness and prover (submodule)                    |
 | `data/`, `results/`     | problem datasets; run records                              |
+| `examples/`               | records of the bundled example runs                        |
 
 ## 6. Configuration
 

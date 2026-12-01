@@ -1,0 +1,16 @@
+\begin{lemma}\label{odd_sum_step_alg}
+  \lean{odd_sum_step_alg}\leanok
+  For every natural number $n$, $n^2 + (2n+1) = (n+1)^2$.
+\end{lemma}
+\begin{proof}\leanok
+  Expand $(n+1)^2 = n^2 + 2n + 1$ and compare the two sides. This is a polynomial identity in a commutative semiring, so a ring normalisation closes it.
+\end{proof}
+
+\begin{theorem}\label{solution}
+  \lean{solution}\leanok
+  \uses{odd_sum_step_alg}
+  For every natural number $n$, $\sum_{i=0}^{n-1} (2i+1) = n^2$, where the sum is taken over $i \in \{0, 1, \dots, n-1\}$ in the natural numbers. In particular the sum is empty and equal to $0$ when $n = 0$.
+\end{theorem}
+\begin{proof}\leanok
+  Induct on $n$: the case $n = 0$ is an empty sum. In the inductive step, split off the last term to get $\sum_{i=0}^{k}(2i+1) = \sum_{i=0}^{k-1}(2i+1) + (2k+1)$, apply the induction hypothesis, and conclude with the identity $k^2 + (2k+1) = (k+1)^2$.
+\end{proof}

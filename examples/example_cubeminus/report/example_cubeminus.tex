@@ -1,0 +1,423 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[varqu,scaled=0.95]{zi4}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{fvextra}
+\usepackage{booktabs,enumitem,microtype,needspace}
+\usepackage[colorlinks,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\leanname}[1]{\texttt{\detokenize{#1}}}
+\newenvironment{leanblock}[1]
+  {\par\smallskip\Needspace{4\baselineskip}\noindent{\footnotesize\textsf{#1}}\par\nopagebreak\vspace{2pt}}
+  {\par\medskip}
+\fvset{breaklines=true,breakanywhere=true,fontsize=\footnotesize,frame=leftline,
+  framerule=0.8pt,rulecolor=\color{gray!60},xleftmargin=4pt,framesep=6pt}
+
+\makeatletter
+\def\PY@reset{\let\PY@it=\relax \let\PY@bf=\relax%
+    \let\PY@ul=\relax \let\PY@tc=\relax%
+    \let\PY@bc=\relax \let\PY@ff=\relax}
+\def\PY@tok#1{\csname PY@tok@#1\endcsname}
+\def\PY@toks#1+{\ifx\relax#1\empty\else%
+    \PY@tok{#1}\expandafter\PY@toks\fi}
+\def\PY@do#1{\PY@bc{\PY@tc{\PY@ul{%
+    \PY@it{\PY@bf{\PY@ff{#1}}}}}}}
+\def\PY#1#2{\PY@reset\PY@toks#1+\relax+\PY@do{#2}}
+
+\@namedef{PY@tok@w}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.73,0.73}{##1}}}
+\@namedef{PY@tok@c}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cp}{\def\PY@tc##1{\textcolor[rgb]{0.61,0.40,0.00}{##1}}}
+\@namedef{PY@tok@k}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kp}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kt}{\def\PY@tc##1{\textcolor[rgb]{0.69,0.00,0.25}{##1}}}
+\@namedef{PY@tok@o}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@ow}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.67,0.13,1.00}{##1}}}
+\@namedef{PY@tok@nb}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@nf}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@nc}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@nn}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@ne}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.80,0.25,0.22}{##1}}}
+\@namedef{PY@tok@nv}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@no}{\def\PY@tc##1{\textcolor[rgb]{0.53,0.00,0.00}{##1}}}
+\@namedef{PY@tok@nl}{\def\PY@tc##1{\textcolor[rgb]{0.46,0.46,0.00}{##1}}}
+\@namedef{PY@tok@ni}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.44,0.44,0.44}{##1}}}
+\@namedef{PY@tok@na}{\def\PY@tc##1{\textcolor[rgb]{0.41,0.47,0.13}{##1}}}
+\@namedef{PY@tok@nt}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@nd}{\def\PY@tc##1{\textcolor[rgb]{0.67,0.13,1.00}{##1}}}
+\@namedef{PY@tok@s}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sd}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@si}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.64,0.35,0.47}{##1}}}
+\@namedef{PY@tok@se}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.67,0.36,0.12}{##1}}}
+\@namedef{PY@tok@sr}{\def\PY@tc##1{\textcolor[rgb]{0.64,0.35,0.47}{##1}}}
+\@namedef{PY@tok@ss}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@sx}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@m}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@gh}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,0.50}{##1}}}
+\@namedef{PY@tok@gu}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.50,0.00,0.50}{##1}}}
+\@namedef{PY@tok@gd}{\def\PY@tc##1{\textcolor[rgb]{0.63,0.00,0.00}{##1}}}
+\@namedef{PY@tok@gi}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.52,0.00}{##1}}}
+\@namedef{PY@tok@gr}{\def\PY@tc##1{\textcolor[rgb]{0.89,0.00,0.00}{##1}}}
+\@namedef{PY@tok@ge}{\let\PY@it=\textit}
+\@namedef{PY@tok@gs}{\let\PY@bf=\textbf}
+\@namedef{PY@tok@ges}{\let\PY@bf=\textbf\let\PY@it=\textit}
+\@namedef{PY@tok@gp}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,0.50}{##1}}}
+\@namedef{PY@tok@go}{\def\PY@tc##1{\textcolor[rgb]{0.44,0.44,0.44}{##1}}}
+\@namedef{PY@tok@gt}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.27,0.87}{##1}}}
+\@namedef{PY@tok@err}{\def\PY@bc##1{{\setlength{\fboxsep}{\string -\fboxrule}\fcolorbox[rgb]{1.00,0.00,0.00}{1,1,1}{\strut ##1}}}}
+\@namedef{PY@tok@kc}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kd}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kn}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kr}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@bp}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@fm}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@vc}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@vg}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@vi}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@vm}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@sa}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sb}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sc}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@dl}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@s2}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sh}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@s1}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@mb}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mf}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mh}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mi}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@il}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mo}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@ch}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cm}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cpf}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@c1}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cs}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+
+\def\PYZbs{\char`\\}
+\def\PYZus{\char`\_}
+\def\PYZob{\char`\{}
+\def\PYZcb{\char`\}}
+\def\PYZca{\char`\^}
+\def\PYZam{\char`\&}
+\def\PYZlt{\char`\<}
+\def\PYZgt{\char`\>}
+\def\PYZsh{\char`\#}
+\def\PYZpc{\char`\%}
+\def\PYZdl{\char`\$}
+\def\PYZhy{\char`\-}
+\def\PYZsq{\char`\'}
+\def\PYZdq{\char`\"}
+\def\PYZti{\char`\~}
+% for compatibility with earlier versions
+\def\PYZat{@}
+\def\PYZlb{[}
+\def\PYZrb{]}
+\makeatother
+
+\DeclareUnicodeCharacter{00B7}{\ensuremath{\cdot}}
+\DeclareUnicodeCharacter{2124}{\ensuremath{\mathbb{Z}}}
+\DeclareUnicodeCharacter{2203}{\ensuremath{\exists}}
+\DeclareUnicodeCharacter{2223}{\ensuremath{\mid}}
+\DeclareUnicodeCharacter{2228}{\ensuremath{\vee}}
+\DeclareUnicodeCharacter{27E8}{\ensuremath{\langle}}
+\DeclareUnicodeCharacter{27E9}{\ensuremath{\rangle}}
+
+
+\title{A machine-checked proof that $6$ divides $n^3 - n$ for every integer $n$}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We present a formal Lean 4/Mathlib proof of the classical elementary fact that $6 \mid n^3 - n$ for every integer $n$. The source argument factors $n^3 - n$ as a product of three consecutive integers, notes that this product is divisible by both $2$ and $3$, and concludes because $2$ and $3$ are coprime. The formalization follows this argument. It proves divisibility by $2$ through a parity case split and divisibility by $3$ through a case split on $n \bmod 3$. It then combines the two using the coprimality of $2$ and $3$ in $\mathbb{Z}$.
+\end{abstract}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Source & Example, Example\_CubeMinus \\
+Lean & leanprover/lean4:v4.23.0, Mathlib 37df177aaa \\
+Machine checks & compiles; no \texttt{sorry}; statement matches target; module build \\
+Axioms & \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound} \\
+Independent review & FAITHFUL (claude-opus-5-5) \\
+Agents & orchestrator claude-opus-5-5; provers claude-sonnet-5-5; report claude-opus-5-5 \\
+Hosted models & 11 calls to claude-opus-5-5, claude-sonnet-5-5, 66,294 tokens, \$0.46 up to the final review \\
+Run & \texttt{example\_cubeminus} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\tableofcontents
+
+\section{Statement}
+
+\begin{theorem}
+For every integer $n$, $6$ divides $n^3 - n$.
+\end{theorem}
+
+The source proof writes $n^3 - n = (n-1)n(n+1)$ as a product of three consecutive integers. Among these, one is even and one is divisible by $3$. Since $2$ and $3$ are coprime, $6 = 2 \cdot 3$ divides the product.
+
+\section{Formalization}
+
+All objects are integers, and divisibility is taken in the ring $\mathbb{Z}$: $a \mid b$ means $b = a c$ for some $c \in \mathbb{Z}$. The formalization introduces no new definitions. It fixes the setting through three auxiliary facts about integers.
+
+\begin{itemize}
+\item \emph{Factorization.} For every $n \in \mathbb{Z}$,
+\[
+  n^3 - n = (n-1)\,n\,(n+1).
+\]
+This is a polynomial identity in the commutative ring $\mathbb{Z}$, verified by expanding the right-hand side.
+
+\begin{leanblock}{Lean: \texttt{setting\_factor}}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}factor}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{ring}
+\end{Verbatim}
+\end{leanblock}
+
+\item \emph{A numerical instance.} $2^3 - 2 = 6$ in $\mathbb{Z}$, verified by direct evaluation.
+
+\begin{leanblock}{Lean: \texttt{setting\_instance\_two}}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}instance\PYZus{}two}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{norm\PYZus{}num}
+\end{Verbatim}
+\end{leanblock}
+
+\item \emph{An instance at a negative argument.} $6 \mid (-3)^3 - (-3)$ in $\mathbb{Z}$. Indeed $(-3)^3 - (-3) = -27 + 3 = -24 = 6 \cdot (-4)$, and this is checked by a decision procedure.
+
+\begin{leanblock}{Lean: \texttt{setting\_instance\_neg}}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}instance\PYZus{}neg}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{o}{(}\PY{n+nb+bp}{\PYZhy{}}\PY{l+m+mi}{3}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{o}{(}\PY{n+nb+bp}{\PYZhy{}}\PY{l+m+mi}{3}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{decide}
+\end{Verbatim}
+\end{leanblock}
+\end{itemize}
+
+The two numerical instances are sanity checks on the setting: they confirm that the statement is meant over $\mathbb{Z}$, including negative arguments. They are not used in the main proof. The factorization \leanname{setting_factor} is used in the main proof.
+
+The target statement is the following.
+
+\begin{leanblock}{Lean: target statement \texttt{example\_cubeminus}, fixed before the proof; \texttt{solution} is checked to have exactly this type}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{example\PYZus{}cubeminus}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }
+\end{Verbatim}
+\end{leanblock}
+
+It asserts that for every $n \in \mathbb{Z}$ one has $6 \mid n^3 - n$, with divisibility in $\mathbb{Z}$. This is exactly the source statement. The integer $n$ is a universally quantified parameter of type $\mathbb{Z}$, and there are no further hypotheses. The theorem \leanname{solution} below proves this statement.
+
+\section{Proof}
+
+\subsection{Overview}
+
+The source proof has three steps, and each corresponds to one formal declaration.
+\begin{enumerate}
+\item Factor $n^3 - n = (n-1)n(n+1)$. This is \leanname{setting_factor}, from the Formalization section.
+\item Show that $2$ and $3$ divide the product of three consecutive integers. These are \cref{lem:two_dvd_consec} and \cref{lem:three_dvd_consec}.
+\item Combine the two divisibilities using the coprimality of $2$ and $3$. This is the main theorem, \leanname{solution}.
+\end{enumerate}
+
+The formal proof deviates from the source in two minor ways.
+\begin{itemize}
+\item The source says that ``one factor is even'' and ``one factor is divisible by $3$''. The formal proof does not single out a factor. It writes $n = 2k$ or $n = 2k+1$ (respectively $n = 3k + r$ with $r \in \{0,1,2\}$) and exhibits an explicit integer $c$ with $(n-1)n(n+1) = 2c$ (respectively $3c$) in each case.
+\item Coprimality is used in its B\'ezout form. Integers $a, b$ are coprime when $au + bv = 1$ for some $u, v \in \mathbb{Z}$. The formal proof uses the standard fact that if $a$ and $b$ are coprime and both divide $m$, then $ab \mid m$.
+\end{itemize}
+
+\begin{lemma}[\leanname{two_dvd_consec}]\label{lem:two_dvd_consec}
+For every $n \in \mathbb{Z}$, $2 \mid (n-1)\,n\,(n+1)$ in $\mathbb{Z}$.
+\end{lemma}
+
+\begin{leanblock}{Lean: \texttt{two\_dvd\_consec} --- proved by prover 0 (claude-sonnet-5-5), round 0}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{two\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{rcases}\PY{+w}{ }\PY{n}{Int}\PY{n+nb+bp}{.}\PY{n}{even\PYZus{}or\PYZus{}odd}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{k}{with}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{o}{(}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\end{Verbatim}
+\end{leanblock}
+
+\begin{proof}
+Every integer is even or odd, so $n = k + k$ or $n = 2k + 1$ for some $k \in \mathbb{Z}$.
+
+If $n = k + k$, then
+\[
+  (n-1)\,n\,(n+1) = (k+k-1)(k+k)(k+k+1) = 2\cdot\bigl((k+k-1)\,k\,(k+k+1)\bigr).
+\]
+
+If $n = 2k+1$, then
+\[
+  (n-1)\,n\,(n+1) = (2k)(2k+1)(2k+2) = 2\cdot\bigl(k\,(2k+1)(2k+2)\bigr).
+\]
+
+In both cases the product is $2$ times an integer. Both equalities are polynomial identities in $k$.
+\end{proof}
+
+\begin{lemma}[\leanname{three_dvd_consec}]\label{lem:three_dvd_consec}
+For every $n \in \mathbb{Z}$, $3 \mid (n-1)\,n\,(n+1)$ in $\mathbb{Z}$.
+\end{lemma}
+
+\begin{leanblock}{Lean: \texttt{three\_dvd\_consec} --- proved by prover 0 (claude-sonnet-5-5), round 0}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{three\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZpc{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{0}\PY{+w}{ }\PY{n+nb+bp}{∨}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZpc{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{1}\PY{+w}{ }\PY{n+nb+bp}{∨}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZpc{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}
+\PY{+w}{  }\PY{n}{rcases}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{k}{with}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{h}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{k}{obtain}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∃}\PY{+w}{ }\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{/}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}\PY{n+nb+bp}{⟩}
+\PY{+w}{    }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{k}{obtain}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∃}\PY{+w}{ }\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{/}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}\PY{n+nb+bp}{⟩}
+\PY{+w}{    }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{k}{obtain}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∃}\PY{+w}{ }\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{/}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}\PY{n+nb+bp}{⟩}
+\PY{+w}{    }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\end{Verbatim}
+\end{leanblock}
+
+\begin{proof}
+The remainder of $n$ upon division by $3$ is one of $0, 1, 2$. Let $k = \lfloor n/3 \rfloor$ and $r \in \{0,1,2\}$ be that remainder, so that $n = 3k + r$. We treat the three cases separately.
+
+If $r = 0$, then $n = 3k$ and
+\[
+  (n-1)\,n\,(n+1) = (3k-1)(3k)(3k+1) = 3\cdot\bigl((3k-1)\,k\,(3k+1)\bigr).
+\]
+
+If $r = 1$, then $n = 3k+1$ and
+\[
+  (n-1)\,n\,(n+1) = (3k)(3k+1)(3k+2) = 3\cdot\bigl(k\,(3k+1)(3k+2)\bigr).
+\]
+
+If $r = 2$, then $n = 3k+2$ and
+\[
+  (n-1)\,n\,(n+1) = (3k+1)(3k+2)(3k+3) = 3\cdot\bigl((3k+1)(3k+2)(k+1)\bigr).
+\]
+
+In each case the product is $3$ times an integer. Each equality is a polynomial identity in $k$.
+\end{proof}
+
+\subsection{Proof of the theorem}
+
+\begin{leanblock}{Lean: \texttt{solution} --- main proof from the orchestrator's sketch}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{solution}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{setting\PYZus{}factor}\PY{o}{]}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n}{two\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{n}{n}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h3}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n}{three\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{n}{n}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{hc}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{IsCoprime}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{    }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{Int}\PY{n+nb+bp}{.}\PY{n}{isCoprime\PYZus{}iff\PYZus{}gcd\PYZus{}eq\PYZus{}one}\PY{o}{]}\PY{n+nb+bp}{;}\PY{+w}{ }\PY{n}{rfl}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n}{hc}\PY{n+nb+bp}{.}\PY{n}{mul\PYZus{}dvd}\PY{+w}{ }\PY{n}{h2}\PY{+w}{ }\PY{n}{h3}
+\PY{+w}{  }\PY{n}{norm\PYZus{}num}\PY{+w}{ }\PY{k}{at}\PY{+w}{ }\PY{n}{h}
+\PY{+w}{  }\PY{n}{exact}\PY{+w}{ }\PY{n}{h}
+\end{Verbatim}
+\end{leanblock}
+
+\begin{proof}
+Let $n \in \mathbb{Z}$. By \leanname{setting_factor}, $n^3 - n = (n-1)n(n+1)$, so it suffices to show that $6 \mid (n-1)n(n+1)$.
+
+By \cref{lem:two_dvd_consec}, $2 \mid (n-1)n(n+1)$. By \cref{lem:three_dvd_consec}, $3 \mid (n-1)n(n+1)$.
+
+The integers $2$ and $3$ are coprime. In the formal proof this is established by computing $\gcd(2,3) = 1$, which in $\mathbb{Z}$ is equivalent to the existence of $u, v$ with $2u + 3v = 1$, for instance $u = -1$ and $v = 1$.
+
+If $a, b$ are coprime and $a \mid m$, $b \mid m$, then $ab \mid m$. To see this, write $m = a s = b t$ and $au + bv = 1$. Then
+\[
+  m = m(au + bv) = ab(tu) + ab(sv) = ab\,(tu + sv).
+\]
+Applying this with $a = 2$, $b = 3$ and $m = (n-1)n(n+1)$ gives $2 \cdot 3 \mid (n-1)n(n+1)$. Evaluating $2 \cdot 3 = 6$ yields $6 \mid n^3 - n$.
+\end{proof}
+
+\section{Independent review}
+
+A referee model (claude-opus-5-5), which took no part in the formalization or the proof, compared the verified Lean file with the source. Verdict: \textbf{FAITHFUL}.
+
+\paragraph{Definitions.} The file introduces no new definitions. It uses only Mathlib's integers $\mathbb{Z}$, integer exponentiation, subtraction and the divisibility relation on $\mathbb{Z}$, which are the source's objects. The auxiliary theorems \leanname{setting_factor}, \leanname{setting_instance_two} and \leanname{setting_instance_neg} are proved statements, not assumptions:
+\begin{itemize}
+\item \leanname{setting_factor} states the factorisation $n^3-n=(n-1)n(n+1)$.
+\item \leanname{setting_instance_two} checks $2^3-2=6$.
+\item \leanname{setting_instance_neg} checks $6 \mid (-3)^3-(-3)$.
+\end{itemize}
+They introduce no hypotheses into the target. No discrepancy.
+
+\paragraph{Statement.} The target \leanname{example_cubeminus} (proved as \leanname{solution}, with identical type) states that for every $n \in \mathbb{Z}$, $(6:\mathbb{Z}) \mid n^3 - n$.
+\begin{itemize}
+\item Quantification is over all integers, matching ``for every integer $n$''.
+\item There are no extra hypotheses.
+\item The conclusion is divisibility in $\mathbb{Z}$, exactly as in the source.
+\end{itemize}
+Edge cases are covered with no special treatment. At $n=0,\pm 1$ the expression is $0$, and $6 \mid 0$ holds. Negative $n$ are included. Nothing needs to be supplied to recover the source statement.
+
+\paragraph{Proof.} The proof follows the source argument step by step.
+\begin{itemize}
+\item \leanname{solution} rewrites $n^3-n$ as $(n-1)n(n+1)$ using \leanname{setting_factor}. This is the source's factorisation step.
+\item \leanname{two_dvd_consec} proves $2 \mid (n-1)n(n+1)$ by splitting on the parity of $n$ and exhibiting an explicit quotient in each case. This is ``one factor is even''.
+\item \leanname{three_dvd_consec} proves $3 \mid (n-1)n(n+1)$ by splitting on $n \bmod 3$, writing $n=3k+r$, and exhibiting an explicit quotient. This is ``one factor is divisible by $3$''.
+\item Coprimality of $2$ and $3$ is established via $\gcd(2,3)=1$. The lemma \leanname{IsCoprime.mul_dvd} then gives $2\cdot 3$ divides the product, and \leanname{norm_num} normalises $2\cdot 3$ to $6$. This is the source's final step.
+\end{itemize}
+Each lemma states exactly the step it represents, with no strengthening or weakening.
+
+The only deviation is presentational. Instead of saying ``one of the three factors is even (respectively divisible by $3$)'', the proof gives an explicit cofactor of the whole product in each residue case. This is equivalent.
+
+\paragraph{Concerns.} None
+
+\appendix
+\section{Complete Lean file}
+The verified file, as checked by Lean.
+
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{import}\PY{+w}{ }\PY{n}{Mathlib}
+\PY{k+kn}{set\PYZus{}option}\PY{+w}{ }\PY{n}{autoImplicit}\PY{+w}{ }\PY{n}{false}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}factor}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{ring}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}instance\PYZus{}two}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{norm\PYZus{}num}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}instance\PYZus{}neg}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{o}{(}\PY{n+nb+bp}{\PYZhy{}}\PY{l+m+mi}{3}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{o}{(}\PY{n+nb+bp}{\PYZhy{}}\PY{l+m+mi}{3}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{decide}
+
+
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{two\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{rcases}\PY{+w}{ }\PY{n}{Int}\PY{n+nb+bp}{.}\PY{n}{even\PYZus{}or\PYZus{}odd}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{k}{with}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{o}{(}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{three\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZpc{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{0}\PY{+w}{ }\PY{n+nb+bp}{∨}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZpc{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{1}\PY{+w}{ }\PY{n+nb+bp}{∨}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZpc{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}
+\PY{+w}{  }\PY{n}{rcases}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{k}{with}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{h}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{k}{obtain}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∃}\PY{+w}{ }\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{/}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}\PY{n+nb+bp}{⟩}
+\PY{+w}{    }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{k}{obtain}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∃}\PY{+w}{ }\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{/}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}\PY{n+nb+bp}{⟩}
+\PY{+w}{    }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+\PY{+w}{  }\PY{n+nb+bp}{·}\PY{+w}{ }\PY{k}{obtain}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{hk}\PY{n+nb+bp}{⟩}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∃}\PY{+w}{ }\PY{n}{k}\PY{o}{,}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{/}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{omega}\PY{n+nb+bp}{⟩}
+\PY{+w}{    }\PY{n}{subst}\PY{+w}{ }\PY{n}{hk}
+\PY{+w}{    }\PY{n}{exact}\PY{+w}{ }\PY{n+nb+bp}{⟨}\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{2}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{o}{(}\PY{n}{k}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{k}{by}\PY{+w}{ }\PY{n}{ring}\PY{n+nb+bp}{⟩}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{solution}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{6}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{∣}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZhy{}}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{setting\PYZus{}factor}\PY{o}{]}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n}{two\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{n}{n}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h3}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n}{three\PYZus{}dvd\PYZus{}consec}\PY{+w}{ }\PY{n}{n}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{hc}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{IsCoprime}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℤ}\PY{o}{)}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{    }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{Int}\PY{n+nb+bp}{.}\PY{n}{isCoprime\PYZus{}iff\PYZus{}gcd\PYZus{}eq\PYZus{}one}\PY{o}{]}\PY{n+nb+bp}{;}\PY{+w}{ }\PY{n}{rfl}
+\PY{+w}{  }\PY{k}{have}\PY{+w}{ }\PY{n}{h}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{n}{hc}\PY{n+nb+bp}{.}\PY{n}{mul\PYZus{}dvd}\PY{+w}{ }\PY{n}{h2}\PY{+w}{ }\PY{n}{h3}
+\PY{+w}{  }\PY{n}{norm\PYZus{}num}\PY{+w}{ }\PY{k}{at}\PY{+w}{ }\PY{n}{h}
+\PY{+w}{  }\PY{n}{exact}\PY{+w}{ }\PY{n}{h}
+\end{Verbatim}
+
+\end{document}

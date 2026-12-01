@@ -275,7 +275,8 @@ def harness_config(path: str, run_id: str, endpoint: str, project: Path | None) 
     if project:
         text = set_key(text, "lean_project", str(project))
     target = TEMP_DIR / f"{run_id}.{source.stem}.aiprover.toml"
-    target.write_text(text)
+    # Private: a harness config may hold the model server's key.
+    write_private(target, text)
     return str(target)
 
 

@@ -1,5 +1,6 @@
 """Interface shared by all model backends."""
 
+import re
 import threading
 import time
 from dataclasses import dataclass, field
@@ -16,6 +17,8 @@ CACHE_USAGE_KEYS = {
 # where a backend reports no price: 78 retained runs ($968 at list prices) used
 # 104,000 billed tokens per USD. A cached token is billed at about a tenth of
 # an input token by the providers in use.
+# Options whose values are credentials, never written to a trace.
+SENSITIVE_OPTION = re.compile(r"(^|_)(api_key|key|token|secret|password)$")
 TOKENS_PER_USD = 100_000
 CACHED_TOKEN_WEIGHT = 0.1
 # Turns a USD limit allows a call that reports its tokens only at the end: the
@@ -158,10 +161,15 @@ class Agent:
         return self.phase_agents[max(matches, key=len)] if matches else self
 
     def describe(self) -> dict:
+        """The agent as the trace records it; an option named like a
+        credential is recorded without its value."""
         description = {
             "backend": self.backend,
             "model": self.model,
-            **self.options,
+            **{
+                name: "<redacted>" if SENSITIVE_OPTION.search(name) else value
+                for name, value in self.options.items()
+            },
         }
         if self.phase_agents:
             description["phases"] = {

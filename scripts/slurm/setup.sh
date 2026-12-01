@@ -136,7 +136,7 @@ fi
 
 step "Lean: $LEAN_TOOLCHAIN and the harness's Lean project"
 if [ ! -x "$ELAN_HOME/bin/elan" ]; then
-  curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh \
+  curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
     | sh -s -- -y --default-toolchain none --no-modify-path
 fi
 elan toolchain install "$LEAN_TOOLCHAIN" >/dev/null
@@ -198,7 +198,7 @@ if [ "$SEARCH" = yes ]; then
   step "Paper search: virtualenv and arXiv index"
   UV_PROJECT_ENVIRONMENT="$ROOT/aiprover/venv_search" uv sync -q --frozen --python 3.12 --project nix/python/search
   aiprover/venv_search/bin/hf download LoganLuna/aiprover-arxiv-math-index --repo-type dataset \
-    --local-dir data/arxiv_index
+    --revision abc4f91f265d1f94c73f351523554dbc411dfc0d --local-dir data/arxiv_index
   ok "data/arxiv_index; start the service with scripts/systemd/install aiprover_paper_search"
 fi
 

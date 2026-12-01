@@ -1,0 +1,206 @@
+{
+  "run_id": "example_oddsum",
+  "uuid": "Example_OddSum",
+  "slug": "example_oddsum",
+  "config": {
+    "agents": {
+      "orchestrator": {
+        "timeout": 2400,
+        "max_output_tokens": 128000,
+        "backend": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "tools": true,
+        "phases": {
+          "judge": {
+            "tools": false
+          },
+          "escalation": {
+            "backend": "claude",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "tools": true
+          }
+        }
+      },
+      "checker": {
+        "backend": "claude",
+        "model": "claude-sonnet-5-5",
+        "tools": false
+      },
+      "reviewer": {
+        "timeout": 2400,
+        "max_output_tokens": 128000,
+        "backend": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "tools": false
+      },
+      "writer": {
+        "timeout": 2400,
+        "max_output_tokens": 128000,
+        "backend": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "tools": false
+      },
+      "prover": {
+        "timeout": 5400,
+        "backend": "claude",
+        "model": "claude-sonnet-5-5",
+        "effort": "high"
+      }
+    },
+    "mode": "autoformalize",
+    "workers": 2,
+    "max_repairs": 4,
+    "max_replans": 2,
+    "vacuity_check": true,
+    "sketch_judge": true,
+    "max_audit_rounds": 2,
+    "fidelity_probes": true,
+    "lean_parallel": 4,
+    "lean_timeout": 300,
+    "max_hosted_calls": 40,
+    "max_hosted_usd": 50,
+    "aiprover_attempts_per_lemma": 5,
+    "aiprover_session_slots": 8,
+    "aiprover_job_sessions": 3,
+    "aiprover_relevant_context": true,
+    "aiprover_escalation_after": 2,
+    "max_escalations": 12,
+    "aiprover_early_revision": true,
+    "aiprover_max_retries": 2,
+    "aiprover_guidance": "orchestrator",
+    "aiprover_offline": false,
+    "paper_search": false,
+    "paper_search_before": "",
+    "bv_decide": false,
+    "sat_search": false,
+    "aiprover_first_job_seconds": 0,
+    "aiprover_cite_lemmas": true,
+    "aiprover_condensed_prompt": true,
+    "aiprover_probe_seconds": 600,
+    "cdcl": false,
+    "cdcl_conflict_leaves": 3,
+    "final_hosted_calls": 8,
+    "max_assembly_rounds": 3,
+    "informal_hosted_calls": 6,
+    "write_reports": true,
+    "sketch_approval": false,
+    "sketch_feedback": "",
+    "plan_revision": 0,
+    "sketch_guidance": "",
+    "investigation_usd": 0,
+    "library": "",
+    "library_extra": "",
+    "extend_library": false
+  },
+  "status": "proved",
+  "mode": "autoformalize",
+  "formalization": {
+    "definitions": "theorem setting_zero : \u2211 i \u2208 Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : \u2211 i \u2208 Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : \u2115) :\n    \u2211 i \u2208 Finset.range (n + 1), (2 * i + 1) = \u2211 i \u2208 Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]",
+    "preamble": "",
+    "theorem_name": "example_oddsum",
+    "signature": " (n : \u2115) : \u2211 i \u2208 Finset.range n, (2 * i + 1) = n ^ 2 ",
+    "notes": "No extra definitions are needed. \"For every natural number n\" is the explicit binder `n : \u2115`. The sum $\\sum_{i=0}^{n-1}$ is `\u2211 i \u2208 Finset.range n`, since `Finset.range n` is {0, \u2026, n\u22121}. The summand 2i+1 is `2 * i + 1` in \u2115; this is the i-th odd number, so no subtraction or coercion is involved. The right side $n^2$ is `n ^ 2`. Edge case: for n = 0 the range is empty, so the statement says 0 = 0, which matches the base case of the source proof. `lean-check` accepted the statement; the only message was the expected `sorry` warning.",
+    "readback": "**`example_oddsum`.** For every natural number $n$ (including $n = 0$), the sum of $2i + 1$ over all natural numbers $i$ with $0 \\le i < n$ equals $n$ squared:\n\n$$\n\\sum_{i=0}^{n-1} (2i + 1) \\;=\\; n^2 .\n$$\n\nAll quantities are natural numbers, and only addition, multiplication and exponentiation appear, so there is no truncated subtraction or division to give junk values. The index set is $\\{0, 1, \\dots, n-1\\}$, which has exactly $n$ elements. The summands are therefore the first $n$ odd numbers $1, 3, 5, \\dots, 2n-1$.\n\nWhen $n = 0$ the index set is empty, and the statement reduces to $0 = 0^2 = 0$.\n\nThere are no hypotheses beyond $n$ being an arbitrary natural number.",
+    "verdict": "FAITHFUL",
+    "issues": "none",
+    "evidence": "Hypotheses: no contradiction found (not a proof of consistency).\nAutomation: does not close the statement."
+  },
+  "checks": {
+    "compiles": true,
+    "no_sorry": true,
+    "standard_axioms_only": true,
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "trusts_compiler": false,
+    "errors": [],
+    "module_build": true,
+    "statement_matches": true,
+    "verified": true
+  },
+  "review": {
+    "definitions_review": "The file introduces no new definitions. It uses only Mathlib's \\leanname{Finset.range}, finite sums over a \\leanname{Finset}, and natural-number arithmetic. $\\leanname{Finset.range}\\ n = \\{0, \\dots, n-1\\}$, so $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1)$ is exactly $\\sum_{i=0}^{n-1} (2i+1)$. The index $i$ ranges over $\\mathbb{N}$ and the sum is computed in $\\mathbb{N}$. Every term is a natural number, so no truncated subtraction or coercion is involved.\n\nThe auxiliary theorems \\leanname{setting_zero}, \\leanname{setting_three} and \\leanname{setting_step} are proved statements. They are not hypotheses, so they add no assumptions. They state the cases $n=0$ and $n=3$ and the recursion for the sum, and are consistent with the intended reading. No discrepancy.",
+    "statement_review": "\\leanname{solution} states: for every $n : \\mathbb{N}$, $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1) = n^2$. This is the source statement verbatim.\n\n\\begin{itemize}\n\\item Quantification is over all natural numbers, as in the source.\n\\item There are no hypotheses.\n\\item The conclusion is the identity in $\\mathbb{N}$.\n\\end{itemize}\n\nThe edge case $n=0$ gives the empty sum $0 = 0^2$, matching the source. Nothing needs to be supplied to recover the source statement.",
+    "proof_review": "The proof is by induction on $n$, as in the source.\n\n\\begin{itemize}\n\\item Base case: \\leanname{simp} closes $\\sum_{i \\in \\mathrm{range}\\, 0} (2i+1) = 0^2$, which is the source's ``both sides are $0$''.\n\\item Inductive step: \\leanname{Finset.sum_range_succ} splits off the last term $2k+1$. The induction hypothesis then replaces the remaining sum by $k^2$. Finally, the auxiliary lemma \\leanname{odd_sum_step_alg}, which states $n^2 + (2n+1) = (n+1)^2$ and is proved by \\leanname{ring}, rewrites the left side to $(k+1)^2$. This is exactly the source computation $n^2 + 2n + 1 = (n+1)^2$.\n\\end{itemize}\n\nThe auxiliary lemma states precisely the algebraic step it represents, neither stronger nor weaker. There is no deviation from the source proof.",
+    "concerns": "None",
+    "verdict": "FAITHFUL",
+    "model": "claude-opus-5-5"
+  },
+  "report": {
+    "pdf": "results/example_oddsum/report/example_oddsum.pdf",
+    "compiled": true,
+    "discrepancies": "None",
+    "problems": []
+  },
+  "informal": {
+    "pdf": "results/example_oddsum/informal/example_oddsum_informal.pdf",
+    "compiled": true,
+    "discrepancies": "None",
+    "problems": []
+  },
+  "sketch": {
+    "main_proof": "induction n with\n  | zero => simp\n  | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]",
+    "lemmas": [
+      {
+        "name": "odd_sum_step_alg",
+        "statement": "theorem odd_sum_step_alg (n : \u2115) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2",
+        "helpers": "",
+        "proof": "ring",
+        "proved": true,
+        "last_errors": "",
+        "last_attempts": "",
+        "attempts": 0,
+        "handed_back": false,
+        "reviewed_at": 0,
+        "knowledge": "",
+        "refutation": "",
+        "parent": "",
+        "assembly_failure": "",
+        "definitions": []
+      }
+    ]
+  },
+  "wall_seconds": 333.5,
+  "phase_seconds": {
+    "formalize": 59.7,
+    "sketch": 104.1,
+    "prove": 10.9,
+    "assemble": 60.3,
+    "review": 11.3,
+    "report": 46.1,
+    "informal": 35.5
+  },
+  "calls_by_role": {
+    "orchestrator": 7,
+    "checker": 1,
+    "prover": 2,
+    "reviewer": 3,
+    "writer": 3
+  },
+  "usage_by_model": {
+    "claude-haiku-5-5": {
+      "input_tokens": 34790,
+      "output_tokens": 1085,
+      "cost_usd": 0.0040215
+    },
+    "claude-opus-5-5": {
+      "input_tokens": 25315,
+      "output_tokens": 14245,
+      "cost_usd": 0.6675515999999999,
+      "cache_read_tokens": 88918,
+      "cache_creation_tokens": 32951
+    },
+    "claude-sonnet-5-5": {
+      "input_tokens": 5548,
+      "output_tokens": 352,
+      "cost_usd": 0.014616
+    }
+  },
+  "lean_attempt_files": 10
+}

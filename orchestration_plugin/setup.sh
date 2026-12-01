@@ -245,16 +245,23 @@ step_endpoint() {
   fi
   step_connect
   say "Tunnel and reasoning proxy"
-  local mode listen upstream model api_key max_reply_tokens tunnel_port socket dest
+  local mode listen upstream model key_file max_reply_tokens tunnel_port socket dest header
   eval "$(python3 - "$ENDPOINT_CONFIG" <<'PYEOF'
 import os, shlex, sys, tomllib
 config = tomllib.load(open(sys.argv[1], "rb"))
 endpoint, proxy = config["endpoint"], config["proxy"]
 user, host = endpoint.get("ssh_user", ""), endpoint.get("ssh_host", "")
+# The server's key lives in a file that the proxy reads; a key written into an older
+# endpoint.toml moves to a private file beside it.
+key_file = endpoint.get("api_key_file", "")
+if not key_file and endpoint.get("api_key", "EMPTY") not in ("", "EMPTY"):
+    key_file = os.path.join(os.path.dirname(os.path.abspath(sys.argv[1])), "endpoint.key")
+    with os.fdopen(os.open(key_file, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
+        out.write(endpoint["api_key"])
 for name, value in (("mode", endpoint.get("mode", "ssh")),
                     ("listen", proxy["listen"]), ("upstream", proxy["upstream"]),
                     ("model", endpoint.get("model", "")),
-                    ("api_key", endpoint.get("api_key", "EMPTY")),
+                    ("key_file", key_file),
                     ("max_reply_tokens", proxy.get("max_reply_tokens", 16384)),
                     ("tunnel_port", endpoint.get("local_port", 18555)),
                     ("socket", os.path.expanduser(endpoint.get("control_socket", ""))),
@@ -271,8 +278,15 @@ PYEOF
   fi
   # The orchestrator's model roles request the model by the name `aiprover`; the proxy names
   # the served model in every request (empty [endpoint].model: the first id /v1/models reports).
-  [ -n "$model" ] || model=$(curl -s -m 30 -H "Authorization: Bearer $api_key" "$upstream/v1/models" \
+  # The header comes from a private file, so that the key appears in no command line.
+  header=""
+  if [ -n "$key_file" ]; then
+    header=$(mktemp)
+    printf 'Authorization: Bearer %s\n' "$(tr -d '\r\n' <"$key_file")" >"$header"
+  fi
+  [ -n "$model" ] || model=$(curl -s -m 30 ${header:+-H "@$header"} "$upstream/v1/models" \
     | jq -r '.data[0].id // empty' || true)
+  [ -z "$header" ] || rm -f "$header"
   [ -n "$model" ] || die "no model listed at $upstream/v1/models"
   local state="$ROOT/aiprover/work/proxy.json" running
   running=$(curl -s -m 5 "http://127.0.0.1:$listen/upstreams" | jq -r '.upstreams[0].url // empty' 2>/dev/null || true)
@@ -291,14 +305,15 @@ PYEOF
   fi
   [ -z "$running" ] || die "port $listen is held by another proxy ($running): free it or change [proxy].listen"
   mkdir -p "$ROOT/logs" "$ROOT/aiprover/work"
-  (cd "$ROOT" && python3 - "$listen" "$upstream" "$model" "$max_reply_tokens" "$state" <<'PYEOF'
+  (cd "$ROOT" && python3 - "$listen" "$upstream" "$model" "$max_reply_tokens" "$state" "$key_file" <<'PYEOF'
 import json, subprocess, sys
-listen, upstream, model, max_reply_tokens, state = sys.argv[1:]
+listen, upstream, model, max_reply_tokens, state, key_file = sys.argv[1:]
 log = open("logs/reasoning_proxy_skill.log", "a")
 process = subprocess.Popen(
     [sys.executable, "-m", "aiprover_orchestration.server.reasoning_proxy",
      "--listen", listen, "--upstream", upstream, "--model", model,
-     "--max-reply-tokens", max_reply_tokens],
+     "--max-reply-tokens", max_reply_tokens,
+     *(["--api-key-file", key_file] if key_file else [])],
     stdout=log, stderr=log, stdin=subprocess.DEVNULL, start_new_session=True)
 # On macOS, idle sleep would cut the SSH connection under a run: caffeinate keeps the Mac
 # awake while the proxy lives (it exits with it).

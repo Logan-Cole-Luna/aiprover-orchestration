@@ -1,0 +1,24 @@
+\begin{lemma}\label{two_dvd_consec}
+  \lean{two_dvd_consec}\leanok
+  For every integer $n$, $2 \mid (n-1)\,n\,(n+1)$.
+\end{lemma}
+\begin{proof}\leanok
+  If $n$ is even, $2$ divides the middle factor $n$. If $n$ is odd, $2$ divides $n-1$, and in either case $2$ divides the product.
+\end{proof}
+
+\begin{lemma}\label{three_dvd_consec}
+  \lean{three_dvd_consec}\leanok
+  For every integer $n$, $3 \mid (n-1)\,n\,(n+1)$.
+\end{lemma}
+\begin{proof}\leanok
+  Split into cases by $n \bmod 3$: if the residue is $0$, $1$, or $2$, then $3$ divides $n$, $n-1$, or $n+1$ respectively. Hence $3$ divides the product.
+\end{proof}
+
+\begin{theorem}\label{solution}
+  \lean{solution}\leanok
+  \uses{two_dvd_consec, three_dvd_consec}
+  For every integer $n$, $6 \mid n^3 - n$.
+\end{theorem}
+\begin{proof}\leanok
+  Rewrite $n^3 - n$ as $(n-1)n(n+1)$, which is divisible by both $2$ and $3$. Since $\gcd(2,3) = 1$, the product $2 \cdot 3 = 6$ also divides it.
+\end{proof}

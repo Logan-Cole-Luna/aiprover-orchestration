@@ -1,0 +1,223 @@
+{
+  "run_id": "example_cubeminus",
+  "uuid": "Example_CubeMinus",
+  "slug": "example_cubeminus",
+  "config": {
+    "agents": {
+      "orchestrator": {
+        "timeout": 2400,
+        "max_output_tokens": 128000,
+        "backend": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "tools": true,
+        "phases": {
+          "judge": {
+            "tools": false
+          },
+          "escalation": {
+            "backend": "claude",
+            "model": "claude-opus-5-5",
+            "effort": "high",
+            "tools": true
+          }
+        }
+      },
+      "checker": {
+        "backend": "claude",
+        "model": "claude-sonnet-5-5",
+        "tools": false
+      },
+      "reviewer": {
+        "timeout": 2400,
+        "max_output_tokens": 128000,
+        "backend": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "tools": false
+      },
+      "writer": {
+        "timeout": 2400,
+        "max_output_tokens": 128000,
+        "backend": "claude",
+        "model": "claude-opus-5-5",
+        "effort": "high",
+        "tools": false
+      },
+      "prover": {
+        "timeout": 5400,
+        "backend": "claude",
+        "model": "claude-sonnet-5-5",
+        "effort": "high"
+      }
+    },
+    "mode": "autoformalize",
+    "workers": 2,
+    "max_repairs": 4,
+    "max_replans": 2,
+    "vacuity_check": true,
+    "sketch_judge": true,
+    "max_audit_rounds": 2,
+    "fidelity_probes": true,
+    "lean_parallel": 4,
+    "lean_timeout": 300,
+    "max_hosted_calls": 40,
+    "max_hosted_usd": 50,
+    "aiprover_attempts_per_lemma": 5,
+    "aiprover_session_slots": 8,
+    "aiprover_job_sessions": 3,
+    "aiprover_relevant_context": true,
+    "aiprover_escalation_after": 2,
+    "max_escalations": 12,
+    "aiprover_early_revision": true,
+    "aiprover_max_retries": 2,
+    "aiprover_guidance": "orchestrator",
+    "aiprover_offline": false,
+    "paper_search": false,
+    "paper_search_before": "",
+    "bv_decide": false,
+    "sat_search": false,
+    "aiprover_first_job_seconds": 0,
+    "aiprover_cite_lemmas": true,
+    "aiprover_condensed_prompt": true,
+    "aiprover_probe_seconds": 600,
+    "cdcl": false,
+    "cdcl_conflict_leaves": 3,
+    "final_hosted_calls": 8,
+    "max_assembly_rounds": 3,
+    "informal_hosted_calls": 6,
+    "write_reports": true,
+    "sketch_approval": false,
+    "sketch_feedback": "",
+    "plan_revision": 0,
+    "sketch_guidance": "",
+    "investigation_usd": 0,
+    "library": "",
+    "library_extra": "",
+    "extend_library": false
+  },
+  "status": "proved",
+  "mode": "autoformalize",
+  "formalization": {
+    "definitions": "theorem setting_factor (n : \u2124) : n ^ 3 - n = (n - 1) * n * (n + 1) := by\n  ring\n\ntheorem setting_instance_two : (2 : \u2124) ^ 3 - 2 = 6 := by\n  norm_num\n\ntheorem setting_instance_neg : (6 : \u2124) \u2223 (-3) ^ 3 - (-3) := by\n  decide",
+    "preamble": "",
+    "theorem_name": "example_cubeminus",
+    "signature": " (n : \u2124) : (6 : \u2124) \u2223 n ^ 3 - n ",
+    "notes": "\"For every integer n\" is the universally quantified binder `n : \u2124`. Using \u2124 rather than \u2115 keeps negative n in scope and gives true subtraction, not truncated subtraction. \"6 divides n\u00b3 \u2212 n\" is the divisibility `(6 : \u2124) \u2223 n ^ 3 - n` in \u2124. No auxiliary definitions are needed. The factorisation (n\u22121)n(n+1) and the coprimality of 2 and 3 belong only to the proof, so they are not hypotheses. The statement passes `lean-check`; the only warning is the expected `sorry`.",
+    "readback": "**Read-back of `example_cubeminus`.** The statement concerns an arbitrary integer $n \\in \\mathbb{Z}$. It has no hypotheses and no other variables, so $n$ ranges over all integers, including $0$ and negative values. It asserts that $6$ divides $n^3 - n$ in the integers:\n\n$$\n\\forall n \\in \\mathbb{Z},\\quad 6 \\mid n^3 - n,\n$$\n\nmeaning there is an integer $k$ with $n^3 - n = 6k$.\n\n- The computation happens entirely in $\\mathbb{Z}$. Subtraction is ordinary integer subtraction, with no truncation, so $n^3 - n$ may be negative (for example, $n = -2$ gives $-6$).\n- In the degenerate cases $n \\in \\{-1, 0, 1\\}$, the expression $n^3 - n$ equals $0$. Divisibility $6 \\mid 0$ holds, with $k = 0$.\n- The divisor is the fixed constant $6$. No other modulus is involved.\n\nThe declaration's proof is left as `sorry`, so this is the claim as stated, not something that has been checked.",
+    "verdict": "FAITHFUL",
+    "issues": "none",
+    "evidence": "Hypotheses: no contradiction found (not a proof of consistency).\nAutomation: does not close the statement."
+  },
+  "checks": {
+    "compiles": true,
+    "no_sorry": true,
+    "standard_axioms_only": true,
+    "axioms": [
+      "propext",
+      "Classical.choice",
+      "Quot.sound"
+    ],
+    "trusts_compiler": false,
+    "errors": [],
+    "module_build": true,
+    "statement_matches": true,
+    "verified": true
+  },
+  "review": {
+    "definitions_review": "The file introduces no new definitions. It uses only Mathlib's integers $\\mathbb{Z}$, integer exponentiation, subtraction and the divisibility relation on $\\mathbb{Z}$, which are the source's objects. The auxiliary theorems \\leanname{setting\\_factor}, \\leanname{setting\\_instance\\_two} and \\leanname{setting\\_instance\\_neg} are proved statements, not assumptions:\n\\begin{itemize}\n\\item \\leanname{setting\\_factor} states the factorisation $n^3-n=(n-1)n(n+1)$.\n\\item \\leanname{setting\\_instance\\_two} checks $2^3-2=6$.\n\\item \\leanname{setting\\_instance\\_neg} checks $6 \\mid (-3)^3-(-3)$.\n\\end{itemize}\nThey introduce no hypotheses into the target. No discrepancy.",
+    "statement_review": "The target \\leanname{example\\_cubeminus} (proved as \\leanname{solution}, with identical type) states that for every $n \\in \\mathbb{Z}$, $(6:\\mathbb{Z}) \\mid n^3 - n$.\n\\begin{itemize}\n\\item Quantification is over all integers, matching ``for every integer $n$''.\n\\item There are no extra hypotheses.\n\\item The conclusion is divisibility in $\\mathbb{Z}$, exactly as in the source.\n\\end{itemize}\nEdge cases are covered with no special treatment. At $n=0,\\pm 1$ the expression is $0$, and $6 \\mid 0$ holds. Negative $n$ are included. Nothing needs to be supplied to recover the source statement.",
+    "proof_review": "The proof follows the source argument step by step.\n\\begin{itemize}\n\\item \\leanname{solution} rewrites $n^3-n$ as $(n-1)n(n+1)$ using \\leanname{setting\\_factor}. This is the source's factorisation step.\n\\item \\leanname{two\\_dvd\\_consec} proves $2 \\mid (n-1)n(n+1)$ by splitting on the parity of $n$ and exhibiting an explicit quotient in each case. This is ``one factor is even''.\n\\item \\leanname{three\\_dvd\\_consec} proves $3 \\mid (n-1)n(n+1)$ by splitting on $n \\bmod 3$, writing $n=3k+r$, and exhibiting an explicit quotient. This is ``one factor is divisible by $3$''.\n\\item Coprimality of $2$ and $3$ is established via $\\gcd(2,3)=1$. The lemma \\leanname{IsCoprime.mul\\_dvd} then gives $2\\cdot 3$ divides the product, and \\leanname{norm\\_num} normalises $2\\cdot 3$ to $6$. This is the source's final step.\n\\end{itemize}\nEach lemma states exactly the step it represents, with no strengthening or weakening.\n\nThe only deviation is presentational. Instead of saying ``one of the three factors is even (respectively divisible by $3$)'', the proof gives an explicit cofactor of the whole product in each residue case. This is equivalent.",
+    "concerns": "None",
+    "verdict": "FAITHFUL",
+    "model": "claude-opus-5-5"
+  },
+  "report": {
+    "pdf": "results/example_cubeminus/report/example_cubeminus.pdf",
+    "compiled": true,
+    "discrepancies": "None",
+    "problems": []
+  },
+  "informal": {
+    "pdf": "results/example_cubeminus/informal/example_cubeminus_informal.pdf",
+    "compiled": true,
+    "discrepancies": "None",
+    "problems": []
+  },
+  "sketch": {
+    "main_proof": "rw [setting_factor]\nhave h2 := two_dvd_consec n\nhave h3 := three_dvd_consec n\nhave hc : IsCoprime (2 : \u2124) 3 := by\n  rw [Int.isCoprime_iff_gcd_eq_one]; rfl\nhave h := hc.mul_dvd h2 h3\nnorm_num at h\nexact h",
+    "lemmas": [
+      {
+        "name": "two_dvd_consec",
+        "statement": "theorem two_dvd_consec (n : \u2124) : (2 : \u2124) \u2223 (n - 1) * n * (n + 1)",
+        "helpers": "",
+        "proof": "rcases Int.even_or_odd n with \u27e8k, hk\u27e9 | \u27e8k, hk\u27e9\n\u00b7 subst hk\n  exact \u27e8(k + k - 1) * k * (k + k + 1), by ring\u27e9\n\u00b7 subst hk\n  exact \u27e8k * (2 * k + 1) * (2 * k + 2), by ring\u27e9",
+        "proved": true,
+        "last_errors": "",
+        "last_attempts": "",
+        "attempts": 0,
+        "handed_back": false,
+        "reviewed_at": 0,
+        "knowledge": "",
+        "refutation": "",
+        "parent": "",
+        "assembly_failure": "",
+        "definitions": []
+      },
+      {
+        "name": "three_dvd_consec",
+        "statement": "theorem three_dvd_consec (n : \u2124) : (3 : \u2124) \u2223 (n - 1) * n * (n + 1)",
+        "helpers": "",
+        "proof": "have h : n % 3 = 0 \u2228 n % 3 = 1 \u2228 n % 3 = 2 := by omega\nrcases h with h | h | h\n\u00b7 obtain \u27e8k, hk\u27e9 : \u2203 k, n = 3 * k := \u27e8n / 3, by omega\u27e9\n  subst hk\n  exact \u27e8(3 * k - 1) * k * (3 * k + 1), by ring\u27e9\n\u00b7 obtain \u27e8k, hk\u27e9 : \u2203 k, n = 3 * k + 1 := \u27e8n / 3, by omega\u27e9\n  subst hk\n  exact \u27e8k * (3 * k + 1) * (3 * k + 2), by ring\u27e9\n\u00b7 obtain \u27e8k, hk\u27e9 : \u2203 k, n = 3 * k + 2 := \u27e8n / 3, by omega\u27e9\n  subst hk\n  exact \u27e8(3 * k + 1) * (3 * k + 2) * (k + 1), by ring\u27e9",
+        "proved": true,
+        "last_errors": "",
+        "last_attempts": "",
+        "attempts": 0,
+        "handed_back": false,
+        "reviewed_at": 0,
+        "knowledge": "",
+        "refutation": "",
+        "parent": "",
+        "assembly_failure": "",
+        "definitions": []
+      }
+    ]
+  },
+  "wall_seconds": 339.4,
+  "phase_seconds": {
+    "formalize": 58.7,
+    "sketch": 84.8,
+    "prove": 18.1,
+    "assemble": 41.6,
+    "review": 13.9,
+    "report": 64.4,
+    "informal": 51.2
+  },
+  "calls_by_role": {
+    "orchestrator": 5,
+    "checker": 1,
+    "prover": 4,
+    "reviewer": 3,
+    "writer": 3
+  },
+  "usage_by_model": {
+    "claude-haiku-5-5": {
+      "input_tokens": 38992,
+      "output_tokens": 885,
+      "cost_usd": 0.0043417
+    },
+    "claude-opus-5-5": {
+      "input_tokens": 25876,
+      "output_tokens": 18410,
+      "cost_usd": 0.7242932000000001,
+      "cache_read_tokens": 110746,
+      "cache_creation_tokens": 28805
+    },
+    "claude-sonnet-5-5": {
+      "input_tokens": 8662,
+      "output_tokens": 4396,
+      "cost_usd": 0.061284
+    }
+  },
+  "lean_attempt_files": 11
+}

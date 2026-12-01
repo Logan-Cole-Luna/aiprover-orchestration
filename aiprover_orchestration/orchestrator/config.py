@@ -279,11 +279,11 @@ class Config:
     sketch_feedback: str = ""
     plan_revision: int = 0
     sketch_guidance: str = ""
-    # Spend limit in USD of an investigation before the draft (mode prove;
-    # 0: none): a sandboxed session with Python, `lean-check`, and the
-    # orchestrator's `source_dir`, whose report the draft receives
-    # (stages/draft.py).
-    investigation_usd: float = 0.0
+    # Spend limit in whole USD of an investigation before the draft (mode
+    # prove; 0: none): a sandboxed session with Python, `lean-check`, the
+    # orchestrator's `source_dir`, and `sat-solve` and `paper-search` when
+    # the run has them, whose report the draft receives (stages/draft.py).
+    investigation_usd: int = 0
     # Library of verified results the run builds on (a Lean file; see
     # libraries.py); overrides the problem's `library` field. With
     # `extend_library`, a reviewed proof is appended to it.

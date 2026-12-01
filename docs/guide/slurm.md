@@ -34,7 +34,7 @@ curl -LsSf https://astral.sh/uv/install.sh | sh
 
 ```bash
 uvx --from "huggingface_hub[cli]" hf download prithwish-jana/aiprover-119b \
-    --local-dir "$SCRATCH/aiprover_model"
+    --revision 698f12d90611422766ba46efa99a05d307e3964a --local-dir "$SCRATCH/aiprover_model"
 ```
 
 The download can take hours, so it runs in `tmux` or under `nohup`. The path

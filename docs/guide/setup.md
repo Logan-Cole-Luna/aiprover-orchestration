@@ -46,7 +46,7 @@ for one.
 | `--via HOST` | Reach the server through this SSH host (an alias of `~/.ssh/config` works) |
 | `--user USER` | SSH user, when `~/.ssh/config` sets none for the host |
 | `--handoff FILE` | With `--via`: a file on the host where a server job writes its node and port |
-| `--api-key KEY` | Bearer token of the model server, for a direct connection |
+| `--api-key-file PATH` | File, readable by its owner only, that holds the model server's key; the reasoning proxy sends it |
 | `--timeout SEC` | Wall clock of one AIProver session (default 5400) |
 | `--max-turns N` | Turn budget of one AIProver session (default 200) |
 | `--search` | Build the search virtualenv (CPU torch) and download the arXiv index (about 2 GB) |
@@ -98,7 +98,7 @@ installation and names each failing one. A failing Lean sandbox means a Linux
 kernel older than 6.7, or a container that withholds Landlock; Lean is never
 run without the sandbox. A model server that `./setup` reports as unreachable
 is reached through an SSH host with `--via HOST`, and one that requires a key
-receives it with `--api-key KEY`. A run whose hosted roles fail with a login
+receives it with `--api-key-file PATH`. A run whose hosted roles fail with a login
 error needs the client's login again (`claude` with `/login`, or
 `codex login`). A run interrupted for any reason continues from its trace with
 `--run-id <id> --resume`.

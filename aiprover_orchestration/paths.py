@@ -11,7 +11,12 @@ import os
 import tomllib
 from pathlib import Path
 
+from .utils.environment import load_dotenv
+
 ROOT = Path(__file__).resolve().parents[1]
+# Credentials and deployment settings of this checkout (`.env.example`), for
+# the variables the environment does not set.
+load_dotenv(ROOT / ".env")
 HOME_DIR = Path(os.environ.get("AIPROVER_ORCHESTRATION_HOME") or ROOT).resolve()
 
 CONFIG_DIR = ROOT / "configs"

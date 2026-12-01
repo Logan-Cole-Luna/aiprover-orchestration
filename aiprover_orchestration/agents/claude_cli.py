@@ -19,7 +19,6 @@ project are denied.
 import argparse
 import json
 import logging
-import os
 import shutil
 import subprocess
 
@@ -40,6 +39,7 @@ from .common import (
     lean_scratch_project,
     tool_commands,
 )
+from ..utils.environment import without_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -141,7 +141,7 @@ def invoke_once(
         cmd += [f"Bash({name}:*)" for name in tool_commands()[0][1:]]
         if max_turns:
             cmd += ["--max-turns", str(max_turns)]
-    env = dict(os.environ)
+    env = without_secrets(keep=("ANTHROPIC_", "CLAUDE_"))
     if tools:
         _, note, env["PATH"] = tool_commands()
         cmd[cmd.index("--system-prompt") + 1] += note

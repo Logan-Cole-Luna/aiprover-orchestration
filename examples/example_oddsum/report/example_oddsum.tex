@@ -1,0 +1,351 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[varqu,scaled=0.95]{zi4}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{fvextra}
+\usepackage{booktabs,enumitem,microtype,needspace}
+\usepackage[colorlinks,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\leanname}[1]{\texttt{\detokenize{#1}}}
+\newenvironment{leanblock}[1]
+  {\par\smallskip\Needspace{4\baselineskip}\noindent{\footnotesize\textsf{#1}}\par\nopagebreak\vspace{2pt}}
+  {\par\medskip}
+\fvset{breaklines=true,breakanywhere=true,fontsize=\footnotesize,frame=leftline,
+  framerule=0.8pt,rulecolor=\color{gray!60},xleftmargin=4pt,framesep=6pt}
+
+\makeatletter
+\def\PY@reset{\let\PY@it=\relax \let\PY@bf=\relax%
+    \let\PY@ul=\relax \let\PY@tc=\relax%
+    \let\PY@bc=\relax \let\PY@ff=\relax}
+\def\PY@tok#1{\csname PY@tok@#1\endcsname}
+\def\PY@toks#1+{\ifx\relax#1\empty\else%
+    \PY@tok{#1}\expandafter\PY@toks\fi}
+\def\PY@do#1{\PY@bc{\PY@tc{\PY@ul{%
+    \PY@it{\PY@bf{\PY@ff{#1}}}}}}}
+\def\PY#1#2{\PY@reset\PY@toks#1+\relax+\PY@do{#2}}
+
+\@namedef{PY@tok@w}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.73,0.73}{##1}}}
+\@namedef{PY@tok@c}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cp}{\def\PY@tc##1{\textcolor[rgb]{0.61,0.40,0.00}{##1}}}
+\@namedef{PY@tok@k}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kp}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kt}{\def\PY@tc##1{\textcolor[rgb]{0.69,0.00,0.25}{##1}}}
+\@namedef{PY@tok@o}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@ow}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.67,0.13,1.00}{##1}}}
+\@namedef{PY@tok@nb}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@nf}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@nc}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@nn}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@ne}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.80,0.25,0.22}{##1}}}
+\@namedef{PY@tok@nv}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@no}{\def\PY@tc##1{\textcolor[rgb]{0.53,0.00,0.00}{##1}}}
+\@namedef{PY@tok@nl}{\def\PY@tc##1{\textcolor[rgb]{0.46,0.46,0.00}{##1}}}
+\@namedef{PY@tok@ni}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.44,0.44,0.44}{##1}}}
+\@namedef{PY@tok@na}{\def\PY@tc##1{\textcolor[rgb]{0.41,0.47,0.13}{##1}}}
+\@namedef{PY@tok@nt}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@nd}{\def\PY@tc##1{\textcolor[rgb]{0.67,0.13,1.00}{##1}}}
+\@namedef{PY@tok@s}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sd}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@si}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.64,0.35,0.47}{##1}}}
+\@namedef{PY@tok@se}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.67,0.36,0.12}{##1}}}
+\@namedef{PY@tok@sr}{\def\PY@tc##1{\textcolor[rgb]{0.64,0.35,0.47}{##1}}}
+\@namedef{PY@tok@ss}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@sx}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@m}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@gh}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,0.50}{##1}}}
+\@namedef{PY@tok@gu}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.50,0.00,0.50}{##1}}}
+\@namedef{PY@tok@gd}{\def\PY@tc##1{\textcolor[rgb]{0.63,0.00,0.00}{##1}}}
+\@namedef{PY@tok@gi}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.52,0.00}{##1}}}
+\@namedef{PY@tok@gr}{\def\PY@tc##1{\textcolor[rgb]{0.89,0.00,0.00}{##1}}}
+\@namedef{PY@tok@ge}{\let\PY@it=\textit}
+\@namedef{PY@tok@gs}{\let\PY@bf=\textbf}
+\@namedef{PY@tok@ges}{\let\PY@bf=\textbf\let\PY@it=\textit}
+\@namedef{PY@tok@gp}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,0.50}{##1}}}
+\@namedef{PY@tok@go}{\def\PY@tc##1{\textcolor[rgb]{0.44,0.44,0.44}{##1}}}
+\@namedef{PY@tok@gt}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.27,0.87}{##1}}}
+\@namedef{PY@tok@err}{\def\PY@bc##1{{\setlength{\fboxsep}{\string -\fboxrule}\fcolorbox[rgb]{1.00,0.00,0.00}{1,1,1}{\strut ##1}}}}
+\@namedef{PY@tok@kc}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kd}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kn}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@kr}{\let\PY@bf=\textbf\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@bp}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.50,0.00}{##1}}}
+\@namedef{PY@tok@fm}{\def\PY@tc##1{\textcolor[rgb]{0.00,0.00,1.00}{##1}}}
+\@namedef{PY@tok@vc}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@vg}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@vi}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@vm}{\def\PY@tc##1{\textcolor[rgb]{0.10,0.09,0.49}{##1}}}
+\@namedef{PY@tok@sa}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sb}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sc}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@dl}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@s2}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@sh}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@s1}{\def\PY@tc##1{\textcolor[rgb]{0.73,0.13,0.13}{##1}}}
+\@namedef{PY@tok@mb}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mf}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mh}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mi}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@il}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@mo}{\def\PY@tc##1{\textcolor[rgb]{0.40,0.40,0.40}{##1}}}
+\@namedef{PY@tok@ch}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cm}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cpf}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@c1}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+\@namedef{PY@tok@cs}{\let\PY@it=\textit\def\PY@tc##1{\textcolor[rgb]{0.24,0.48,0.48}{##1}}}
+
+\def\PYZbs{\char`\\}
+\def\PYZus{\char`\_}
+\def\PYZob{\char`\{}
+\def\PYZcb{\char`\}}
+\def\PYZca{\char`\^}
+\def\PYZam{\char`\&}
+\def\PYZlt{\char`\<}
+\def\PYZgt{\char`\>}
+\def\PYZsh{\char`\#}
+\def\PYZpc{\char`\%}
+\def\PYZdl{\char`\$}
+\def\PYZhy{\char`\-}
+\def\PYZsq{\char`\'}
+\def\PYZdq{\char`\"}
+\def\PYZti{\char`\~}
+% for compatibility with earlier versions
+\def\PYZat{@}
+\def\PYZlb{[}
+\def\PYZrb{]}
+\makeatother
+
+\DeclareUnicodeCharacter{2115}{\ensuremath{\mathbb{N}}}
+\DeclareUnicodeCharacter{2208}{\ensuremath{\in}}
+\DeclareUnicodeCharacter{2211}{\ensuremath{\sum}}
+\newcommand{\N}{\mathbb{N}}
+
+\title{The Sum of the First $n$ Odd Numbers: A Machine-Checked Proof}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We present a formal verification of the classical identity $\sum_{i=0}^{n-1}(2i+1) = n^2$ for every natural number $n$. The source proof is the textbook induction on $n$. The Lean~4/Mathlib development proves the identity for an arbitrary natural number $n$ by the same induction. The inductive step reduces to the algebraic identity $n^2 + (2n+1) = (n+1)^2$, which is proved as a separate lemma. Three auxiliary statements accompany the proof: the case $n=0$, the case $n=3$, and the recursion of the sum. They fix the setting but are not used by the main proof.
+\end{abstract}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Source & Example, Example\_OddSum \\
+Lean & leanprover/lean4:v4.23.0, Mathlib 37df177aaa \\
+Machine checks & compiles; no \texttt{sorry}; statement matches target; module build \\
+Axioms & \texttt{propext}, \texttt{Classical.choice}, \texttt{Quot.sound} \\
+Independent review & FAITHFUL (claude-opus-5-5) \\
+Agents & orchestrator claude-opus-5-5; provers claude-sonnet-5-5; report claude-opus-5-5 \\
+Hosted models & 11 calls to claude-opus-5-5, claude-sonnet-5-5, 63,832 tokens, \$0.45 up to the final review \\
+Run & \texttt{example\_oddsum} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\tableofcontents
+
+\section{Statement}
+
+\begin{theorem}
+For every natural number $n$,
+\[
+  \sum_{i=0}^{n-1} (2i+1) \;=\; n^2 .
+\]
+\end{theorem}
+
+For $n=0$ the sum on the left is empty and equals $0$. For $n \ge 1$ it is the sum $1 + 3 + \dots + (2n-1)$ of the first $n$ odd numbers.
+
+\section{Formalization}
+
+All quantities in the formalization are natural numbers, with the usual addition, multiplication and powers on $\N$. No subtraction occurs, so truncated subtraction on $\N$ plays no role. The index set $\{0,1,\dots,n-1\}$ of the sum is the finite set $\operatorname{range}(n)$ of Mathlib. A sum over $\operatorname{range}(0) = \emptyset$ is $0$ by definition. Thus the formal expression
+\[
+  \sum_{i \in \operatorname{range}(n)} (2i+1)
+\]
+is exactly the sum $\sum_{i=0}^{n-1}(2i+1)$ of the source, including the empty-sum convention for $n=0$.
+
+The setting is fixed by three auxiliary statements. Each is a theorem about this sum. None of them is used in the proof of the main result in \cref{sec:main}.
+
+\begin{itemize}
+\item The case $n=0$: $\sum_{i\in\operatorname{range}(0)}(2i+1) = 0^2$. Both sides equal $0$: the left side is an empty sum, and the right side is $0^2 = 0$.
+
+\begin{leanblock}{Lean: \texttt{setting\_zero}}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}zero}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{l+m+mi}{0}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{0}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{simp}
+\end{Verbatim}
+\end{leanblock}
+
+\item The case $n=3$: $\sum_{i\in\operatorname{range}(3)}(2i+1) = 3^2$, that is, $1+3+5 = 9$. Both sides are evaluated directly.
+
+\begin{leanblock}{Lean: \texttt{setting\_three}}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}three}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{decide}
+\end{Verbatim}
+\end{leanblock}
+
+\item The recursion of the sum: for every $n \in \N$,
+\[
+  \sum_{i\in\operatorname{range}(n+1)}(2i+1) \;=\; \sum_{i\in\operatorname{range}(n)}(2i+1) + (2n+1).
+\]
+This is the instance $f(i) = 2i+1$ of Mathlib's general identity \leanname{Finset.sum_range_succ}, which states $\sum_{i<n+1} f(i) = \sum_{i<n} f(i) + f(n)$ for any function $f$.
+
+\begin{leanblock}{Lean: \texttt{setting\_step}}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}step}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}
+\PY{+w}{    }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{n}{n}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{sum\PYZus{}range\PYZus{}succ}\PY{o}{]}
+\end{Verbatim}
+\end{leanblock}
+\end{itemize}
+
+The target statement is the following.
+
+\begin{leanblock}{Lean: target statement \texttt{example\_oddsum}, fixed before the proof; \texttt{solution} is checked to have exactly this type}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{example\PYZus{}oddsum}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{n}{n}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }
+\end{Verbatim}
+\end{leanblock}
+
+The main theorem \leanname{solution} in \cref{sec:main} states, for an arbitrary $n \in \N$,
+\[
+  \sum_{i\in\operatorname{range}(n)}(2i+1) = n^2 .
+\]
+By the conventions above, this is precisely the identity of the source theorem, quantified over all natural numbers $n$. There are no additional hypotheses or parameters. The reader can confirm the correspondence by comparing the two displayed Lean statements \leanname{example_oddsum} and \leanname{solution}.
+
+\section{Proof}
+
+\subsection{Overview}
+
+The formal proof follows the source proof: induction on $n$.
+\begin{itemize}
+\item The base case $n=0$ uses the empty-sum convention and $0^2=0$. This is the content of \leanname{setting_zero}, but the main proof re-establishes it directly rather than citing that theorem.
+\item The inductive step proceeds in three stages:
+  \begin{enumerate}
+  \item The recursion \leanname{Finset.sum_range_succ} splits off the last term $2k+1$. This is the same identity as \leanname{setting_step}, used directly from Mathlib.
+  \item The induction hypothesis replaces the remaining sum by $k^2$.
+  \item The algebraic identity $k^2 + (2k+1) = (k+1)^2$ of \cref{lem:odd_sum_step_alg} finishes the computation.
+  \end{enumerate}
+\end{itemize}
+
+The only difference from the source is organizational. The source's computation $n^2 + 2n + 1 = (n+1)^2$ is isolated as a separate lemma. The statements \leanname{setting_zero}, \leanname{setting_three} and \leanname{setting_step} are not invoked by the main proof; \leanname{setting_three} serves only as a sanity check of the formal setting.
+
+\begin{lemma}[\leanname{odd_sum_step_alg}]\label{lem:odd_sum_step_alg}
+For every $n \in \N$,
+\[
+  n^2 + (2n+1) = (n+1)^2 .
+\]
+\end{lemma}
+
+\begin{leanblock}{Lean: \texttt{odd\_sum\_step\_alg} --- proved by prover 1 (claude-sonnet-5-5), round 0}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{odd\PYZus{}sum\PYZus{}step\PYZus{}alg}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{ring}
+\end{Verbatim}
+\end{leanblock}
+
+\begin{proof}
+Expand both sides as polynomials in $n$ in the commutative semiring $\N$. The left side is $n^2 + 2n + 1$. The right side is $(n+1)^2 = n^2 + 2n + 1$. The two sides agree.
+\end{proof}
+
+\subsection{Proof of the theorem}\label{sec:main}
+
+\begin{leanblock}{Lean: \texttt{solution} --- main proof from the orchestrator's sketch}
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{solution}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{n}{n}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{induction}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{k}{with}
+\PY{+w}{    }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{zero}\PY{+w}{ }\PY{n+nb+bp}{=\PYZgt{}}\PY{+w}{ }\PY{n}{simp}
+\PY{+w}{    }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{succ}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n}{ih}\PY{+w}{ }\PY{n+nb+bp}{=\PYZgt{}}\PY{+w}{ }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{sum\PYZus{}range\PYZus{}succ}\PY{o}{,}\PY{+w}{ }\PY{n}{ih}\PY{o}{,}\PY{+w}{ }\PY{n}{odd\PYZus{}sum\PYZus{}step\PYZus{}alg}\PY{o}{]}
+\end{Verbatim}
+\end{leanblock}
+
+\begin{proof}
+We prove $\sum_{i\in\operatorname{range}(n)}(2i+1) = n^2$ by induction on $n \in \N$.
+
+\emph{Base case $n=0$.} The set $\operatorname{range}(0)$ is empty, so the sum is $0$. The right side is $0^2 = 0$. The two sides agree.
+
+\emph{Inductive step.} Let $k \in \N$ and assume
+\[
+  \sum_{i\in\operatorname{range}(k)}(2i+1) = k^2 .
+\]
+We use, in turn, the recursion \leanname{Finset.sum_range_succ} with $f(i) = 2i+1$, the induction hypothesis, and \cref{lem:odd_sum_step_alg}:
+\[
+  \sum_{i\in\operatorname{range}(k+1)}(2i+1)
+  = \sum_{i\in\operatorname{range}(k)}(2i+1) + (2k+1)
+  = k^2 + (2k+1)
+  = (k+1)^2 .
+\]
+This is the claim for $k+1$, which completes the induction.
+\end{proof}
+
+\section{Independent review}
+
+A referee model (claude-opus-5-5), which took no part in the formalization or the proof, compared the verified Lean file with the source. Verdict: \textbf{FAITHFUL}.
+
+\paragraph{Definitions.} The file introduces no new definitions. It uses only Mathlib's \leanname{Finset.range}, finite sums over a \leanname{Finset}, and natural-number arithmetic. $\leanname{Finset.range}\ n = \{0, \dots, n-1\}$, so $\sum_{i \in \mathrm{range}\, n} (2i+1)$ is exactly $\sum_{i=0}^{n-1} (2i+1)$. The index $i$ ranges over $\mathbb{N}$ and the sum is computed in $\mathbb{N}$. Every term is a natural number, so no truncated subtraction or coercion is involved.
+
+The auxiliary theorems \leanname{setting_zero}, \leanname{setting_three} and \leanname{setting_step} are proved statements. They are not hypotheses, so they add no assumptions. They state the cases $n=0$ and $n=3$ and the recursion for the sum, and are consistent with the intended reading. No discrepancy.
+
+\paragraph{Statement.} \leanname{solution} states: for every $n : \mathbb{N}$, $\sum_{i \in \mathrm{range}\, n} (2i+1) = n^2$. This is the source statement verbatim.
+
+\begin{itemize}
+\item Quantification is over all natural numbers, as in the source.
+\item There are no hypotheses.
+\item The conclusion is the identity in $\mathbb{N}$.
+\end{itemize}
+
+The edge case $n=0$ gives the empty sum $0 = 0^2$, matching the source. Nothing needs to be supplied to recover the source statement.
+
+\paragraph{Proof.} The proof is by induction on $n$, as in the source.
+
+\begin{itemize}
+\item Base case: \leanname{simp} closes $\sum_{i \in \mathrm{range}\, 0} (2i+1) = 0^2$, which is the source's ``both sides are $0$''.
+\item Inductive step: \leanname{Finset.sum_range_succ} splits off the last term $2k+1$. The induction hypothesis then replaces the remaining sum by $k^2$. Finally, the auxiliary lemma \leanname{odd_sum_step_alg}, which states $n^2 + (2n+1) = (n+1)^2$ and is proved by \leanname{ring}, rewrites the left side to $(k+1)^2$. This is exactly the source computation $n^2 + 2n + 1 = (n+1)^2$.
+\end{itemize}
+
+The auxiliary lemma states precisely the algebraic step it represents, neither stronger nor weaker. There is no deviation from the source proof.
+
+\paragraph{Concerns.} None
+
+\appendix
+\section{Complete Lean file}
+The verified file, as checked by Lean.
+
+\begin{Verbatim}[commandchars=\\\{\},breaklines=true]
+\PY{k+kn}{import}\PY{+w}{ }\PY{n}{Mathlib}
+\PY{k+kn}{set\PYZus{}option}\PY{+w}{ }\PY{n}{autoImplicit}\PY{+w}{ }\PY{n}{false}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}zero}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{l+m+mi}{0}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{0}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{simp}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}three}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{l+m+mi}{3}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{l+m+mi}{3}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{decide}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{setting\PYZus{}step}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}
+\PY{+w}{    }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{n}{n}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{sum\PYZus{}range\PYZus{}succ}\PY{o}{]}
+
+
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{odd\PYZus{}sum\PYZus{}step\PYZus{}alg}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{ring}
+
+\PY{k+kn}{theorem}\PY{+w}{ }\PY{n}{solution}\PY{+w}{ }\PY{o}{(}\PY{n}{n}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n}{ℕ}\PY{o}{)}\PY{+w}{ }\PY{o}{:}\PY{+w}{ }\PY{n+nb+bp}{∑}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{∈}\PY{+w}{ }\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{range}\PY{+w}{ }\PY{n}{n}\PY{o}{,}\PY{+w}{ }\PY{o}{(}\PY{l+m+mi}{2}\PY{+w}{ }\PY{n+nb+bp}{*}\PY{+w}{ }\PY{n}{i}\PY{+w}{ }\PY{n+nb+bp}{+}\PY{+w}{ }\PY{l+m+mi}{1}\PY{o}{)}\PY{+w}{ }\PY{n+nb+bp}{=}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{n+nb+bp}{\PYZca{}}\PY{+w}{ }\PY{l+m+mi}{2}\PY{+w}{ }\PY{o}{:=}\PY{+w}{ }\PY{k}{by}
+\PY{+w}{  }\PY{n}{induction}\PY{+w}{ }\PY{n}{n}\PY{+w}{ }\PY{k}{with}
+\PY{+w}{    }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{zero}\PY{+w}{ }\PY{n+nb+bp}{=\PYZgt{}}\PY{+w}{ }\PY{n}{simp}
+\PY{+w}{    }\PY{n+nb+bp}{|}\PY{+w}{ }\PY{n}{succ}\PY{+w}{ }\PY{n}{k}\PY{+w}{ }\PY{n}{ih}\PY{+w}{ }\PY{n+nb+bp}{=\PYZgt{}}\PY{+w}{ }\PY{n}{rw}\PY{+w}{ }\PY{o}{[}\PY{n}{Finset}\PY{n+nb+bp}{.}\PY{n}{sum\PYZus{}range\PYZus{}succ}\PY{o}{,}\PY{+w}{ }\PY{n}{ih}\PY{o}{,}\PY{+w}{ }\PY{n}{odd\PYZus{}sum\PYZus{}step\PYZus{}alg}\PY{o}{]}
+\end{Verbatim}
+
+\end{document}

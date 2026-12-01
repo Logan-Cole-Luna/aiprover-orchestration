@@ -26,9 +26,9 @@ import time
 from pathlib import Path
 
 from ..agents.claude_cli import get_account_status
+from ..utils.environment import without_secrets
 from ..utils.processes import installed
-from ..paths import STATE_DIR
-from .model_servers import run_command, write_private
+from .model_servers import run_command
 
 SERVICES = {
     "claude": {
@@ -43,7 +43,6 @@ SERVICES = {
         "code": rb"\b[A-Z0-9]{4}-[A-Z0-9]{4,}\b",
     },
 }
-CLAUDE_KEY = STATE_DIR / "accounts" / "anthropic.key"
 COLOR = re.compile(rb"\x1b\[[0-9;]*m")
 STATUS_SECONDS = 300
 START_SECONDS = 30
@@ -73,7 +72,7 @@ def read_account(service: str) -> str | None:
         status = get_account_status()
         if status:
             return status.get("email") or status.get("authMethod")
-        return "API key" if CLAUDE_KEY.exists() else None
+        return None
     code, output = run_command(["codex", "login", "status"], 30)
     lines = output.strip().splitlines()
     return lines[-1] if code == 0 and lines else None
@@ -88,35 +87,6 @@ def account(service: str, fresh: bool = False) -> str | None:
     return value
 
 
-def environment() -> dict[str, str]:
-    """What a process needs to use a stored key."""
-    if not CLAUDE_KEY.exists():
-        return {}
-    # The CLI keeps a run's Lean tools, which the API agent lacks.
-    return {
-        "ANTHROPIC_API_KEY": CLAUDE_KEY.read_text(),
-        "CLAUDE_AUTH": "subscription",
-    }
-
-
-def set_api_key(service: str, key: str) -> None:
-    ensure_installed(service)
-    if service == "codex":
-        login = subprocess.run(
-            ["codex", "login", "--with-api-key"],
-            input=key,
-            capture_output=True,
-            text=True,
-            timeout=30,
-        )
-        if login.returncode:
-            raise AccountError("the key was not accepted")
-    else:
-        CLAUDE_KEY.parent.mkdir(mode=0o700, exist_ok=True)
-        write_private(CLAUDE_KEY, key)
-    account(service, fresh=True)
-
-
 def close() -> None:
     global session
     if session:
@@ -125,6 +95,11 @@ def close() -> None:
         process.kill()
         process.wait()
         os.close(terminal)
+
+
+# The variables of each service's own credentials, which only its client
+# receives.
+PROVIDER_PREFIXES = {"claude": ("ANTHROPIC_", "CLAUDE_"), "codex": ("OPENAI_", "CODEX_")}
 
 
 def start(service: str) -> dict:
@@ -143,7 +118,11 @@ def start(service: str) -> dict:
             stdout=program_side,
             stderr=program_side,
             cwd=Path.home(),
-            env={**os.environ, "BROWSER": "/bin/true", "TERM": "dumb"},
+            env={
+                **without_secrets(keep=PROVIDER_PREFIXES[service]),
+                "BROWSER": "/bin/true",
+                "TERM": "dumb",
+            },
             start_new_session=True,
         )
         os.close(program_side)

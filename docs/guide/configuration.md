@@ -24,7 +24,7 @@ Each role is an object with the following fields.
 | `model` | The model name; the AIProver server is served as `aiprover` |
 | `base_url` | Address of an `openai_compatible` role; `http://127.0.0.1:18575/v1` is the model server of the default GPU group |
 | `group` | GPU group of `configs/site.json` whose server hosts an `openai_compatible` model |
-| `api_key_file` | Absolute path of a file with the key of an external API |
+| `api_key_env`, `api_key_file` | The variable, or the absolute path of a file, that holds the key of an external API |
 | `tools` | Whether the role may use the Lean tools |
 | `effort` | Reasoning effort of a hosted role |
 | `timeout` | Seconds allowed for one call; for the prover, for one job |
@@ -40,8 +40,10 @@ Each role is an object with the following fields.
 | `aiprover` | The AIProver harness on a model server (prover only) |
 
 Any backend serves any chat role, including the orchestrator and its
-escalations. Costs are reported in tokens, and in USD where a price is known;
-a USD limit counts tokens without a price at 100,000 per USD.
+escalations, and the prover, which then proves each lemma in chat sessions
+with Lean tools instead of AIProver jobs. Costs are reported in tokens, and
+in USD where a price is known; a USD limit counts tokens without a price at
+100,000 per USD.
 
 ## Deployment settings
 
@@ -86,3 +88,27 @@ refused. With `QUERY_SERVER_AUTH=on`, every request carries a token of
 `configs/server/tokens.json` (`configs/server/tokens.example.json`), runs
 await approval, and only the users listed in `QUERY_SERVER_ADMINS` open
 `/dev`, approve runs, sign in, and add model servers.
+
+## Credentials
+
+Credentials come from the environment or from files outside version
+control, readable by their owner only (`chmod 600`), and none is written to a
+trace, a log, an export, or a page. The variables may be set in `.env` at the
+root of the checkout, a copy of `.env.example` that git ignores; a variable
+already set in the environment takes precedence.
+
+| Credential | Where it belongs |
+| --- | --- |
+| Hosted clients (`claude`, `codex`) | The client's own login (`claude` with `/login`, `codex login`), or `ANTHROPIC_API_KEY` and `OPENAI_API_KEY` |
+| Key of an `openai_compatible` role | The variable that the role's `api_key_env` names, or the file of its `api_key_file` |
+| Key of the AIProver model server | A file given to `./setup --api-key-file PATH`; the reasoning proxy reads it, and neither the command line nor the harness configuration holds the key |
+| Key of a model server added on the page | Entered once on the page and stored in `state/model_servers/` for the server's account only |
+| Web server tokens | `configs/server/tokens.json` (`configs/server/tokens.example.json`) |
+
+Each client receives only its own provider's credentials, and the AIProver
+harness, whose agent shell runs outside the Lean sandbox, receives none.
+That shell can nonetheless read the files of the account that runs the
+orchestration, among them the logins of the hosted clients, so a shared or
+public deployment runs the orchestration under an account of its own that
+holds no other credentials. Behind a reverse proxy that terminates TLS, the web server runs
+with `--proxy-headers`, so that its login cookie is marked secure.

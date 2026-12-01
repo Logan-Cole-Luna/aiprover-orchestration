@@ -4,6 +4,9 @@ configs/server/tokens.json
 .env
 *.key
 *.pem
+**/.vibe/
+*.slurm_spec.json
+*.aiprover.toml
 
 # Lean build output and generated library modules
 .lake/
@@ -81,6 +84,10 @@ docs/*
 docs/figures/*
 !docs/figures/orchestration_overview.png
 !docs/figures/project_overview.png
+!docs/figures/exploration.png
+!docs/figures/investigation.png
+!docs/figures/investigation_setting.png
+!docs/figures/exploration_start.png
 
 # Runtime state of per-user servers (scripts/user/aiprover-server).
 users/

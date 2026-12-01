@@ -1,0 +1,128 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[varqu,scaled=0.95]{zi4}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{fvextra}
+\usepackage{booktabs,enumitem,microtype,needspace}
+\usepackage[colorlinks,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\leanname}[1]{\texttt{\detokenize{#1}}}
+\newenvironment{leanblock}[1]
+  {\par\smallskip\Needspace{4\baselineskip}\noindent{\footnotesize\textsf{#1}}\par\nopagebreak\vspace{2pt}}
+  {\par\medskip}
+\fvset{breaklines=true,breakanywhere=true,fontsize=\footnotesize,frame=leftline,
+  framerule=0.8pt,rulecolor=\color{gray!60},xleftmargin=4pt,framesep=6pt}
+\usepackage{longtable}
+\newcommand{\unverified}{\quad\textup{\small[not machine-verified]}}
+
+
+
+\title{The Sum of the First $n$ Odd Numbers}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We prove that for every natural number $n$, the sum of the first $n$ odd numbers $1, 3, \dots, 2n-1$ equals $n^2$. This is the classical identity $\sum_{i=0}^{n-1}(2i+1) = n^2$. The proof is by induction on $n$. The inductive step splits off the last summand and then applies a separately stated algebraic identity, $n^2 + (2n+1) = (n+1)^2$, over the natural numbers. The main theorem, the algebraic lemma and the auxiliary facts recorded in the setting are all machine-verified.
+\end{abstract}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Source & Example, Example\_OddSum \\
+Status & proof machine-verified (Lean 4, Mathlib) \\
+Lemmas & 1 \\
+Text & written by claude-opus-5-5, checked against the Lean source \\
+Run & \texttt{example\_oddsum} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\tableofcontents
+
+\section{Setting}
+
+Throughout, $\mathbb{N} = \{0, 1, 2, \dots\}$ denotes the natural numbers, including $0$. All arithmetic takes place in $\mathbb{N}$, with its usual addition, multiplication and powers. No subtraction occurs anywhere.
+
+For $n \in \mathbb{N}$, write $[n] = \{ i \in \mathbb{N} : i < n \} = \{0, 1, \dots, n-1\}$; in particular $[0] = \emptyset$. The object of study is
+\[
+  S(n) \;=\; \sum_{i \in [n]} (2i + 1) \;=\; \sum_{i=0}^{n-1} (2i+1) \in \mathbb{N},
+\]
+the sum of the first $n$ odd numbers. The empty sum is $0$, so $S(0) = 0$.
+
+The following elementary facts about $S$ are also machine-checked.
+\begin{itemize}
+  \item $S(0) = 0 = 0^2$, since the sum over the empty set is $0$.
+  \item $S(3) = 1 + 3 + 5 = 9 = 3^2$, by direct evaluation.
+  \item For every $n \in \mathbb{N}$, $S(n+1) = S(n) + (2n+1)$. This holds because $[n+1] = [n] \cup \{n\}$ is a disjoint union, so the sum over $[n+1]$ is the sum over $[n]$ plus the summand at $i = n$.
+\end{itemize}
+The third fact is the recursion used in the inductive step below.
+
+\begin{theorem}\label{thm:main}
+For every $n \in \mathbb{N}$,
+\[
+  \sum_{i=0}^{n-1} (2i+1) \;=\; n^2 .
+\]
+\end{theorem}
+
+This is exactly the source statement. The sum ranges over $i \in [n]$, which is empty for $n = 0$.
+
+\section{Lemmas}
+
+\subsection{The algebraic step}
+
+\begin{lemma}[Completing the square]\label{lem:odd_sum_step_alg}
+For every $n \in \mathbb{N}$,
+\[
+  n^2 + (2n + 1) \;=\; (n+1)^2 .
+\]
+\end{lemma}
+
+\begin{proof}
+In the commutative semiring $\mathbb{N}$, the binomial expansion gives
+\[
+  (n+1)^2 = (n+1)(n+1) = n^2 + n + n + 1 = n^2 + 2n + 1 = n^2 + (2n+1). \qedhere
+\]
+\end{proof}
+
+\section{Proof of the theorem}
+
+\begin{proof}[Proof of \cref{thm:main}]
+We argue by induction on $n \in \mathbb{N}$.
+
+\emph{Base case $n = 0$.} The index set $[0]$ is empty, so the left-hand side is the empty sum $0$. The right-hand side is $0^2 = 0$.
+
+\emph{Inductive step.} Let $k \in \mathbb{N}$ and assume $\sum_{i=0}^{k-1}(2i+1) = k^2$. Since $[k+1]$ is the disjoint union of $[k]$ and $\{k\}$, we can split off the summand at $i = k$:
+\[
+  \sum_{i=0}^{k} (2i+1) \;=\; \sum_{i=0}^{k-1} (2i+1) \;+\; (2k+1).
+\]
+By the induction hypothesis, the right-hand side equals $k^2 + (2k+1)$. By \cref{lem:odd_sum_step_alg}, this equals $(k+1)^2$. Hence $\sum_{i=0}^{k}(2i+1) = (k+1)^2$, which is the claim for $k+1$.
+\end{proof}
+
+\paragraph{Relation to the source proof.}
+The argument is the source proof: induction on $n$, with trivial base case $0 = 0^2$ and inductive step $n^2 + 2n + 1 = (n+1)^2$. There are only two differences in presentation. First, the splitting of the last summand off the sum over $\{0, \dots, k\}$ is made explicit. Second, the identity $n^2 + (2n+1) = (n+1)^2$ is isolated as \cref{lem:odd_sum_step_alg} and verified over $\mathbb{N}$. Otherwise the proof does not deviate from the source. The evaluation $S(3) = 9$ recorded in the setting is a consistency check and is not used in the proof.
+
+\appendix
+\section{Correspondence with the formal proof}
+Each lemma of the text and the Lean declaration that states it; \cref{thm:main} is \texttt{example\_oddsum}.
+
+\begin{longtable}{@{}lll@{}}
+\toprule
+Lemma & Lean declaration & Status \\
+\midrule
+\endhead
+\cref{lem:odd_sum_step_alg} & \texttt{odd\_sum\_step\_alg} & verified \\
+\bottomrule
+\end{longtable}
+\end{document}

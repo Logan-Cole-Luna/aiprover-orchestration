@@ -1,0 +1,154 @@
+\documentclass[11pt]{article}
+\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage[utf8]{inputenc}
+\usepackage{lmodern}
+\usepackage[varqu,scaled=0.95]{zi4}
+\usepackage{amsmath,amssymb,amsthm,mathtools}
+\usepackage[dvipsnames]{xcolor}
+\usepackage{fvextra}
+\usepackage{booktabs,enumitem,microtype,needspace}
+\usepackage[colorlinks,linkcolor=MidnightBlue,citecolor=MidnightBlue,urlcolor=MidnightBlue]{hyperref}
+\usepackage[capitalise,nameinlink]{cleveref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+\newcommand{\leanname}[1]{\texttt{\detokenize{#1}}}
+\newenvironment{leanblock}[1]
+  {\par\smallskip\Needspace{4\baselineskip}\noindent{\footnotesize\textsf{#1}}\par\nopagebreak\vspace{2pt}}
+  {\par\medskip}
+\fvset{breaklines=true,breakanywhere=true,fontsize=\footnotesize,frame=leftline,
+  framerule=0.8pt,rulecolor=\color{gray!60},xleftmargin=4pt,framesep=6pt}
+\usepackage{longtable}
+\newcommand{\unverified}{\quad\textup{\small[not machine-verified]}}
+
+
+
+\title{Six divides $n^3-n$ for every integer $n$}
+\date{}
+\begin{document}
+\maketitle
+\begin{abstract}
+We prove that $6$ divides $n^3-n$ for every integer $n$, which is the standard elementary fact stated in the source. The proof first writes $n^3-n$ as the product $(n-1)n(n+1)$ of three consecutive integers. Two lemmas show that this product is divisible by $2$ and by $3$; each works by cases on $n$ modulo $2$ or $3$ and exhibits an explicit cofactor. Since $2$ and $3$ are coprime, the two divisibilities combine to divisibility by $6$. The two lemmas, the factorization and the main theorem are all machine-verified.
+\end{abstract}
+
+\begin{center}\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Source & Example, Example\_CubeMinus \\
+Status & proof machine-verified (Lean 4, Mathlib) \\
+Lemmas & 2 \\
+Text & written by claude-opus-5-5, checked against the Lean source \\
+Run & \texttt{example\_cubeminus} \\
+\bottomrule
+\end{tabular}
+\end{center}
+
+\tableofcontents
+
+\section{Setting}
+
+Throughout, $n$ denotes an arbitrary integer. For integers $a,b$ we write $a \mid b$ if there is an integer $c$ with $b = ac$. For an integer $n$ we write $n \bmod 3 \in \{0,1,2\}$ for the remainder of Euclidean division of $n$ by $3$. Thus $n = 3q + (n \bmod 3)$, where $q$ is the corresponding quotient.
+
+The formalization introduces no new definitions. It contains two sanity checks of the statement on particular values, both verified by direct computation:
+\begin{itemize}
+  \item $2^3 - 2 = 6$;
+  \item $6 \mid (-3)^3 - (-3)$, since $(-3)^3-(-3) = -24 = 6\cdot(-4)$.
+\end{itemize}
+These checks are not used in the proof.
+
+\begin{theorem}\label{thm:main}
+For every integer $n \in \mathbb{Z}$, we have $6 \mid n^3 - n$ in $\mathbb{Z}$.
+\end{theorem}
+
+This is exactly the source statement.
+
+\section{Lemmas}
+
+\subsection{Divisibility of a product of three consecutive integers}
+
+\begin{lemma}[Divisibility by $2$]\label{lem:two_dvd_consec}
+For every integer $n \in \mathbb{Z}$, we have $2 \mid (n-1)\,n\,(n+1)$.
+\end{lemma}
+
+\begin{proof}
+Every integer is even or odd. We treat the two cases separately.
+
+\emph{Case $n$ even.} Write $n = k + k = 2k$ with $k \in \mathbb{Z}$. Then
+\[
+(n-1)\,n\,(n+1) = (2k-1)(2k)(2k+1) = 2\cdot\bigl((2k-1)\,k\,(2k+1)\bigr).
+\]
+
+\emph{Case $n$ odd.} Write $n = 2k+1$ with $k \in \mathbb{Z}$. Then
+\[
+(n-1)\,n\,(n+1) = (2k)(2k+1)(2k+2) = 2\cdot\bigl(k\,(2k+1)(2k+2)\bigr).
+\]
+
+In both cases the product equals $2$ times an integer, so it is divisible by $2$.
+\end{proof}
+
+\begin{lemma}[Divisibility by $3$]\label{lem:three_dvd_consec}
+For every integer $n \in \mathbb{Z}$, we have $3 \mid (n-1)\,n\,(n+1)$.
+\end{lemma}
+
+\begin{proof}
+The remainder $n \bmod 3$ is one of $0,1,2$. Let $k$ be the quotient of the Euclidean division of $n$ by $3$, so that $n = 3k + (n \bmod 3)$. We treat the three cases separately.
+
+\emph{Case $n \bmod 3 = 0$.} Then $n = 3k$, and
+\[
+(n-1)\,n\,(n+1) = (3k-1)(3k)(3k+1) = 3\cdot\bigl((3k-1)\,k\,(3k+1)\bigr).
+\]
+
+\emph{Case $n \bmod 3 = 1$.} Then $n = 3k+1$, and
+\[
+(n-1)\,n\,(n+1) = (3k)(3k+1)(3k+2) = 3\cdot\bigl(k\,(3k+1)(3k+2)\bigr).
+\]
+
+\emph{Case $n \bmod 3 = 2$.} Then $n = 3k+2$, and
+\[
+(n-1)\,n\,(n+1) = (3k+1)(3k+2)(3k+3) = 3\cdot\bigl((3k+1)(3k+2)(k+1)\bigr).
+\]
+
+In each case the product equals $3$ times an integer, so it is divisible by $3$.
+\end{proof}
+
+\section{Proof of the theorem}
+
+\begin{proof}[Proof of \cref{thm:main}]
+Let $n \in \mathbb{Z}$. Since $(n-1)(n+1) = n^2 - 1$, we have the polynomial identity
+\[
+n^3 - n = n(n^2-1) = (n-1)\,n\,(n+1).
+\]
+It therefore suffices to show $6 \mid x$, where $x \coloneqq (n-1)\,n\,(n+1)$.
+
+By \cref{lem:two_dvd_consec} we have $2 \mid x$. By \cref{lem:three_dvd_consec} we have $3 \mid x$. So we may write $x = 2t$ and $x = 3s$ with $s,t \in \mathbb{Z}$.
+
+The integers $2$ and $3$ are coprime, since $\gcd(2,3) = 1$. In Bezout form, there are integers $u,v$ with $2u + 3v = 1$; for instance $u = -1$ and $v = 1$. Hence
+\[
+x = x\,(2u + 3v) = 2u\cdot x + 3v\cdot x = 2u\cdot 3s + 3v\cdot 2t = 6\,(us + vt).
+\]
+Thus $2\cdot 3 = 6$ divides $x$, and so $6 \mid n^3 - n$.
+\end{proof}
+
+\paragraph{Relation to the source proof.}
+The argument follows the source proof step by step. The source proof factors $n^3 - n$ as $(n-1)n(n+1)$, observes that a product of three consecutive integers has an even factor and a factor divisible by $3$, and concludes using the coprimality of $2$ and $3$. The formal proof makes two points explicit. First, the claims about consecutive integers are proved by case analysis on $n$ modulo $2$ and modulo $3$, giving in each case an explicit integer cofactor rather than identifying the relevant factor. Second, the step from $2 \mid x$ and $3 \mid x$ to $6 \mid x$ is the general fact that coprime divisors have their product as a divisor, proved via a Bezout relation $2u + 3v = 1$. There is no substantive deviation from the source argument.
+
+\appendix
+\section{Correspondence with the formal proof}
+Each lemma of the text and the Lean declaration that states it; \cref{thm:main} is \texttt{example\_cubeminus}.
+
+\begin{longtable}{@{}lll@{}}
+\toprule
+Lemma & Lean declaration & Status \\
+\midrule
+\endhead
+\cref{lem:two_dvd_consec} & \texttt{two\_dvd\_consec} & verified \\
+\cref{lem:three_dvd_consec} & \texttt{three\_dvd\_consec} & verified \\
+\bottomrule
+\end{longtable}
+\end{document}

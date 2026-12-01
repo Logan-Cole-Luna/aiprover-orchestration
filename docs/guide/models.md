@@ -97,15 +97,17 @@ handoff file in the same way, while the job itself is submitted by hand.
 
 A provider with an OpenAI-compatible API serves any chat role through the
 `openai_compatible` backend. A run config, for example a copy of
-`default.json`, names the provider's address, its model, and a file that
-holds the key, which keeps the key out of the trace:
+`default.json`, names the provider's address, its model, and the variable
+that holds the key (`api_key_env`, for example set in `.env`), or else a file
+that holds it (`api_key_file`); the trace records neither the key nor its
+file. A model of NVIDIA's API as the orchestrator:
 
 ```json
 "orchestrator": {
   "backend": "openai_compatible",
-  "base_url": "https://<provider>/v1",
-  "model": "<model id>",
-  "api_key_file": "/path/to/key",
+  "base_url": "https://integrate.api.nvidia.com/v1",
+  "model": "nvidia/llama-3.3-nemotron-super-49b-v1.5",
+  "api_key_env": "NVIDIA_API_KEY",
   "hosted": true,
   "tools": true,
   "max_output_tokens": 32000

@@ -2036,7 +2036,7 @@ document.addEventListener("click", async event => {
 });
 $("server-form").addEventListener("submit", async event => {
   event.preventDefault();
-  const body = {name: $("server-name").value, url: $("server-url").value, kind: $("server-kind").value, model: $("server-model").value};
+  const body = {name: $("server-name").value, url: $("server-url").value, kind: $("server-kind").value, model: $("server-model").value, api_key: $("server-key").value};
   try {
     await api("/api/model-servers", {method: "POST", body: JSON.stringify(body)});
     $("server-form").reset();

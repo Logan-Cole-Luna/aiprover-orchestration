@@ -89,6 +89,12 @@ SETTINGS = {
     "sat_search": Setting(
         "Proof search", "Orchestrator explores finite spaces with a SAT solver"
     ),
+    "investigation_usd": Setting(
+        "Proof search",
+        "Investigation before the draft in prove mode: spend limit (USD; 0: none)",
+        0,
+        500,
+    ),
     "aiprover_offline": Setting(
         "AIProver", "Keep AIProver sessions off the internet"
     ),

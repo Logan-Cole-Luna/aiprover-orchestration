@@ -21,6 +21,14 @@ OpenAI-compatible server, or AIProver), so any model can fill any chat role.
 
 ## Pipeline
 
+![Orchestration overview](../figures/orchestration_overview.png)
+
+*Figure 1. Stage A checks and plans the statement, with an optional
+investigation and plan review; stage B proves the lemmas with AIProver; stage
+C assembles, checks, reviews, and reports the result. A project explores open
+questions with agents that share a ledger, and proved results extend a shared
+library.*
+
 ```mermaid
 flowchart TD
     S[Statement and proof] --> F[Orchestrator: formalize]
@@ -86,6 +94,70 @@ plan the chain and report open lemmas and claims, each result is proved by
 its own run in dependency order, and the results are written up as one
 paper. A claim, a statement relied on without a Lean proof, is settled only
 by adding it as a theorem to prove.
+
+## Investigation
+
+In prove mode, a run may investigate its problem before it drafts a proof
+(Figure 2). The investigation is one agentic session in a Landlock sandbox,
+bounded by a spend limit, that reads only its own folder and the run's
+reference material and reaches the network only through the paper service.
+It works with Python for enumeration and linear programs, `lean-check` for
+Lean drafts under the run's axiom policy, and, when the run has them,
+`sat-solve` for sweeps, counts, splits, and LRAT certificates, and
+`paper-search` over arXiv. The session explores small and extremal cases,
+bounds each substructure, prunes the search under those bounds, diagnoses a
+search that stays open, counts in two ways, and tests its conclusions on
+random and extremal instances. Its report, `investigation.md`, records the
+directions it proved, tested, or excluded, and the draft and the sketch read
+it. A complete proof or refutation that it finds goes directly to the final
+checks and the review, and a report that leaves the problem open guides the
+next investigation.
+
+![Investigation](../figures/investigation.png)
+
+*Figure 2. An investigation: a sandboxed session with Python, SAT, Lean, and
+the literature, whose report guides the draft, or whose proof or refutation
+ends the run.*
+
+On the page, the orchestrator setting "Investigation before the draft in prove
+mode", in the step "Models and settings" of a submission, sets the spend limit
+in USD (Figure 3); on the command line, the option is `--investigation-usd 30`
+together with `--mode prove`.
+
+![The investigation setting](../figures/investigation_setting.png)
+
+*Figure 3. The investigation setting in a submission's orchestrator settings;
+0 runs no investigation.*
+
+## Exploration
+
+An open question of a project is explored by several agents at once (Figure
+4). Each agent works in its own sandbox with Python, SAT, and papers, and the
+agents share an append-only ledger instead of a coordinator: an agent posts a
+sketch, a claim, a positive or negative result, or a note, cites the entries
+it uses, and supersedes its own earlier entries, while reading the entries of
+the others as they arrive. When the sessions end, each agent reads the newest
+entries and corrects its report, and a referee reads the digest and the
+reports, corrects and retires claims, and writes the task's report with the
+status of each case: excluded, closed, reduced, or open. The open lemmas and
+claims enter the project and guide its next round.
+
+![Exploration](../figures/exploration.png)
+
+*Figure 4. An exploration: agents that share an append-only ledger, a
+reconciliation round, and a referee whose report the project absorbs.*
+
+On the page, "Plan a solution" on a project opens the question of an
+exploration of its goal, with a spending limit and the number of follow-up
+rounds, and "Start" begins it (Figure 5); continuing on a main obstacle that
+an earlier report names starts another. On the command line, `project task
+<name> explore "<question>" --agents 4 --max-usd 100` starts one
+([command line](command_line.md)).
+
+![Starting an exploration](../figures/exploration_start.png)
+
+*Figure 5. The question of an exploration, opened by "Plan a solution" on a
+project.*
 
 ## Records and resumption
 

@@ -173,7 +173,8 @@ def server_endpoint(name: str, server: dict) -> str:
                  "--listen", str(port),
                  "--upstream", server["url"].removesuffix("/v1"),
                  "--model", server["model"],
-                 "--max-reply-tokens", str(PROXY_REPLY_TOKENS)],
+                 "--max-reply-tokens", str(PROXY_REPLY_TOKENS),
+                 *(["--api-key-file", str(key_file(name))] if key_file(name).read_text() else [])],
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 env={**os.environ, "PYTHONPATH": str(ROOT)},
@@ -184,10 +185,11 @@ def server_endpoint(name: str, server: dict) -> str:
 
 def custom_harness_config(name: str, server: dict) -> str:
     """An AIProver harness configuration for a server: that of the
-    persistent server on the server's address, key, and model."""
+    persistent server on the server's address and model. The server's
+    reasoning proxy holds its key, which the harness's shell never reads."""
     values = {
         "api_base": server_endpoint(name, server),
-        "api_key": key_file(name).read_text() or "EMPTY",
+        "api_key": "EMPTY",
         "model": server["model"],
     }
     text = PERSISTENT_CONFIG.read_text()

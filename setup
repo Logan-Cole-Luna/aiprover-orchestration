@@ -10,7 +10,8 @@
 #
 #   --via HOST           an SSH host or an alias of ~/.ssh/config
 #   --user USER          SSH user, when ~/.ssh/config does not set one for HOST
-#   --api-key KEY        bearer token of the model server (direct connection)
+#   --api-key-file PATH  file holding the model server's key (readable by the owner only); the
+#                        reasoning proxy sends it, and it never appears in a command line
 #   --timeout SEC        wall clock of one AIProver session (default 5400)
 #   --max-turns N        turn budget of one AIProver session (default 200)
 #   --lean-project PATH  use an existing Lean project (default: aiprover/lean_project)
@@ -48,7 +49,7 @@ INSTALLER=official
 ENDPOINT=""
 VIA=""
 SSH_USER=""
-API_KEY="EMPTY"
+API_KEY_FILE=""
 HANDOFF=""
 TIMEOUT=""
 TURNS=""
@@ -59,6 +60,8 @@ SEARCH=no
 # Prebuilt search indexes, as Hugging Face datasets. The Mathlib index is built locally
 # (docs/guide/setup.md) until the license of its descriptions is confirmed.
 INDEXES="data/arxiv_index=LoganLuna/aiprover-arxiv-math-index"
+# The revision of the index that this checkout was tested with.
+INDEX_REVISION=abc4f91f265d1f94c73f351523554dbc411dfc0d
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
@@ -196,7 +199,22 @@ choose_endpoint() {
   return 0
 }
 
-reachable() { curl -s -m 8 -o /dev/null -f -H "Authorization: Bearer $API_KEY" "$1/v1/models"; }
+# A private file with the Authorization header of the key file, for curl's `-H @file`, so that
+# the key appears in no command line; empty without a key.
+auth_header() {
+  [ -n "$API_KEY_FILE" ] || return 0
+  header=$(mktemp)
+  printf 'Authorization: Bearer %s\n' "$(tr -d '\r\n' <"$API_KEY_FILE")" >"$header"
+  printf '%s' "$header"
+}
+
+reachable() {
+  header=$(auth_header)
+  curl -s -m 8 -o /dev/null -f ${header:+-H "@$header"} "$1/v1/models"
+  status=$?
+  [ -z "$header" ] || rm -f "$header"
+  return $status
+}
 
 # write_config: orchestration_plugin/aiprover.toml for this device, read by the AIProver CLI.
 write_config() {
@@ -299,7 +317,8 @@ ssh_options = []
 local_port = $TUNNEL_PORT
 # direct mode: the server itself.
 api_base = "$api_base"
-api_key = "$API_KEY"
+# The file of the server's key ("" for none), which the reasoning proxy reads.
+api_key_file = "$API_KEY_FILE"
 model = ""
 
 # The reasoning proxy (aiprover_orchestration/server/reasoning_proxy.py) the harness talks to.
@@ -324,8 +343,8 @@ EOF
 [endpoint]
 mode = "direct"
 api_base = "http://127.0.0.1:$PROXY_PORT/v1"
-# Sent as a bearer token; the proxy forwards it to the server.
-api_key = "$API_KEY"
+# The reasoning proxy adds the server's key, so the harness holds none.
+api_key = "EMPTY"
 # Served model id; empty = the first id /v1/models reports.
 model = ""
 
@@ -350,8 +369,11 @@ EOF
     say "would write orchestration_plugin/aiprover.toml:"
     printf '%s\n' "$harness_config"
   else
-    printf '%s\n' "$endpoint_config" > orchestration_plugin/endpoint.toml
-    printf '%s\n' "$harness_config" > orchestration_plugin/aiprover.toml
+    (
+      umask 077
+      printf '%s\n' "$endpoint_config" >orchestration_plugin/endpoint.toml
+      printf '%s\n' "$harness_config" >orchestration_plugin/aiprover.toml
+    )
   fi
 }
 
@@ -361,7 +383,7 @@ fetch_indexes() {
   step "Search index (arXiv) from Hugging Face"
   for entry in $INDEXES; do
     run aiprover/nix/venv_search/bin/hf download "${entry#*=}" --repo-type dataset \
-      --local-dir "${entry%%=*}"
+      --revision "$INDEX_REVISION" --local-dir "${entry%%=*}"
   done
   say "Start the service: scripts/systemd/install aiprover_paper_search"
 }
@@ -399,7 +421,15 @@ main() {
     --endpoint=*) ENDPOINT="${1#*=}" ;;
     --via) VIA="${2:?--via needs a host}"; shift ;;
     --user) SSH_USER="${2:?--user needs a name}"; shift ;;
-    --api-key) API_KEY="${2:?--api-key needs a value}"; shift ;;
+    --api-key) die "--api-key would expose the key in the process list and shell history: put it in a file readable only by its owner and pass --api-key-file PATH" ;;
+    --api-key-file)
+      API_KEY_FILE="${2:?--api-key-file needs a path}"
+      shift
+      case "$API_KEY_FILE" in /*) ;; *) API_KEY_FILE="$PWD/$API_KEY_FILE" ;; esac
+      [ -r "$API_KEY_FILE" ] || die "cannot read $API_KEY_FILE"
+      [ -z "$(find "$API_KEY_FILE" \( -perm -004 -o -perm -040 \))" ] \
+        || warn "$API_KEY_FILE is readable by other users: chmod 600 $API_KEY_FILE"
+      ;;
     --handoff) HANDOFF="${2:?--handoff needs a path}"; shift ;;
     --timeout) TIMEOUT="${2:?--timeout needs seconds}"; shift ;;
     --max-turns) TURNS="${2:?--max-turns needs a number}"; shift ;;

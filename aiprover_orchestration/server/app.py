@@ -855,14 +855,7 @@ def submit(body: Submission, user: str = Depends(current_user)) -> dict:
         row = read_dataset(page).get(body.uuid)
         if row is None:
             raise HTTPException(400, f"unknown problem {body.uuid}")
-        # JiatuBook ids end in a problem number; other datasets use the whole
-        # id.
-        suffix = (
-            body.uuid.rsplit("_", 1)[-1]
-            if body.uuid.startswith("JiatuBook_")
-            else body.uuid
-        )
-        run_id = new_run_id(suffix, body.name)
+        run_id = new_run_id(body.uuid, body.name)
         uuid, dataset = body.uuid, row["_dataset"]
         title = book_label(row["informal_statement"]) or body.uuid
     else:
@@ -1704,8 +1697,8 @@ def project_view(path: Path, account: str = "", jobs: list[dict] | None = None) 
 class ModelServer(BaseModel):
     name: str
     url: str = Field(pattern=r"^https?://")
-    # API keys are not accepted while the server runs without authentication.
-    # api_key: str = ""
+    # Stored readable by the server's account only, and never shown again.
+    api_key: str = Field("", max_length=4096)
     model: str = ""
     kind: Literal["aiprover", "general", "hosted"] = "general"
 
@@ -1714,7 +1707,10 @@ def server_admin(request: Request) -> str:
     """Whoever may sign in or add model servers: with authentication, an
     administrator; without, a connection from this machine or the socket
     of a per-user server (no client address)."""
-    if AUTH_REQUIRED or request.client and request.client.host not in (
+    # A reverse proxy on this machine makes every visitor's connection local;
+    # its forwarded requests need an administrator's token.
+    forwarded = any(name in request.headers for name in ("x-forwarded-for", "forwarded"))
+    if AUTH_REQUIRED or forwarded or request.client and request.client.host not in (
         "127.0.0.1",
         "::1",
     ):
@@ -1762,13 +1758,6 @@ def finish_sign_in(body: Secret, user: str = Depends(server_admin)) -> dict:
     return {"account": accounts.account("claude")}
 
 
-# API keys are not accepted while the server runs without authentication.
-# @app.post("/api/accounts/{service}/api-key")
-# def set_api_key(
-#     service: Service, body: Secret, user: str = Depends(server_admin)
-# ) -> dict:
-#     accounts.set_api_key(service, body.value)
-#     return {"account": accounts.account(service)}
 
 
 @app.post("/api/model-servers", status_code=201)
@@ -1779,14 +1768,15 @@ def add_model_server(
     if not model_servers.SERVER_NAME.fullmatch(body.name):
         raise HTTPException(400, "a name has letters, digits, - and _")
     url = body.url.rstrip("/")
-    served = served_models(url, "")
+    api_key = body.api_key.strip()
+    served = served_models(url, api_key)
     model = body.model or next(iter(served), "")
     if model not in served:
         raise HTTPException(
             400, f"the server offers {', '.join(served) or 'no model'}"
         )
     server = {"url": url, "model": model, "kind": body.kind}
-    model_servers.add_custom_server(body.name, server, "")
+    model_servers.add_custom_server(body.name, server, api_key)
     return {"name": body.name, "model": model}
 
 
@@ -2149,7 +2139,7 @@ def start_task(
 
 
 def task_environment(project: dict) -> dict:
-    return {**os.environ, **accounts.environment(), **project_file.task_environment(project)}
+    return {**os.environ, **project_file.task_environment(project)}
 
 
 class Autopilot(BaseModel):
@@ -2176,28 +2166,6 @@ def set_autopilot(body: Autopilot, name: str = Depends(known_project),
     return {"started": autopilot.schedule(name, task_environment(project)) if body.usd else []}
 
 
-# Decisions on claims are archived: no one used them, and a claim is settled
-# by proving it as a theorem.
-# class Decision(BaseModel):
-#     decision: Literal["confirmed", "rejected"]
-#     note: str = Field("", max_length=4000)
-#
-#
-# @app.post("/api/projects/{name}/reviews/{index}")
-# def decide_review(
-#     index: int,
-#     body: Decision,
-#     name: str = Depends(known_project),
-#     user: str = Depends(current_user),
-# ) -> dict:
-#     """Record a person's decision on a claim."""
-#     def change(project: dict) -> None:
-#         if not 0 <= index < len(project["reviews"]):
-#             raise HTTPException(404, "unknown claim")
-#         project["reviews"][index] |= body.model_dump() | {"by": user}
-#
-#     project_file.update(name, change)
-#     return {"decision": body.decision}
 
 
 @app.get("/api/projects/{name}/blueprint")

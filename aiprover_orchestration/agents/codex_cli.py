@@ -12,12 +12,12 @@ response, but they keep every prompt on disk, so calls stay ephemeral.
 """
 
 import json
-import os
 import shutil
 import subprocess
 import sys
 from pathlib import Path
 
+from ..utils.environment import without_secrets
 from ..utils.processes import ProcessStopped, run_group
 from .base import STOPPING, TURNS_PER_USD, Agent, Completion, Terminated
 from .common import (
@@ -157,7 +157,7 @@ class CodexCLIAgent(Agent):
         self.max_turns = max_turns or round(max_budget_usd * TURNS_PER_USD)
 
     def complete_once(self, prompt: str, system_prompt: str) -> Completion:
-        env = dict(os.environ)
+        env = without_secrets(keep=("OPENAI_", "CODEX_"))
         workdir, commands = CLI_WORKDIR, ()
         if self.tools:
             workdir, note, env["PATH"], commands = tool_project(self.source_dir)

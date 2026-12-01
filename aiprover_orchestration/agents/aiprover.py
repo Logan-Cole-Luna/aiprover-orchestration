@@ -37,6 +37,7 @@ from .base import (
     Terminated,
     raise_if_stopping,
 )
+from ..utils.environment import without_secrets
 
 logger = logging.getLogger(__name__)
 
@@ -301,8 +302,11 @@ class AIProverAgent(Agent):
         self.timeout = timeout
         self.max_turns = max_turns
         self.poll_seconds = poll_seconds
+        # The harness's agent shell runs outside the Lean sandbox, so it
+        # receives no provider credentials (its own Leandex key excepted);
+        # the reasoning proxy holds the model server's key.
         self.env = {
-            **os.environ,
+            **without_secrets(keep=("LEANDEX_", "LEAN_LEANDEX_")),
             "AIPROVER_CONFIG": str(self.config_path),
             **{key: str(value) for key, value in (env or {}).items()},
         }

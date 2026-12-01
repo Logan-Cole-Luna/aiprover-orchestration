@@ -2,7 +2,7 @@
 # a checkout, which the package reads its configs and data from) and for CI. ./setup builds
 # the same dependencies, pinned by flake.lock, in nix/tools.nix.
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]

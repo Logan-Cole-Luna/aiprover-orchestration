@@ -36,6 +36,7 @@ from .common import (
     tool_project,
 )
 from .session_tools import TURN_LIMIT, Session
+from ..utils.environment import without_secrets
 
 
 def token_usage(reported: dict) -> dict:
@@ -61,8 +62,10 @@ ELIDED_REPLY = "(The result of this earlier call was removed to save context.)"
 class OpenAICompatibleAgent(Agent):
     """Model behind an OpenAI-compatible `/chat/completions` endpoint.
 
-    Options: `base_url`, `api_key_file` (the file of the key, which keeps it
-    out of the trace; omitted for a server without one), `temperature`,
+    Options: `base_url`, `api_key_env` (the variable that holds the key, for
+    example one set in `.env`) or `api_key_file` (a file that holds it); the
+    trace records neither the key nor its file; both are omitted for a server
+    without a key. Further options: `temperature`,
     `top_p`, `max_tokens`, `max_output_tokens` (replaces `max_tokens`),
     `timeout` (of a whole call), `extra_body` (merged into the request, for
     server-specific parameters), `hosted` (billed by a provider), `tools`,
@@ -79,6 +82,7 @@ class OpenAICompatibleAgent(Agent):
         model: str,
         base_url: str = "",
         api_key_file: str = "",
+        api_key_env: str = "",
         temperature: float = 0.6,
         top_p: float = 0.95,
         max_tokens: int = 4096,
@@ -107,7 +111,15 @@ class OpenAICompatibleAgent(Agent):
             **options,
         )
         self.url = base_url.rstrip("/") + "/chat/completions"
-        self.api_key = Path(api_key_file).read_text() if api_key_file else ""
+        # Stripped: a key file written by `echo` ends in a newline, which no
+        # HTTP header may hold.
+        self.api_key = (
+            os.environ.get(api_key_env, "")
+            if api_key_env
+            else Path(api_key_file).read_text() if api_key_file else ""
+        ).strip()
+        if api_key_env and not self.api_key:
+            raise ValueError(f"{api_key_env} is not set")
         self.request_defaults = {
             "temperature": temperature,
             "top_p": top_p,
@@ -272,7 +284,7 @@ class OpenAICompatibleAgent(Agent):
                 partial(
                     run_group,
                     stop=STOPPING,
-                    env={**os.environ, "PATH": search_path},
+                    env={**without_secrets(), "PATH": search_path},
                     grace=STOP_GRACE_SECONDS,
                 ),
             )

@@ -60,7 +60,7 @@ from ..orchestrator import libraries
 from ..orchestrator.config import current_names
 from ..utils.sqlite import SqliteStore
 from ..utils.vocabulary import modernize
-from . import accounts, model_servers, models, slurm
+from . import model_servers, models, slurm
 from .model_servers import run_command
 
 DATABASE = STATE_DIR / "jobs.db"
@@ -164,16 +164,11 @@ MIGRATIONS = [
     "ALTER TABLE jobs ADD COLUMN stalled INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE jobs ADD COLUMN options TEXT",
     "ALTER TABLE jobs ADD COLUMN agents TEXT",
-    "ALTER TABLE vista_jobs ADD COLUMN checkpoint TEXT",
     "ALTER TABLE jobs ADD COLUMN gpu_group TEXT",
     "ALTER TABLE jobs ADD COLUMN hidden INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE jobs ADD COLUMN imported TEXT",
     "ALTER TABLE jobs ADD COLUMN problem_group TEXT",
-    "ALTER TABLE vista_jobs ADD COLUMN gpu_group TEXT",
     "ALTER TABLE jobs ADD COLUMN page TEXT",
-    # The table of server jobs, under its earlier name.
-    "INSERT OR IGNORE INTO server_jobs SELECT job_id, submitted, checkpoint, gpu_group FROM vista_jobs",
-    "DROP TABLE vista_jobs",
     "ALTER TABLE jobs ADD COLUMN slurm_job TEXT",
 ]
 
@@ -1029,7 +1024,6 @@ class Worker(threading.Thread):
                     env={
                         **os.environ,
                         "PYTHONPATH": str(ROOT),
-                        **accounts.environment(),
                         **environment,
                     },
                     start_new_session=True,
@@ -1063,7 +1057,7 @@ class Worker(threading.Thread):
             job_id = slurm.submit_run(
                 run_id,
                 arguments,
-                {"PYTHONPATH": str(ROOT), **accounts.environment(), **environment},
+                {"PYTHONPATH": str(ROOT), **environment},
                 output_path,
                 group.name,
             )

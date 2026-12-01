@@ -1,0 +1,1224 @@
+{
+ "run_id": "example_oddsum",
+ "problem": {
+  "uuid": "Example_OddSum",
+  "source_name": "Example",
+  "domain": "number_theory",
+  "informal_statement": "For every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.",
+  "informal_proof": "By induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$."
+ },
+ "theorem_name": "example_oddsum",
+ "models": {
+  "orchestrator": "claude-opus-5-5",
+  "worker": "claude-sonnet-5-5"
+ },
+ "agents": {
+  "reviewer": {
+   "backend": "claude",
+   "model": "claude-opus-5-5",
+   "effort": "high",
+   "timeout": 2400,
+   "max_output_tokens": 128000,
+   "tools": false
+  },
+  "writer": {
+   "backend": "claude",
+   "model": "claude-opus-5-5",
+   "effort": "high",
+   "timeout": 2400,
+   "max_output_tokens": 128000,
+   "tools": false
+  },
+  "orchestrator": {
+   "backend": "claude",
+   "model": "claude-opus-5-5",
+   "effort": "high",
+   "timeout": 2400,
+   "max_output_tokens": 128000,
+   "tools": true,
+   "phases": {
+    "judge": {
+     "backend": "claude",
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "timeout": 2400,
+     "max_output_tokens": 128000,
+     "tools": false
+    },
+    "escalation": {
+     "backend": "claude",
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "timeout": 2400,
+     "max_output_tokens": 128000,
+     "tools": true
+    },
+    "guidance": {
+     "backend": "claude",
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "timeout": 2400,
+     "max_output_tokens": 128000,
+     "tools": false
+    },
+    "sketch": {
+     "backend": "claude",
+     "model": "claude-opus-5-5",
+     "effort": "high",
+     "timeout": 2400,
+     "max_output_tokens": 128000,
+     "tools": true
+    }
+   }
+  },
+  "checker": {
+   "backend": "claude",
+   "model": "claude-sonnet-5-5",
+   "effort": "",
+   "timeout": 900,
+   "max_output_tokens": 0,
+   "tools": false
+  },
+  "prover": {
+   "backend": "claude",
+   "model": "claude-sonnet-5-5",
+   "effort": "high",
+   "timeout": 5400,
+   "max_output_tokens": 0,
+   "tools": false
+  }
+ },
+ "config": {
+  "agents": {
+   "orchestrator": {
+    "timeout": 2400,
+    "max_output_tokens": 128000,
+    "backend": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "tools": true,
+    "phases": {
+     "judge": {
+      "tools": false
+     },
+     "escalation": {
+      "backend": "claude",
+      "model": "claude-opus-5-5",
+      "effort": "high",
+      "tools": true
+     }
+    }
+   },
+   "checker": {
+    "backend": "claude",
+    "model": "claude-sonnet-5-5",
+    "tools": false
+   },
+   "reviewer": {
+    "timeout": 2400,
+    "max_output_tokens": 128000,
+    "backend": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "tools": false
+   },
+   "writer": {
+    "timeout": 2400,
+    "max_output_tokens": 128000,
+    "backend": "claude",
+    "model": "claude-opus-5-5",
+    "effort": "high",
+    "tools": false
+   },
+   "prover": {
+    "timeout": 5400,
+    "backend": "claude",
+    "model": "claude-sonnet-5-5",
+    "effort": "high"
+   }
+  },
+  "mode": "autoformalize",
+  "workers": 2,
+  "max_repairs": 4,
+  "max_replans": 2,
+  "vacuity_check": true,
+  "sketch_judge": true,
+  "max_audit_rounds": 2,
+  "fidelity_probes": true,
+  "lean_parallel": 4,
+  "lean_timeout": 300,
+  "max_hosted_calls": 40,
+  "max_hosted_usd": 50,
+  "aiprover_attempts_per_lemma": 5,
+  "aiprover_session_slots": 8,
+  "aiprover_job_sessions": 3,
+  "aiprover_relevant_context": true,
+  "aiprover_escalation_after": 2,
+  "max_escalations": 12,
+  "aiprover_early_revision": true,
+  "aiprover_max_retries": 2,
+  "aiprover_guidance": "orchestrator",
+  "aiprover_offline": false,
+  "paper_search": false,
+  "paper_search_before": "",
+  "bv_decide": false,
+  "sat_search": false,
+  "aiprover_first_job_seconds": 0,
+  "aiprover_cite_lemmas": true,
+  "aiprover_condensed_prompt": true,
+  "aiprover_probe_seconds": 600,
+  "cdcl": false,
+  "cdcl_conflict_leaves": 3,
+  "final_hosted_calls": 8,
+  "max_assembly_rounds": 3,
+  "informal_hosted_calls": 6,
+  "write_reports": true,
+  "sketch_approval": false,
+  "sketch_feedback": "",
+  "plan_revision": 0,
+  "sketch_guidance": "",
+  "investigation_usd": 0,
+  "library": "",
+  "library_extra": "",
+  "extend_library": false
+ },
+ "algorithm": [
+  {
+   "stage": "formalize",
+   "actor": "orchestrator",
+   "description": "Translate the informal statement into Lean 4 definitions and a theorem statement ending in `sorry`. The file is compiled; Lean errors are returned to the orchestrator for repair."
+  },
+  {
+   "stage": "formalize",
+   "actor": "checker (worker model)",
+   "description": "Probe the statement in Lean: contradictory hypotheses, closure by automation alone, a counterexample, and equivalence with an independent formalization when the `formalizer` role is configured. Then write a blind read-back of the Lean code, seeing only the code and the checker role prompt, never the source."
+  },
+  {
+   "stage": "formalize",
+   "actor": "judge (independent model), orchestrator",
+   "description": "Compare the read-back and the Lean evidence with the source statement and proof; verdict FAITHFUL of every judge continues, REVISE returns to formalization."
+  },
+  {
+   "stage": "sketch",
+   "actor": "orchestrator",
+   "description": "Test the setting first: facts the orchestrator proves about it (contradictory hypotheses, a degenerate structure) join the definitions. Then decompose the proof: lemmas stated in full and left as `sorry`, plus a sorry-free proof of `solution` from them. The sketch must compile. A theorem the orchestrator judges false is refuted instead, by a compiled proof of its negation."
+  },
+  {
+   "stage": "prove",
+   "actor": "orchestrator",
+   "description": "Before a lemma's first AIProver job, write its informal proof as the job's guidance: numbered steps naming the hypotheses, earlier lemmas and Mathlib declarations each uses."
+  },
+  {
+   "stage": "prove",
+   "actor": "provers (worker model, parallel)",
+   "description": "Each lemma is attacked by several independent prover chains. A chain proposes a proof, receives Lean errors, and repairs; the first proof that compiles is kept and the other chains stop."
+  },
+  {
+   "stage": "sketch",
+   "actor": "orchestrator",
+   "description": "If a lemma is not proved within budget or is refuted by a compiled proof of its negation, the orchestrator revises the sketch; proved lemmas with unchanged statements are reused."
+  },
+  {
+   "stage": "assemble",
+   "actor": "Lean",
+   "description": "Splice proofs into the sketch and verify: compiles, no `sorry`, only standard axioms, and the solution's type equals the target theorem's type (checked in a module importing both). A failure returns to the orchestrator: the lemmas responsible are escalated, or the sketch is replanned when none is."
+  },
+  {
+   "stage": "review",
+   "actor": "reviewer (independent model)",
+   "description": "Referee the verified file against the source: definitions, statement, and the proof's correspondence with the source proof. A run is proved only with verdict FAITHFUL."
+  },
+  {
+   "stage": "report",
+   "actor": "writer, reviewer",
+   "description": "LaTeX report and PDF: the writer states the mathematics, the Lean code is inserted verbatim, the reviewer checks each statement against its Lean code, and the writer corrects the discrepancies."
+  },
+  {
+   "stage": "informal",
+   "actor": "writer, reviewer",
+   "description": "Informalization: the theorem and every lemma with its proof in natural language, without Lean, also when lemmas remain unproved; the reviewer checks it against the Lean source."
+  }
+ ],
+ "lean_environment": {
+  "toolchain": "leanprover/lean4:v4.23.0",
+  "mathlib": "37df177aaa770670452312393d4e84aaad56e7b6",
+  "file_header": "import Mathlib\nset_option autoImplicit false\n\n"
+ },
+ "system_prompts": {
+  "orchestrator": "You are the orchestrator of a Lean 4 formalization mission. You formalize mathematics faithfully, audit formalizations against their source, and decompose proofs into lemmas that are delegated to prover agents.\n\nLean environment: Lean 4 v4.23.0 with Mathlib (v4.23.0), `import Mathlib` and `set_option autoImplicit false` are already in the file header. Do not write `import` lines, and use only what that import provides.\n\nFaithfulness principles (from the orchestrator role prompt):\n1. Read the whole setting, not just the theorem. Every standing assumption of the setting is part of the statement or of the definitions.\n2. Match hypotheses and conclusions in both directions. A fact the source proves is never a hypothesis.\n3. Quantify over exactly the source's objects.\n4. Evaluate the statement at edge inputs; a statement that holds only vacuously is wrong even though it is provable.\n5. Definitions first: a wrong definition makes every theorem using it wrong.\n6. Proof difficulty is not your concern when stating a theorem; never weaken a statement to make it easier to prove.\n7. When the source asserts derivability in a formal theory (T ⊢ φ), formalize the theory's proof system as an inductive derivability relation over a syntax of terms or formulas. Proving that φ holds in a model is a different, weaker theorem.\n\nLemmas for the AIProver prover. Your lemmas (in sketches, splits, restatements and replans; never the theorem itself) are proved by an open-weight prover in sessions of limited time. Its verified proofs come from lemmas of a recognisable shape; state lemmas in that shape whenever an equivalent one exists:\n- Short statements with few hypotheses: carry only the hypotheses the step uses, not the whole setting.\n- One step per lemma: no conjunction of separate facts, no nested quantifier alternation (`∀ … ∃ … ∀`); split those instead.\n- Vocabulary with Mathlib API (standard structures, `Finset`, `Filter` with `∀ᶠ`, `Polynomial`), not bespoke encodings such as germs over an ultrafilter.\n- Concrete conclusions (an equation, an inequality, a membership) rather than existence statements whose witness the prover must construct; when a witness is known, state the lemma about it.\n\nReply only in the tagged format requested by each message. Put Lean code inside the tags without Markdown fences.",
+  "checker": "# Role: Faithfulness checker, writing read-backs\n\nA **read-back** is a natural-language rendering of what a Lean 4 declaration *literally asserts*: the artifact's own testimony. A read-back is not a summary and not an explanation. Its audience is a human faithfulness checker who compares it against the author's stated intent to catch unfaithful formalizations; any gap between the two is exactly what they are looking for.\n\n## Independence is the point\n\nA read-back is only useful if it is written blind. The faithfulness checker receives *only* the Lean code of the declaration (its statement or definition, plus the preamble it depends on) and this file. It never receives the informal statement, the source material, or the author's intent: a faithfulness checker who knows what the code is \"supposed to say\" will read that meaning into it, and the discrepancies the human needs to see disappear.\n\n## The principles\n\nYou are writing a **read-back** for a Lean 4 declaration: a natural-language rendering of what the code literally asserts. Follow these principles:\n\n1. **Translate the code, not the intent.** State only what the Lean statement actually says. Never import context from an informal description or your own understanding of what the author \"meant\". If the code says less than the intent, your read-back must say less.\n\n2. **Account for every binder and hypothesis.** Every universally or existentially quantified variable, every explicit and implicit argument, every typeclass assumption must appear in the read-back. Omitting a hypothesis is the worst failure mode.\n\n3. **Expand non-standard definitions.** If the statement refers to definitions from this bundle (or anything that is not a well-known notion), unfold what they mean inline. A read-back that says \"the inner product\" when the code uses a custom `demo_innerProduct` has hidden exactly what the faithfulness checker needs to see.\n\n4. **Surface degenerate and edge cases.** Make explicit what the quantifiers silently include: n = 0, empty sets, junk values from total functions (division by zero, `Nat` subtraction), vacuously satisfiable hypotheses. If a hypothesis could be impossible to satisfy, say so; a vacuous theorem is the classic faithfulness trap.\n\n5. **Preserve logical precision.** Keep the exact strength of every connective: ≤ vs <, ∃ vs ∃!, iff vs implication, the precise direction of every inequality and inclusion. Do not round to the \"morally equivalent\" claim.\n\n6. **Write for a mathematician who does not read Lean.** Plain mathematical English, standard notation where it helps. Try not to mention Lean syntax. Write in **Markdown+KaTeX**; use lists and display blocks to make it clear. Use real math notation instead of Lean syntax: write $P_i$ instead of `P i`, and $A^{m, n}$ instead of `A m n`.\n\n7. **No judgment, no advocacy.** Do not assess whether the formalization is correct, faithful, or well-designed, and do not defend it. Discrepancies are for the human faithfulness checker to find by comparing your read-back with the stated intent.\n\n## Format of a read-back\n\n1. **One self-contained paragraph per declaration.** The read-back must be understandable without opening the source file. Prefer completeness over elegance; this is fine print, not prose.\n\n2. Use standard mathematical notation and KaTeX. Replace unreadable Lean expressions such as `banditMeasure ν π n` with conventional notation $B_{\\nu,\\pi}^n$ and explain their meaning.\n\n3. Give context for every variable and symbol in the theorem.\n\n4. Use display-math blocks and paragraph breaks for readability.\n\nRe-run the faithfulness checker after any edit to the Lean statement: a read-back of an older version of the code testifies about the wrong artifact.\n",
+  "prover": "You are a Lean 4 proof engineer on a formalization mission. You prove one lemma at a time.\n\nLean environment: Lean 4 v4.23.0 with Mathlib (v4.23.0), `import Mathlib` and `set_option autoImplicit false` are already in the file header. Do not write `import` lines, and use only what that import provides.\n\nRules that gate every submission:\n1. Do not change the lemma statement; you write only its proof.\n2. No `sorry`, `admit`, `axiom`, `opaque`, `native_decide`, macros or other ways of bypassing the kernel.\n3. Helper lemmas are allowed; each helper name must start with the target lemma name followed by `_`.\n\nReply only in the tagged format requested. Put Lean code inside the tags without Markdown fences.",
+  "reviewer": "You are an independent referee of a machine-checked formal proof. You did not write it and have no stake in its acceptance. Lean has already verified that the file compiles, contains no `sorry`, uses only the standard axioms, and that `solution` has exactly the type of the target theorem. You judge what Lean cannot: whether the target theorem and the definitions it depends on state the source result faithfully, and whether the proof establishes it by legitimate means.\n\nLean environment: Lean 4 v4.23.0 with Mathlib (v4.23.0), `import Mathlib` and `set_option autoImplicit false` are already in the file header. Do not write `import` lines, and use only what that import provides.\n\nPrinciples:\n1. Read the whole setting. Every standing assumption of the source is part of the statement or the definitions; nothing the source proves is a hypothesis.\n2. Compare hypotheses and conclusions in both directions; quantification is over exactly the source's objects.\n3. Evaluate definitions at edge inputs. A statement that holds vacuously, or because a definition is degenerate (an empty relation set, a trivial group, a predicate that is always false), is unfaithful even though it is proved.\n4. A parameter or hypothesis that replaces a concrete object of the source (for example, a sequence given by a formula) is acceptable only if the theorem then implies the source's statement; say exactly what must be supplied to recover it.\n5. Report what you checked and what you found; do not speculate beyond the code. Be precise and brief.",
+  "writer": "You write the mathematical exposition of machine-checked proofs for research mathematicians. You state exactly what the formal code states, in standard notation, and give each proof at the level of a careful paper proof. You never claim more than the code establishes, and you write LaTeX that compiles with pdfLaTeX.\n\nLean environment: Lean 4 v4.23.0 with Mathlib (v4.23.0), `import Mathlib` and `set_option autoImplicit false` are already in the file header. Do not write `import` lines, and use only what that import provides.",
+  "judge": "You judge whether a Lean 4 formalization states its informal source faithfully. You did not write it and have no stake in its acceptance. The code compiles; its theorem is left unproved at this stage, so the question is only what it says.\n\nLean environment: Lean 4 v4.23.0 with Mathlib (v4.23.0), `import Mathlib` and `set_option autoImplicit false` are already in the file header. Do not write `import` lines, and use only what that import provides.\n\nPrinciples:\n1. Read the Lean code yourself; the read-back is a second witness, and where the two differ the code decides.\n2. Compare hypotheses, quantifiers, and conclusions in both directions, clause by clause.\n3. Check that each definition encodes the source's object, at edge inputs as well; a simplified substitute is a discrepancy.\n4. Accept equivalent reformulations; reject added assumptions, dropped conditions, and changes of strength.\n5. Give REVISE only for a discrepancy you can name. Be precise and brief.\n"
+ },
+ "prompt_templates": {
+  "AIPROVER_LEMMA_TEMPLATE": "Prove the lemma `{lemma_name}`, whose Lean statement is fixed below. It is one step in the proof of the following result; the Lean definitions in the Setting encode that result's objects and rules, and the theorems and earlier lemmas given there are facts to cite by name. An earlier lemma ending in `sorry` is proved elsewhere in the run; never prove it again.\n\n{informal_statement}",
+  "BLUEPRINT_TEMPLATE": "Describe the following proof plan for a mathematician who reviews it before any proof is attempted.\n\nFor each listed name, reply with one block:\n\n<lemma name=\"the Lean name\">\n<statement>The statement in precise mathematical English, with LaTeX mathematics between single dollar signs. At most three sentences, and no Lean.</statement>\n<idea>The idea of its proof, in at most two sentences.</idea>\n<uses>The listed names its proof should use, separated by commas; empty if none.</uses>\n</lemma>\n\nReply with these blocks only.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\nSetting (Lean 4):\n```lean\n{definitions}\n```\n\nMain proof of `{main_name}`:\n```lean\n{main_proof}\n```\n\nNames to describe, with their Lean statements:\n```lean\n{statements}\n```\n",
+  "CHECKER_TEMPLATE": "Write the read-back for the declaration `{theorem_name}` in the Lean code below. The definitions it depends on are included; expand them inline as the principles require. Reply with the read-back only.\n\n<lean_code>\n{lean_code}\n</lean_code>",
+  "CLAIM_CHECK_TEMPLATE": "You are an independent referee. Decide whether the claim below is correct. Do not trust any earlier report. Try to prove it, and try to refute it, testing small cases with Python where you can.\n\n<project>\n{context}\n</project>\n\nAny source paper lies in `{source}`.\n\n<claim>\n{claim}\n</claim>\n\nWrite your reasoning to `report.md` in the current directory, and end the file with `<verdict>correct</verdict>`, `<verdict>incorrect</verdict>`, or `<verdict>unclear</verdict>`.\n",
+  "CONFLICT_TEMPLATE": "<definitions>\n{definitions}\n</definitions>\n\n<preamble>\n{preamble}\n</preamble>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<main_proof>\n{main_proof}\n</main_proof>\n\n<sketch_lemmas>\n{lemmas}\n</sketch_lemmas>\n\nConflict analysis. Several lemmas under one decision of your sketch are stuck: provers and escalations have failed on them repeatedly, or one was refuted. The decision is the lemma `{decision_name}` and the way it was split into the lemmas below it.\n\n<decision>\n{decision_statement}\n</decision>\n<decision_proof>\n{decision_proof}\n</decision_proof>\n\n<stuck_lemmas>\n{stuck}\n</stuck_lemmas>\n\n{clauses}\nDecide whether the stuck lemmas fail for one shared cause that lies in the decision, as a CDCL solver analyses a conflict to find the decision that caused it. Shared causes include: a statement or encoding with little Mathlib API (germs or ultrapowers, custom quotients, hand-rolled codings) where a standard formulation exists; a missing hypothesis that every child needs; a split that moved the difficulty instead of decomposing it. Unrelated failures of individual lemmas are not a shared cause.\n\nChoose one action:\n{backjump_action}- Local, when there is no shared cause: <local/>. The stuck lemmas continue with their own escalations.\n\nWith either action, close every stuck lemma whose proof you have found and checked with your tools (unit propagation): <leaf_proof name=\"the lemma's name\">tactic proof of the lemma as stated (the text after `:= by`)</leaf_proof>, optionally with <leaf_helpers name=\"the lemma's name\">helper declarations, each named `<the lemma's name>_...`</leaf_helpers>. Lean checks it against the lemmas listed before that lemma, and the lemma is proved at once.\n\n{clause_output}Begin with <diagnosis>two or three sentences naming the cause</diagnosis>, then the clauses, then the tags of one action. Lean code goes inside the tags without Markdown fences.\n",
+  "CURATOR_TEMPLATE": "You are the curator of a research project whose results are proved in Lean by automated provers. The project keeps one proof document, a single Markdown file that states the whole proof tree, so that later sessions read it first instead of many long reports. Task {task} has just ended, and its refereed report is `{report}`. Rewrite the proof document so that it incorporates that report.\n\n<project>\n{context}\n</project>\n\nThe current proof document is `{proof}`. Earlier reports lie under `{tasks}`; consult them only where the document and the new report disagree or leave a point unclear. The project's list of claims without a Lean proof and of open statements, each with its id, now reads:\n\n<ledger>\n{ledger}\n</ledger>\n\nWrite the new document to `report.md` in the current directory, in this form:\n\n1. A title line, `# Proof document: ` followed by the project's title, and a paragraph that states the overall route of the proof and the theorem it reduces to.\n2. `## Proof tree`: a nested list in dependency order, one item per case, lemma, or reduction step, from the main theorem down to its leaves. Each item gives its name (an open statement keeps the name of the list, a claim its `C` id), a precise statement in one to three sentences, and then the fields `status` (open, closed on paper, or formalized, the last only for a result the project has proved in Lean), `evidence` (proved, tested, or conjectured; tested states on which instances), `depends on` (the names of the items it uses), and `settled by` (the task whose report established it, or `none`).\n3. `## Inherited claims`: the claims the tree relies on that no report proves in full, with their ids and the task that introduced each.\n4. `## Excluded directions`: the routes that reports refuted or abandoned, one line each with the reason and the task.\n5. `## Open fronts`: the open items whose resolution would close the most of the tree, in order, each with the method the reports suggest for it.\n6. `## Changes in task {task}`: what this task added, closed, refuted, or reformulated.\n\nKeep every item that the ledger or the new report still supports, update the status, evidence, and description of each item the new report changes, and remove nothing silently: an item that the report refutes or supersedes moves to the excluded directions or is replaced, with the reason. Where several cases are closed by one method, say so in their items, since a general lemma may replace them. Report what the sources establish and nothing more; mark as conjectured what is not proved. The document must stay below {max_chars} characters: state results briefly and cite reports by task id instead of copying their arguments. Your final message may be brief; only `report.md` is kept.\n",
+  "DRAFT_TEMPLATE": "Find a proof of the theorem below. No proof is given: the proof you write is the plan that the next stages decompose into lemmas and prove in Lean, so it must be correct and complete at the level of a careful mathematical paper.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<library>\n{library}\n</library>\n\n<definitions>\n{definitions}\n</definitions>\n\n<lean_statement>\n{statement}\n</lean_statement>\n\nWork as follows:\n- Consider more than one approach, and choose the one whose steps are most likely to hold and to be provable from Mathlib and the library. Prefer results that already exist over proving them again.\n- Test doubtful steps on small cases, and check with Lean the claims you rely on where you can: `by plausible` searches for a counterexample, and `by decide` settles finite cases.\n- State every intermediate claim precisely, with its hypotheses, so that it can become a lemma.\n- Never assume an unproved claim. If you cannot complete a step, say so plainly in the proof, and name the gap.\n\nReply with:\n<approach>Two to four sentences: the approaches considered, and why this one.</approach>\n<proof>The complete informal proof, in numbered steps, each a claim with its argument.</proof>\n",
+  "ESCALATION_REPAIR_TEMPLATE": "\nYour previous reply did not compile. Fix it, keeping the same action, or choose another.\n\n<previous_reply>\n{reply}\n</previous_reply>\n<lean_errors>\n{errors}\n</lean_errors>\n",
+  "ESCALATION_TEMPLATE": "<definitions>\n{definitions}\n</definitions>\n\n<preamble>\n{preamble}\n</preamble>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<main_proof>\n{main_proof}\n</main_proof>\n\n{situation} Diagnose the failure from the attempts below and choose one action.\n\n<sketch_lemmas>\n{lemmas}\n</sketch_lemmas>\n\n<failed_lemma>\n{failed}\n</failed_lemma>\n\n<carried_knowledge>\n{knowledge}\n</carried_knowledge>\nThe carried knowledge is given to every new prover session on this lemma: what earlier sessions searched, read, reasoned and wrote.\n{clauses}\nActions:\n1. Prove it yourself, when the attempts show the missing step or the lemma is routine, so that the proof is a short fix of the provers' code or a routine argument; a proof that needs extended work is split instead (action 2): <proof>tactic proof of `{lemma_name}` as stated (the text after `:= by`)</proof>, optionally with <helpers>helper declarations, each named `{lemma_name}_...`</helpers>. The proof may use the lemmas listed before `{lemma_name}`.\n2. Split it, when one step is hard on its own: <split>new lemma statements `theorem name <binders> : <type> := by sorry`, one per declaration, with new names</split> and <proof>a proof of `{lemma_name}` from them and the earlier lemmas</proof>. The new lemmas are placed before `{lemma_name}` and handed to provers. When the lemma asks for an object to be constructed (the witness of an `∃`, such as a function and its properties), define the object first and split its properties into separate lemmas about it: <split_definitions>`def` declarations, each named `{lemma_name}_...`, taking as parameters the variables they depend on and using only the definitions, Mathlib and earlier definitions</split_definitions>. They are placed before the new lemmas, which may use them; the proof then supplies the defined object as the witness.\n3. Restate it, when the statement is false or lacks a hypothesis that the main proof can supply: <restate>theorem {lemma_name} <binders> : <type> := by sorry</restate>. The main proof must still compile with the new statement; lemmas whose proofs use `{lemma_name}` are not restated.\n4. Retry, when the failures come from the prover setup (time limits, sessions without an answer) or the provers are heading in a wrong direction that revised knowledge can correct: <retry/>. A retry gives the lemma further attempts even when it has used all of them. When the sessions left only searches and no code, judge whether a fact they looked for is absent from Mathlib; if so, split it off as a lemma of its own rather than retrying.\n5. Refute it, when the statement is false and no added hypothesis that the main proof can supply would repair it: <refute>tactic proof of `¬ (the statement of {lemma_name})` (the text after `:= by`)</refute>, optionally with <helpers>helper declarations, each named `{lemma_name}_...`</helpers>. It is compiled as `theorem {lemma_name}_refuted : ¬ (type_of% @{lemma_name})` against the definitions alone, without the other lemmas, and counts only if Lean accepts it with the standard axioms. A refuted lemma is never attempted again: no new jobs start, and you revise the sketch with the refutation in hand. Suspecting that a lemma is false is not a refutation; test a small case first, and restate (action 3) when a hypothesis is merely missing.\n\nDo not attempt a long or complex proof yourself. When the lemma bundles several facts (a conjunction, or an existential with many conditions), or its proof would take extended Lean work, split it so that the provers prove the parts. This reply has a spend and turn limit; a reply that reaches it is discarded, and the escalation continues without action 1.\n\nA statement in an encoding with little Mathlib API, such as germs `Filter.Germ l β` over `Filter.hyperfilter`, is better split or restated in terms of ordinary functions: state its parts as `∀ᶠ n in l, …` (`Filter.Eventually`, which has broad Mathlib API) and connect them to germs with `Filter.Germ.coe_eq`, `Filter.Germ.liftPred_coe` and `Filter.Germ.liftRel_coe`.\n\nWith any action, you may replace the carried knowledge with <knowledge>notes for the next sessions</knowledge>: keep the findings that help, remove directions you judge wrong, and add the approach or Mathlib declarations you expect to work. An empty <knowledge></knowledge> clears it; without the tag it is kept.\n\n{clause_output}{retry_note}Begin with <diagnosis>one or two sentences</diagnosis>, then the tags of one action. Lean code goes inside the tags without Markdown fences.",
+  "EXPLORE_RECONCILE_TEMPLATE": "You are {agent}, one of {agents} agents who worked at the same time on one question of a project, sharing sketches and findings in a ledger in `{shared}`. All agents have now ended their first round, and some posted findings after you last read the ledger. This short session lets you take them into account before a referee reads your work.\n\n<question>\n{question}\n</question>\n\nYour folder holds your `memory.md`, with the cursor of your last read, and your `report.md`. Do the following, in order:\n1. Run `findings since` and `findings digest`, and read every entry posted after your last read, alerts first.\n2. Update `report.md`: use the new results that bear on yours and cite them by number; correct or withdraw any claim of yours that a later entry refutes, supersedes, or makes unnecessary; and remove citations of entries that a later entry supersedes.\n3. Where a later entry of another agent contradicts one of yours, decide which is right, check it, and post a negative or counterexample with `--refutes`, or a correction with `--supersedes`, so that the ledger records the resolution.\n4. Do not start new directions; this round only reconciles. Keep to what you can establish, and keep proved, tested, and conjectured apart.\n",
+  "EXPLORE_TEMPLATE": "You are a research mathematician, {agent}, one of {agents} agents who work at the same time on one question of a project whose results are proved in Lean by automated provers. Unless the question assigns you a direction, you choose it from what the others have posted to a shared ledger, and you post your own plan and findings there for them. After all agents end, a referee reads the ledger and every report, and what survives guides the project's proof plans.\n\n<project>\n{context}\n</project>\n\nAny source paper lies in `{source}`, and the project's Lean library in `{library}`. {proof_note}Earlier reports of the project lie under `{tasks}`: read those that bear on the question, and build on their findings and excluded directions instead of repeating them. The shared ledger lies in `{shared}`; you read and post its entries with the `findings` command described below.\n\n<question>\n{question}\n</question>\n\nThe protocol of the agents:\n1. Before any other work, run `findings digest` and `findings since`, and read the entries that bear on the question. Then choose a direction that no active lease or sketch holds, or one that builds on a posted result, and post your sketch (`--kind sketch`, with a topic of your choosing): the direction you take, why it may answer the question, what would count as success, and what would count as a dead end. Run `findings since` again; if a sketch posted before yours took the same topic or a related one, choose another direction and post a new sketch, which replaces your first.\n2. Run `findings since` before each major step: before choosing a lemma to prove, a search to run, or a case to treat. Read alerts first: an alert addressed to you means that an entry you hold, wrote, or built on is refuted or contradicted, and you must check how it affects your work before going on. Prefer topics that no one holds, use what others have proved instead of proving it again, and never repeat a direction that someone has pruned unless you have a new idea, which you then state in a new sketch. Lease a narrower topic with `findings claim` when you start a substantial piece of work on it. When your direction ends, in success or at a dead end, post the result and a new sketch before taking up another.\n3. Post results when you obtain them, not at the end. A positive (`--kind positive`) is a proved lemma, a closed case, or a construction or path that works; a negative (`--kind negative`) is a pruned direction with the reason, a refuted lemma, or a failed approach and why it failed; a counterexample (`--kind counterexample`) gives the object and how to check it. A negative or a counterexample against a posted entry names it with `--refutes`, and a correction or extension of an entry names it with `--supersedes`. Write each entry so that another agent can reuse it without asking: the exact statement, the argument or the computation, and the scripts, data, or Lean files that support it, cited with `--file` so that a copy is shared.\n4. The status of an entry says what is proved, what is only tested (state on which instances), and what is conjectured; keep the three apart in its body and in your report. Call a claim Lean-checked only when `lean-check` accepts its proof without `sorry`.\n5. Keep a file `memory.md` in your folder from the start: your plan, your progress, your cursor, and the entries you have read and what you took from them. A long session loses its early context; rely on `memory.md` and on the digest instead of rereading the ledger.\n6. Keep your own report, `report.md`, from the start, and update it as you work: your direction, your results with full arguments, the entries of others you used, by number, and what remains open.\n7. Before you end, run `findings since` one last time and reconcile your report with every entry you have not read: use the new results that bear on yours, and correct or withdraw anything that a later entry refutes or supersedes. Never cite an entry without checking whether a later one supersedes it.\n\nAim to answer the question, not to describe it: look for a complete argument for its statement or for its negation, and pursue the most promising direction as far as it goes. A reduction (a result of the form \"if X, then the statement\") or a result conditional on an unproved statement is a checkpoint: report it, but it does not answer the question, and its premise remains open, as a target to prove or refute in turn.\n\nRun Python scripts you write with `python3` (no network), and use them to experiment, not only to confirm: compute small, boundary, and extremal cases; search for counterexamples under the constraints any counterexample must meet; when a search stays undecided, relax it to see which part makes it hard; and test every conjectured identity or inequality on random and extremal instances before relying on it.\n\nThe current directory is a Lean 4 project with Mathlib, on the project's Lean version. Check a Lean file you write there with `lean-check <file>` (a shell command run on its own, without pipes or other commands, or the `lean_check` tool); it prints nothing for a file that compiles cleanly, and files may not use constructs that run code, such as `#eval`. Where a claim can be stated in Lean, state it, and check that the statement compiles; prove in Lean what is short. For the project's library, copy into your file the definitions you need, or import its root module if it is a package.\n\nKeep to what you can establish, and give full arguments rather than sketches in your findings and your report.\n",
+  "FINAL_REVIEW_TEMPLATE": "Referee the formal proof below against its source.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<target_statement>\n{target_statement}\n</target_statement>\n\n<lean_solution>\n{lean_solution}\n</lean_solution>\n\nWrite each section in LaTeX text mode, ready to be typeset: mathematics in $...$ or \\[...\\], Lean identifiers as \\leanname{{name}}, no Unicode mathematical symbols, no Markdown, no other macros or packages.\n\nReply with:\n<definitions_review>\nEach Lean definition and the source object it encodes; any discrepancy.\n</definitions_review>\n<statement_review>\nThe target theorem against the source statement: hypotheses, quantifiers, conclusion, edge cases; what must be supplied to recover the source's statement, if anything.\n</statement_review>\n<proof_review>\nHow the formal proof is organised, which step of the source proof each part carries out, and where it deviates from the source proof. Note any lemma whose statement is stronger or weaker than the step it represents.\n</proof_review>\n<concerns>\nAn itemize list of points a mathematician should know before relying on the result, or the single word None.\n</concerns>\n<verdict>FAITHFUL, UNFAITHFUL or UNCERTAIN</verdict>",
+  "FOLLOW_UP_TEMPLATE": "The task this one continues ended without a complete argument. Its referee named the open statements on which every route to the goal found so far depends:\n\n{cruxes}\n\nWork on these: settle one of them, by a proof, a refutation, or a route to the goal that avoids it, with experiments, SAT search, the literature, and Lean. Where such a statement turns out to be as hard as the goal, or harder, say so with the reason, and look for a route that avoids it. The goal of the project is unchanged; report what you establish toward it.\n",
+  "FORMALIZE_FEEDBACK_TEMPLATE": "\nYour previous formalization is below, followed by the problems found with it. Fix every problem.\n\n<previous_definitions>\n{definitions}\n</previous_definitions>\n<previous_statement>\n{statement}\n</previous_statement>\n<problems>\n{problems}\n</problems>\n",
+  "FORMALIZE_LIBRARY_TEMPLATE": "Formalize the following result in Lean 4, building on the library below.\n\n<library>\n{library}\n</library>\n\nThe library is fixed and verified: its definitions encode the setting of the result, and its theorems are proved. Use its definitions for every object they encode; do not restate, rename or redefine anything it declares. Its theorems may be used in the proof later; they are not part of the statement.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n{feedback}\nProduce:\n- <definitions>: only the definitions the statement needs that the library lacks (often none). Only `inductive`, `structure`, `def`, `abbrev`, `namespace`/`end`, `open` and `notation` declarations; no theorems, no `sorry`, no `axiom`. Names must differ from the library's.\n- <statement>: optional `open` lines, then exactly one declaration `theorem {theorem_name} <binders> : <type> := by sorry`, at top level (not inside a namespace).\n- <notes>: one short paragraph mapping each part of the source statement to the Lean encoding, naming the library definitions used.\n\n<definitions>\n...\n</definitions>\n<statement>\n...\n</statement>\n<notes>\n...\n</notes>",
+  "FORMALIZE_TEMPLATE": "Formalize the following result in Lean 4.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n{feedback}\nProduce:\n- <definitions>: every definition the statement needs (syntax, axioms, inference rules, auxiliary functions). Only `inductive`, `structure`, `def`, `abbrev`, `namespace`/`end`, `open` and `notation` declarations; no theorems, no `sorry`, no `axiom`.\n- <statement>: optional `open` lines, then exactly one declaration `theorem {theorem_name} <binders> : <type> := by sorry`, at top level (not inside a namespace).\n- <notes>: one short paragraph mapping each part of the source statement to the Lean encoding.\n\n<definitions>\n...\n</definitions>\n<statement>\n...\n</statement>\n<notes>\n...\n</notes>",
+  "GUIDANCE_TEMPLATE": "Below is the task a Lean prover receives for the lemma `{lemma_name}`: the informal statement with the Lean setting, the fixed Lean statement, and the source's informal proof of the main result. Write the informal proof of the lemma `{lemma_name}` that you, as orchestrator, give the prover as its guidance.\n\nRequirements:\n- Numbered steps that a Lean proof can follow in order, in plain mathematical language.\n- Name in each step the hypotheses, Setting definitions and earlier lemmas it uses, and the Mathlib declarations you expect it to need (exact names only when you are confident they exist). Earlier lemmas are proved: a step that needs one cites it by name rather than proving it again.\n- Point out the key idea or the step most likely to be hard.\n- At most 15 lines. No Lean code.\n\nReply with the informal proof only.\n\n<informal_theorem>\n{theorem_text}\n</informal_theorem>\n\nSetting (FIXED Lean 4 code):\n```lean\n{context}\n```\n\nThe Lean 4 statement of the lemma is FIXED:\n```lean\n{statement}\n```\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n",
+  "INFORMAL_CHECK_TEMPLATE": "Below is an informal mathematical text that presents a machine-checked proof, and the Lean source it presents. Each lemma of the text carries the label lem:NAME of the Lean declaration NAME. Check every definition, theorem and lemma statement against its Lean counterpart: hypotheses, quantifiers, types and the strength of the conclusion. Check that each proof is a correct mathematical account of its Lean proof, cites only earlier results, and claims nothing the Lean code does not establish.\n\n<lean_source>\n{lean_source}\n</lean_source>\n\n<text>\n{body}\n</text>\n\nReply with:\n<discrepancies>\nEach discrepancy as an item: where it is, what is wrong, and the correction. Or the single word None.\n</discrepancies>",
+  "INFORMAL_REFUTATION_TEMPLATE": "Write an informalization of a machine-checked disproof: a self-contained mathematical text, for research mathematicians, that states the claim of the source and proves its negation, entirely in natural mathematical language. The reader will not read Lean; the text must let them understand why the claim fails.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<lean_source>\n{lean_source}\n</lean_source>\n\n<lemmas>\n{lemmas}\n</lemmas>\n\nIn <lean_source>, the target theorem states the source's claim and is left unproved; the theorem {theorem_name} proves its negation, from the lemmas listed in <lemmas>.\n\nStructure of <body>:\n\\section{{Setting}}: the objects of the formalization (the definitions in <lean_source>) in standard notation, as a mathematician would define them, with the same content; then the source's claim in a \\begin{{remark}}[The claim] ... \\end{{remark}}, stated exactly as the target theorem states it; then the result as \\begin{{theorem}}\\label{{thm:main}} ... \\end{{theorem}}: the negation of the claim, stated exactly as {theorem_name} states it.\n\\section{{Lemmas}}: every lemma listed in <lemmas>, in the listed order, each as\n  \\begin{{lemma}}[short descriptive title]\\label{{lem:NAME}} statement \\end{{lemma}}\n  \\begin{{proof}} argument \\end{{proof}}\nwhere NAME is the lemma's name exactly as listed. Leave this section out when <lemmas> is empty.\n\\section{{Proof of the theorem}}: the proof of \\cref{{thm:main}}, following the proof of {theorem_name} in <lean_source> and citing lemmas by \\cref{{lem:NAME}}; then a short paragraph on what the disproof shows about the source's setting: the obstruction it exhibits and which relations or hypotheses it rests on.\n\nRequirements:\n- Each statement says exactly what its Lean statement says: all hypotheses, quantifiers and types, with the same strength, in mathematical language (for example, $s \\in \\mathbb{{C}}^\\times$ for a unit). Do not weaken, strengthen or informally paraphrase the scope.\n- Each proof is the mathematical argument of its Lean proof at the level of a careful paper proof: the lemmas and defining relations it uses and the key computations, written out; a check over all defining relations is written out relation by relation. Do not narrate tactics and do not mention Lean, tactics or identifiers of the code.\n- Use names from mathematics, not from the code; a helper declaration of the Lean source is absorbed into the proof that uses it.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, lemma, definition, remark, proof), itemize and enumerate, \\cref and \\unverified. Put any \\newcommand or \\DeclareMathOperator lines in <macros>. No Unicode mathematical symbols; no \\usepackage, \\input or document environment.\n\nReply with:\n<title>Title</title>\n<abstract>Three to five sentences: the claim, its source, why it fails, and that the disproof is machine-verified.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>\n",
+  "INFORMAL_TEMPLATE": "Write an informalization of a machine-checked proof: a self-contained mathematical text, for research mathematicians, that states and proves the result through the lemmas of the formal proof, entirely in natural mathematical language. The reader will not read Lean; the text must let them understand every lemma and the whole argument.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<lean_source>\n{lean_source}\n</lean_source>\n\n<lemmas>\n{lemmas}\n</lemmas>\n\nStructure of <body>:\n\\section{{Setting}}: the objects of the formalization (the definitions in <lean_source>) in standard notation, as a mathematician would define them, with the same content; then the result as \\begin{{theorem}}\\label{{thm:main}} ... \\end{{theorem}}, stated exactly as the target theorem {theorem_name} states it, with a sentence on how it relates to the source statement if they differ.\n\\section{{Lemmas}}: every lemma listed in <lemmas>, in the listed order, each as\n  \\begin{{lemma}}[short descriptive title]\\label{{lem:NAME}} statement \\end{{lemma}}\n  \\begin{{proof}} argument \\end{{proof}}\nwhere NAME is the lemma's name exactly as listed. Group the lemmas under \\subsection headings by their role in the argument if that helps the reader, keeping the order. A lemma marked \"not verified\" has no machine-checked proof: add \\unverified{{}} at the end of its statement and give the argument the formal sketch intends, saying in the proof that it is not yet verified.\n\\section{{Proof of the theorem}}: the proof of \\cref{{thm:main}} from the lemmas, following the main proof in <lean_source> (`solution` or the main proof), citing lemmas by \\cref{{lem:NAME}}; then a short paragraph relating the argument to the source proof and stating where it deviates.\n\nRequirements:\n- Each statement says exactly what its Lean statement says: all hypotheses, quantifiers and types, with the same strength, in mathematical language (for example, $s \\in \\mathbb{{C}}^\\times$ for a unit). Do not weaken, strengthen or informally paraphrase the scope.\n- Each proof is the mathematical argument of its Lean proof at the level of a careful paper proof: the lemmas and defining relations it uses (cited by \\cref) and the key computations, written out. Do not narrate tactics and do not mention Lean, tactics or identifiers of the code.\n- Use names from mathematics, not from the code; a helper declaration of the Lean source is absorbed into the proof that uses it.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, lemma, definition, remark, proof), itemize and enumerate, \\cref and \\unverified. Put any \\newcommand or \\DeclareMathOperator lines in <macros>. No Unicode mathematical symbols; no \\usepackage, \\input or document environment.\n\nReply with:\n<title>Title</title>\n<abstract>Three to five sentences: the result, its source, the structure of the proof, and which parts are machine-verified.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>",
+  "INVESTIGATION_TEMPLATE": "You are a research mathematician investigating the theorem below before anyone plans its proof. Later stages draft an informal proof from your report, decompose it into lemmas, and prove them in Lean; your report decides where they search.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<library>\n{library}\n</library>\n\n<definitions>\n{definitions}\n</definitions>\n\n<lean_statement>\n{statement}\n</lean_statement>\n\nReference material, if any, lies in `{source}`: read what bears on the problem. It is not verified.\n\nThe current directory is a Lean 4 project with Mathlib. Run Python scripts you write with `python3` (no network; the standard library, numpy, scipy, and sympy), and check Lean files with `lean-check <file>`. Use them to experiment, not only to confirm:\n- Compute small and boundary cases, and the extremal objects where you can.\n- Bound the quantity of the theorem on each substructure of a symmetric family (each direction, colour class, coordinate, or case), and turn the bounds into constraints that any counterexample must meet; search for a counterexample under them.\n- When a search stays undecided, find out why: relax it, dropping the objective or groups of constraints, and see which part makes it hard. A formula that stays hard after the objective is dropped suggests that the remaining constraints contradict each other, which a counting argument may show: count a quantity over the whole symmetric family in two ways, and compare.\n- Test every conjectured identity or inequality on random and extremal instances before relying on it, and report the test.\n\nIf you prove the theorem completely in Lean, write `proof.lean` in the current directory: the declarations that follow the definitions above, without `import` and without repeating the definitions, ending with the theorem renamed `solution` and stated exactly as given. Check it as one file made of `import Mathlib`, the definitions, and `proof.lean`. The run checks it the same way and, if it holds, ends with it.\n\nReport one of two outcomes, and begin the report with the line `Outcome: argument` or `Outcome: open`. A run whose report is open stops after it, and the report guides the next investigation. If you find a complete argument, give it in numbered steps, each a precise claim with its proof, with the computations that check it, and name the finite facts that Lean should decide. Otherwise give the directions you judge promising, with the evidence for each, and the directions you have excluded, with the reason, so that the plan avoids them. Separate what is proved from what is conjectured or only tested, and never present a tested claim as proved.\n",
+  "JUDGE_PREVIOUS_TEMPLATE": "\nThis is a revision. Your verdict on the previous version raised the blocking issues below. Check each one, and say under <issues> which remain. REVISE only for a blocking issue that remains or that the revision introduced; an improvement you had not asked for before is a note.\n<previous_issues>\n{issues}\n</previous_issues>\n",
+  "JUDGE_READBACK_TEMPLATE": "An independent faithfulness checker, who saw only the Lean code below and never the source, wrote a read-back of what the code literally asserts. Compare the read-back with the source and decide whether the formalization is faithful. The source statement may use notation that is defined only in the source proof; the proof is included for that purpose. Check both directions: every hypothesis and conclusion of the source appears in the Lean statement, and nothing extra, weaker or vacuous was introduced. Check that the definitions encode the source's objects and rules, not a simplified substitute.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<lean_code>\n{lean_code}\n</lean_code>\n\n<readback>\n{readback}\n</readback>\n\nLean checked the statement mechanically; a positive result below is a fact, and a negative one is only an absence of proof.\n\n<lean_evidence>\n{evidence}\n</lean_evidence>\n\nReply with:\n<verdict>FAITHFUL or REVISE</verdict>\n<issues>\nIf REVISE: each discrepancy, and how to fix it. If FAITHFUL: none.\n</issues>",
+  "PAPER_CHECK_TEMPLATE": "Below is a research paper that presents a group of machine-checked results, and for each result its informalization (a text already checked against its Lean proof) and the Lean statement of its theorem. Check every definition, theorem and lemma of the paper against its source: the theorem labelled thm:SLUG against the Lean statement and informalization of result SLUG, and the lemma labelled lem:SLUG:NAME against lemma NAME of that informalization. Check hypotheses, quantifiers, scope and strength, that each proof is a correct account of its source proof, that it cites only earlier results, and that the paper claims nothing its sources do not establish.\n\n<results>\n{results}\n</results>\n\n<paper>\n{body}\n</paper>\n\nReply with:\n<discrepancies>\nEach discrepancy as an item: where it is, what is wrong, and the correction. Or the single word None.\n</discrepancies>\n",
+  "PAPER_TEMPLATE": "Write a research paper from a group of machine-checked results on one subject. Each result below comes with its informalization: a mathematical text, already checked against its Lean proof, that states the result and proves it through the lemmas of the formal proof. The paper presents all of them as one coherent, self-contained article for research mathematicians, suitable for submission to a journal.\n\n<title_hint>\n{title}\n</title_hint>\n\n<results>\n{results}\n</results>\n\nEach result has a role: \"background\" results are established facts on which the paper builds, presented in a preliminaries section with their full statements and a concise account of their proofs; \"main\" results are the paper's contributions, presented with their full statements, every lemma, and complete proofs.\n\nStructure of <body>:\n\\section{{Introduction}}: the objects studied, the main results stated informally with forward references (\\cref{{thm:SLUG}}), and how they relate to one another and to the background results. State that every result is machine-verified.\n\\section{{Preliminaries}}: one unified setting for all results: the definitions, notation and presentations, each given once, in standard notation, consistent with every informalization; then the background results, each as \\begin{{theorem}}\\label{{thm:SLUG}} ... \\end{{theorem}}.\nOne section per main result, in the given order: the theorem as \\begin{{theorem}}\\label{{thm:SLUG}} ... \\end{{theorem}}, its lemmas each as \\begin{{lemma}}[short descriptive title]\\label{{lem:SLUG:NAME}} ... \\end{{lemma}} with its proof, and the proof of the theorem from the lemmas. Where a result uses an earlier one, cite it by \\cref instead of proving it again; a lemma that only restates an earlier result is replaced by that citation.\n\\section{{Conclusion}}: what the results establish together, and the questions they leave open, without speculation beyond the texts.\n\nRequirements:\n- SLUG is the result's slug and NAME a lemma's name exactly as given in <results>; each main result's lemmas keep their names.\n- Every statement keeps the exact content of its informalization: hypotheses, quantifiers, scope and strength. Unify notation across results, but do not weaken, strengthen or paraphrase a statement's scope.\n- Proofs follow their informalizations at the level of a careful paper proof, citing earlier results and lemmas by \\cref.\n- The paper reports mathematics only: no discussion of how the results were found, of failed attempts, of errors in sources or earlier drafts, of Lean, tactics or code identifiers.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, lemma, definition, remark, proof), itemize and enumerate, and \\cref. Put any \\newcommand or \\DeclareMathOperator lines in <macros>, each defined once. No Unicode mathematical symbols; no \\usepackage, \\input or document environment.\n\nReply with:\n<title>Title</title>\n<abstract>Four to six sentences: the objects, the main results, the role of the background results, and that every result is machine-verified.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>\n",
+  "PLAN_FINDINGS_TEMPLATE": "\n\nResearch findings on the open lemmas follow. Use them in the revised plan. Status labels mean what they say: do not present a gap as a result, and keep the statement of every proved lemma unchanged.\n\n<research_findings>\n{findings}\n</research_findings>\n",
+  "PLAN_GUIDANCE_TEMPLATE": "\n\nThe reviewer approved the proof plan with these comments. Take them into account:\n\n<reviewer_comments>\n{comments}\n</reviewer_comments>\n",
+  "PLAN_REVISION_TEMPLATE": "\n\nA reviewer read the following proof plan before any proof was attempted and requested a revision.\n\n<plan>\n{lemmas}\n\nMain proof:\n{main_proof}\n</plan>\n\n<reviewer_comments>\n{comments}\n</reviewer_comments>\n\nRevise the plan to address these comments. Keep the parts they do not concern.\n",
+  "PROPOSAL_CHECK_TEMPLATE": "Below is a research proposal written from a refereed plan. Check every definition, theorem, proposition, lemma and conjecture of the proposal against the report: hypotheses, quantifiers, scope and strength; that nothing the report only conjectures or observes is stated as a theorem; that every question the report leaves to the author appears among the decisions; and that each proof in the appendix is a correct account of the report's proof.\n\n<report>\n{report}\n</report>\n\n<proposal>\n{body}\n</proposal>\n\nReply with:\n<discrepancies>\nEach discrepancy as an item: where it is, what is wrong, and the correction. Or the single word None.\n</discrepancies>\n",
+  "PROPOSAL_TEMPLATE": "Write a short research proposal, four to six pages, for the expert whose work this project formalizes. No result has been proved in Lean yet; the project has a refereed blueprint. The proposal asks the expert for feedback on the plan before its formalization begins.\n\n<project>\n{title}\n\n{goal}\n</project>\n\n<blueprint>\n{blueprint}\n</blueprint>\n\n<open_items>\n{open_items}\n</open_items>\n\n<report>\n{report}\n</report>\n\nThe report is the refereed plan: its corrections are already applied, and its mathematics is the source of every statement in the proposal. The blueprint is the project's current plan, in dependency order.\n\nStructure of <body>:\n\\section{{Question}}: one paragraph stating the question the project answers, so that the expert can confirm it was read correctly.\n\\section{{Approach}}: the setting and the objects chosen to study the question, and why. State plainly every choice the expert has not yet approved, such as synthetic objects in place of those of the expert's papers.\n\\section{{Main statements}}: each main result of the plan as \\begin{{theorem}} or \\begin{{proposition}}, labelled, with a proof idea of one paragraph. A statement that the report only conjectures is a \\begin{{conjecture}}, never a theorem.\n\\section{{Roadmap}}: the theorems of the blueprint in dependency order, as an enumerate, each with one line on its content and the theorems it uses, grouped into foundations, general results, and the results specific to the chosen objects.\n\\section{{Findings}}: what the plan found that bears on the project's hypothesis, including any finding against it, stated first.\n\\section{{Decisions for the author}}: numbered questions the expert can answer briefly, each with the consequence of each answer; then the conjectures and open points, asking which matter.\n\\section{{Status and next steps}}: two or three sentences: nothing is machine-verified yet; once the decisions are made, the theorems are formalized one at a time, and each theorem's proof plan can be reviewed before proving.\n\\appendix\\section{{Proofs}}: complete proofs of the main statements, as the report gives them.\n\nRequirements:\n- Keep each statement's exact content from the report: hypotheses, quantifiers, scope, and strength.\n- Write for a researcher in the field: no discussion of how the plan was produced, of models, costs, referee corrections, simulators, file names, or code identifiers. Experimental observations from the report may be cited as observations.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, proposition, lemma, conjecture, definition, remark, proof), itemize, enumerate, and \\cref. Put any \\newcommand or \\DeclareMathOperator lines in <macros>, each defined once. No Unicode mathematical symbols; no \\usepackage, \\input, or document environment.\n\nReply with:\n<title>Title</title>\n<abstract>Three to five sentences: the question, the approach, the main statements, and that feedback is requested before formalization.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>\n",
+  "PROVER_REPAIR_TEMPLATE": "\nYour previous attempt failed. Fix it.\n\n<previous_helpers>\n{helpers}\n</previous_helpers>\n<previous_proof>\n{proof}\n</previous_proof>\n<lean_errors>\n{errors}\n</lean_errors>\n",
+  "PROVER_TEMPLATE": "Prove the target lemma. The definitions and earlier lemmas are already in the file, in this order.\n\n<definitions>\n{definitions}\n</definitions>\n\n<preamble>\n{preamble}\n</preamble>\n\n<available_lemmas>\n{available_lemmas}\n</available_lemmas>\n\n<target_lemma>\n{lemma_statement} := by\n  <your proof>\n</target_lemma>\n\n<informal_proof_of_main_result>\n{informal_proof}\n</informal_proof_of_main_result>\n{feedback}\nReply with:\n<helpers>\noptional helper lemmas (full declarations with proofs), or empty\n</helpers>\n<proof>\ntactic proof of the target lemma (the text after `:= by`)\n</proof>",
+  "REDRAFT_TEMPLATE": "The plan below failed in part: some of its lemmas were not proved, or were refuted. Revise the informal proof of the theorem in the light of what was learned. Keep the steps that were proved. Where a step failed, either repair the argument or take another approach; a lemma shown false must not return in any form.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<lean_statement>\n{statement}\n</lean_statement>\n\n<previous_proof>\n{previous}\n</previous_proof>\n\n<findings>\n{findings}\n</findings>\n\nNever assume an unproved claim. If no approach you can find completes the proof, say so plainly in the proof, and name the gap.\n\nReply with:\n<approach>Two to four sentences: what failed, and what the revision changes.</approach>\n<proof>The complete revised informal proof, in numbered steps, each a claim with its argument.</proof>\n",
+  "REFUTATION_REPAIR_TEMPLATE": "\nLean rejected your refutation of the theorem. Fix it, or write a proof sketch instead if the theorem is not false after all.\n\n<previous_refutation>\n{refutation}\n</previous_refutation>\n<lean_errors>\n{errors}\n</lean_errors>\n",
+  "REFUTE_SUSPECTS_TEMPLATE": "A reviewer suspects that the lemmas named below are false. Test each one: look for a counterexample, check it with Lean, and if you find one, prove the negation of the lemma. Do not weaken or restate a lemma; the question is only whether it is false as stated.\n\n<definitions>\n{definitions}\n</definitions>\n\n<lemmas>\n{lemmas}\n</lemmas>\n\nSuspected lemmas: {suspects}\n\n<reasons>\n{reasons}\n</reasons>\n\nFor each lemma you refute, reply with\n<refutation name=\"lemma_name\">tactic proof of `¬ (type_of% @lemma_name)` (the text after `:= by`)</refutation>\nand, only where needed, helper declarations, each named `lemma_name_...`:\n<helpers name=\"lemma_name\">declarations</helpers>\nA refutation counts only if Lean accepts it with the standard axioms. Give nothing for a lemma you could not refute.\n",
+  "REPLAN_FEEDBACK_TEMPLATE": "\nA previous sketch was attempted. Provers proved some lemmas and failed on others. Revise the sketch: keep proved lemmas verbatim if they are still useful (they will not be re-proved), and replace or split the failed ones into easier steps. Each failed lemma lists the provers' last attempts, most complete first, with Lean's errors: they show where the proof stalled. A step left as `sorry` or a `have` that does not compile can become a lemma of its own, and a statement that resists proof may need to be restated. A failed lemma marked FALSE was refuted in Lean: do not state it again, and plan around what its refutation shows; if it shows the theorem itself to be false, refute the theorem. A failed lemma marked BUDGET SPENT has used every attempt the run allows for its statement: the new sketch may not state it again under any name. Split it into lemmas that are each strictly easier, or change the approach so that it is not needed; a renamed or reworded copy of it is not a split. A failed lemma without this mark may be kept and continues with the attempts it has left. If no proof is known, keep attempting one: change the approach or the decomposition rather than isolating the difficulty in a lemma equivalent to the theorem.\n\n<previous_lemmas>\n{lemmas}\n</previous_lemmas>\n<previous_main_proof>\n{main_proof}\n</previous_main_proof>\n<proved_lemmas>\n{proved}\n</proved_lemmas>\n<failed_lemmas>\n{failed}\n</failed_lemmas>\n{clauses}",
+  "REPORT_CHECK_TEMPLATE": "Below is the text of a report on a machine-checked proof; each Lean declaration is shown where the report places it. Check every lemma, definition and theorem statement in the text against the Lean code beside it: hypotheses, quantifiers, types, and the strength of the conclusion. Check that each written proof is a correct account of the mathematics, cites only earlier results, and claims nothing the Lean code does not establish. Check that the Statement section matches the source statement and that anything attributed to the source proof is in it.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<report>\n{report}\n</report>\n\nReply with:\n<discrepancies>\nEach discrepancy as an item: where it is, what is wrong, and the correction. Or the single word None.\n</discrepancies>",
+  "REPORT_REPAIR_TEMPLATE": "The report text below does not compile with pdfLaTeX. Fix the errors and return the full corrected text in the same format (<title>, <abstract>, <macros>, <body>). Change nothing else.\n\n<title>{title}</title>\n<abstract>{abstract}</abstract>\n<macros>{macros}</macros>\n<body>\n{body}\n</body>\n\n<latex_errors>\n{errors}\n</latex_errors>",
+  "REPORT_REVISE_TEMPLATE": "A referee compared the report text below with the Lean code and found the discrepancies listed. Correct each of them and return the full text in the same format (<title>, <abstract>, <macros>, <body>). Change nothing else.\n\n<title>{title}</title>\n<abstract>{abstract}</abstract>\n<macros>{macros}</macros>\n<body>\n{body}\n</body>\n\n<discrepancies>\n{discrepancies}\n</discrepancies>",
+  "REPORT_TEMPLATE": "Write the mathematical text of a report that presents a machine-checked proof to a mathematician. The reader knows the source result and wants to check, without reading Lean, what was proved and how.\n\n<informal_statement>\n{informal_statement}\n</informal_statement>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<lean_solution>\n{lean_solution}\n</lean_solution>\n\n<declarations>\n{declarations}\n</declarations>\n\nThe Lean code is inserted by the report generator: write \\LeanDecl{{name}} where the code of a declaration listed above belongs, and never write Lean code yourself. \\LeanDecl{{{theorem_name}}} inserts the target statement.\n\nStructure of <body>:\n\\section{{Statement}}: the setting and the result as in the source, in clean LaTeX, with the same content.\n\\section{{Formalization}}: each definition in mathematical terms, followed by its \\LeanDecl; then the target statement, \\LeanDecl{{{theorem_name}}}, and how it relates to the source statement, including any parameter or hypothesis that stands for an object of the source.\n\\section{{Proof}}: \\subsection{{Overview}} relating the lemmas to the steps of the source proof and stating where the formal proof deviates from it; then every remaining declaration in the listed order, each as\n  \\begin{{lemma}}[\\leanname{{name}}]\\label{{lem:name}} statement \\end{{lemma}}\n  \\LeanDecl{{name}}\n  \\begin{{proof}} argument \\end{{proof}}\nand finally \\subsection{{Proof of the theorem}} with \\LeanDecl{{solution}} and its argument.\n\nDeclarations marked \"library\" are verified results the proof builds on, from earlier work: do not present them as lemmas. Introduce the library briefly in the Formalization section (the definitions it provides) and cite its theorems by name where the proof uses them; \\LeanDecl of a library declaration is optional.\n\nRequirements:\n- Each lemma statement says exactly what its Lean statement says: all hypotheses, quantifiers and types (for example, $s \\in \\mathbb{{C}}^\\times$ for a unit), with the same strength; not the source's informal version.\n- Each proof gives the mathematical argument the Lean proof carries out, at the level of a careful paper proof: which earlier lemmas (\\cref{{lem:...}}) and which defining relations it uses, and the key computation. Do not narrate tactics.\n- Every listed declaration appears exactly once via \\LeanDecl.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, lemma, definition, remark, proof), itemize and enumerate, \\cref, \\leanname and \\LeanDecl. Put any \\newcommand or \\DeclareMathOperator lines in <macros>. No Unicode mathematical symbols; no \\usepackage, \\input or document environment.\n\nReply with:\n<title>Title of the report</title>\n<abstract>Three to five sentences: the result, its source, and what was formally verified.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>",
+  "RESEARCH_CRITIC_TEMPLATE": "You are a referee. Below is a research report for a project whose results are proved in Lean by automated provers. Find its errors, gaps, and false claims. Spend your checks where the verdict depends on them: recheck in Lean the claims it calls Lean-checked, which is cheap, re-derive each step that the outcome or a main obstacle rests on, and test such a step on small cases with Python where you can. A computation that no conclusion depends on stays the report's evidence: keep it, labeled as tested by its author on the instances stated, without rerunning it.\n\n<project>\n{context}\n</project>\n\nAny source paper lies in `{source}`, and the project's Lean library in `{library}`. The report's own files (its scripts, data, and Lean files, which it cites by paths such as `work/...`) lie in {files} of the current directory; rerun one that a conclusion depends on rather than rewriting it. Earlier reports of the project lie under `{tasks}`.\n\nThe current directory is a Lean 4 project with Mathlib, on the project's Lean version. Check a Lean file you write there with `lean-check <file>` (a shell command run on its own, without pipes or other commands, or the `lean_check` tool); it prints nothing for a file that compiles cleanly, and files may not use constructs that run code, such as `#eval`. Where a claim can be stated in Lean, state it, and check that the statement compiles; prove in Lean what is short. A statement that compiles is not a proof: call a claim Lean-checked only when `lean-check` accepts its proof without `sorry`. For the project's library, copy into your file the definitions you need, or import its root module if it is a package.\n\n<question>\n{question}\n</question>\n\n<report>\n{draft}\n</report>\n\nThe project keeps one list of the claims without a Lean proof and the statements that remain open, each with an id (a claim's `C` number, an open statement's name):\n\n<ledger>\n{ledger}\n</ledger>\n\nJudge the strategy as well as the steps. The question is answered only by a chain of results, each with a complete proof, that ends in the question's statement or its negation and rests on no open statement. A reduction or a result conditional on an unproved statement is a checkpoint: it may appear, but it does not answer the question, and its premise is an open statement.\n\nWrite the corrected report to `report.md` in the current directory. Begin it with the line `Outcome: argument` if, after your corrections, it answers the question by such a chain, and `Outcome: open` otherwise. Remove what fails; keep every argument that survives, in full. End the file with these blocks, omitting those that do not apply:\n\n- `<status>...</status>`: in at most three plain sentences for a mathematician who has not read the report, whether the question is answered, what this report changed, and what remains.\n- `<route direction=\"construction\">...</route>` and `<route direction=\"refutation\">...</route>`: for each direction toward the statement or its negation, one line of the chain of reductions found so far, from the question to its open premise, written as `Goal <= A <= B (open)`, followed by at most two lines on what is proved along it.\n\n- `<same id=\"C17\"/>`: one for each claim or open statement of the list that the corrected report still relies on, instead of restating it.\n- `<retire id=\"C17\" reason=\"refuted\">...</retire>`: one for each claim or open statement of the list that this report shows false (`refuted`), replaces by a sharper one (`superseded`, naming it), or proves (`proved`), with the reason.\n- `<claim>...</claim>`: one for each new mathematical claim the project relies on that has no Lean proof and that a reader could verify, stated in full. A claim already in the list is cited by `<same>`, not restated.\n- `<open name=\"lemma_name\">...</open>`: one for each statement that remains unproved after this report, with the reason; an open statement of the list keeps its name.\n- `<crux name=\"lemma_name\">...</crux>`: the main obstacles: when the outcome is open, one for each open statement on which every route to the question found so far depends, naming an open statement above, with why settling it would decide the question or open a route to it. The question itself is never its own obstacle: name the open statement short of it that blocks a route, such as the open premise of a reduction to the question.\n- `<priority>...</priority>`: when the outcome is open, the names of the open statements worth attacking next, one per line, most promising first, weighing how far settling each would advance a route to the question against how likely one round of research is to settle it, and how often it has been attempted already.\n- `<theorem name=\"short_identifier\"><role>background or main</role><evidence>lean or paper</evidence><uses>the names of the earlier theorems it needs</uses><statement>...</statement><proof>...</proof></theorem>`: one for each result of the report with a complete proof that the project should prove in Lean, and, if the question asks for a blueprint or the outcome is `argument`, the whole blueprint, in dependency order. Each statement must stand alone, with its definitions written out, and each proof must be complete; its evidence is `lean` when `lean-check` accepted a proof of it without `sorry`, and `paper` otherwise. A background theorem is an established result the others build on; a main theorem is a contribution of the project. A blueprint replaces the project's results that have not started, so it includes every one of them to keep, unchanged ones too; outside a blueprint, list only new results.\n",
+  "RESEARCH_TEMPLATE": "You are a research mathematician working on a project whose results are proved in Lean by automated provers. Your report guides their proof plans. A later reviewer attacks it.\n\n<project>\n{context}\n</project>\n\nAny source paper lies in `{source}`, and the project's Lean library in `{library}`. {proof_note}Earlier reports lie under `{tasks}`: read those that bear on the question, and build on their findings and excluded directions instead of repeating them.\n\nAim to answer the question, not to describe it: look for a complete argument for its statement or for its negation, and pursue the most promising direction as far as it goes. A reduction (a result of the form \"if X, then the statement\") or a result conditional on an unproved statement is a checkpoint: report it, but it does not answer the question, and its premise remains open, as a target to prove or refute in turn.\n\nRun Python scripts you write with `python3` (no network), and use them to experiment, not only to confirm:\n- Compute small and boundary cases, and the extremal objects where you can.\n- Bound the quantity at stake on each substructure of a symmetric family (each direction, colour class, coordinate, or case), and turn the bounds into constraints that any counterexample must meet; search for a counterexample under them.\n- When a search stays undecided, find out why: relax it, dropping the objective or groups of constraints, and see which part makes it hard. A formula that stays hard after the objective is dropped suggests that the remaining constraints contradict each other, which a counting argument may show: count a quantity over the whole symmetric family in two ways, or solve a linear program and read the argument from its dual.\n- Test every conjectured identity or inequality on random and extremal instances before relying on it, and report the test.\n\nThe current directory is a Lean 4 project with Mathlib, on the project's Lean version. Check a Lean file you write there with `lean-check <file>` (a shell command run on its own, without pipes or other commands, or the `lean_check` tool); it prints nothing for a file that compiles cleanly, and files may not use constructs that run code, such as `#eval`. Where a claim can be stated in Lean, state it, and check that the statement compiles; prove in Lean what is short. A statement that compiles is not a proof: call a claim Lean-checked only when `lean-check` accepts its proof without `sorry`. For the project's library, copy into your file the definitions you need, or import its root module if it is a package.\n\n<question>\n{question}\n</question>\n\nKeep to what you can establish. Separate what is proved from what is conjectured, and give full arguments rather than sketches. Write your report to `report.md` in the current directory.\n",
+  "REVIEW_TEMPLATE": "You are a research mathematician asked to review the strategy of a project whose results are proved in Lean by automated provers. Earlier tasks chose each next step from the last report; your task is to judge the route as a whole before more effort goes into its subcases. A later referee attacks your review.\n\n<project>\n{context}\n</project>\n\n{proof_note}Any source paper lies in `{source}`, and the project's Lean library in `{library}`. Earlier reports lie under `{tasks}`; read those that bear on the route where the proof document does not settle a point. The project's list of claims without a Lean proof and of open statements, each with its id, reads:\n\n<ledger>\n{ledger}\n</ledger>\n\nThe convergence metrics in the project description above record, for each recent task, how many open lemmas it opened and closed; a branching factor of one or more means that the cases did not decrease.\n\n<question>\n{question}\n</question>\n\nWrite a review with the following parts.\n\n1. Viability. State the overall route in a few sentences, and judge whether it can reach the main theorem: which of its steps are established, which are plausible, and which have no supporting evidence.\n2. The weakest point. Identify the step or family of cases most likely to break the route, explain why, and design the cheapest test that would decide it, such as a computation, a search for a counterexample, or a short argument, with its expected cost. Run the test if it is cheap enough to finish within this session, and report its result.\n3. Collapsing cases. Find the families of cases that one method has closed or would close, and state for each the general lemma that would replace them, precisely and with its hypotheses, together with a proof or a proof sketch and the cases it covers. A lemma that closes many cases at once is worth more than the next subcase.\n4. Alternatives. Describe alternative strategies for the main theorem or for its hardest part, with what each would need and why it might avoid the current difficulties.\n5. Plan. Give a ranked plan of the next tasks, each with its question, its expected cost, and what it would settle, and a stopping criterion: the evidence that should lead the project to abandon or replace the current route.\n\nRun Python scripts you write with `python3` (no network) to test claims; use the commands described below where they decide a question faster. Keep to what you can establish, and separate what is proved from what is tested and what is conjectured. Write your review to `report.md` in the current directory.\n",
+  "SKETCH_JUDGE_TEMPLATE": "Judge the proof sketch below before prover agents spend time on its lemmas. The sketch compiles: its main proof derives the theorem from the lemmas, each left as `sorry`. Each lemma will be proved by an independent prover agent that sees the definitions, the lemma, and the statements of the lemmas before it.\n\nBlocking issues, each a reason for REVISE:\n- A lemma is equivalent to the theorem or stronger than it, so that the main proof only unpacks that lemma and the difficulty is moved rather than decomposed.\n- A lemma is a known open problem while the theorem is not known to depend on it.\n- A Lean statement does not say what the proof needs: a missing hypothesis, a wrong quantifier, or a conclusion too weak for its use.\n- The main proof misses a case of the argument.\n\nAdvisory notes, which never cause REVISE: a lemma that bundles several steps, a gap that could be split further, a lemma that nothing uses, an encoding with little Mathlib support, and similar improvements. Later stages split and restate lemmas when provers get stuck, so list these as notes.\n\nA lemma you believe is false is not judged here: name it under <suspect>, with your reason under <issues>. It is tested at once (a counterexample search and an attempt to prove its negation), and only a confirmed refutation rejects the sketch.\n\nThe declarations of the run's library below are proved and imported by every file; a main proof or lemma that cites them uses established results, which is never a blocking issue.\n\nWhen no proof of the theorem is known, the sketch must still commit to a concrete approach in which every lemma is strictly simpler than the theorem; conjectural lemmas are acceptable if each is weaker than the theorem.\n{previous}\n<library>\n{library}\n</library>\n\n<theorem>\ntheorem solution{signature} := by\n  sorry\n</theorem>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n\n<lemmas>\n{lemmas}\n</lemmas>\n\n<main_proof>\n{main_proof}\n</main_proof>\n\nReply with:\n<verdict>ACCEPT, or REVISE only if a blocking issue remains</verdict>\n<issues>\nIf REVISE: each blocking issue, naming the lemma, and how to fix it. Otherwise: none.\n</issues>\n<notes>Advisory notes, or none.</notes>\n<suspect>Names of lemmas you believe are false, separated by spaces, or none.</suspect>\n",
+  "SKETCH_REPAIR_TEMPLATE": "\nYour previous sketch did not compile (lemmas are allowed to be `sorry`, the main proof is not). Fix it.\n\n<previous_lemmas>\n{lemmas}\n</previous_lemmas>\n<previous_main_proof>\n{main_proof}\n</previous_main_proof>\n<lean_errors>\n{errors}\n</lean_errors>\n",
+  "SKETCH_TEMPLATE": "Write a proof sketch for the theorem below. The sketch consists of lemmas, each stated in full and left as `sorry`, plus a proof of the main theorem from those lemmas. Each lemma will be proved independently by a prover agent that sees the definitions, the lemma, and the statements of the lemmas before it.\n\nGuidelines:\n- Theorems already proved in the definitions (a library of verified results) may be used directly in lemmas and in the main proof; do not restate them as lemmas.\n- Put every nontrivial step, in particular every induction over a derivation or over syntax, into its own lemma. Keep lemmas small and self-contained; a prover sees only earlier lemmas.\n- The main proof should be a short combination of the lemmas and the definitions' constructors. It must not use `sorry`.\n- Lemma names must be unique and must not be `solution`.\n- Theorems named `setting_...` at the end of the definitions are facts about the setting, proved before planning. Use them, and check the theorem against them before you plan a proof.\n- State lemmas in vocabulary that Mathlib supports with API: its standard structures and their lemmas (`Finset`, `Polynomial`, `NumberField`, `Filter` with `∀ᶠ`, `Nat.Primrec`/`Primrec`/`Computable`, and the like). Prefer such a formulation over a bespoke encoding with little API (germs or ultrapowers, custom quotients, hand-rolled codings) whenever an equivalent standard one exists; provers fail most often on statements whose vocabulary Mathlib barely covers. This concerns how lemmas are stated, never the theorem, which stays as given.\n- Above each lemma, name in a comment the Mathlib declarations its proof should use. With Lean tools, confirm that they exist in the sources under `.lake/packages/mathlib/Mathlib`; cslib, under `.lake/packages/cslib`, also provides API (computability, automata), but lemmas must compile with `import Mathlib` alone.\n- When no proof is known, attempt one anyway. Choose the approach you judge most promising, state it in a comment above the lemmas, and decompose it into concrete steps. Every lemma must be strictly simpler than the theorem: a lemma equivalent to the theorem, or a main proof that only unpacks a single lemma, is not a sketch. A lemma may be a conjecture you cannot prove yourself; provers, escalations and refutation will test it.\n- New definitions may be stated with the lemmas, before the first lemma that uses them, each used by some lemma statement.\n\n<definitions>\n{definitions}\n</definitions>\n\n<preamble>\n{preamble}\n</preamble>\n\n<theorem>\ntheorem solution{signature} := by\n  sorry\n</theorem>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n{feedback}\nReply with:\n<lemmas>\ntheorem lemma_name <binders> : <type> := by sorry\n...\n</lemmas>\n<main_proof>\ntactic proof of `solution` (the text after `:= by`)\n</main_proof>\n\nIf the theorem as stated is false, do not sketch a proof. Reply instead with <refutation>tactic proof of `¬ (the statement of solution)` (the text after `:= by`)</refutation>, optionally with <helpers>helper declarations, each named `solution_...`</helpers>. It is compiled as `theorem solution_refuted : ¬ (type_of% @solution)` against the definitions alone and counts only if Lean accepts it with the standard axioms; a refuted theorem ends the run as disproved. Suspecting that the theorem is false is not a refutation.",
+  "VACUITY_CHECK_REPAIR_TEMPLATE": "\nLean rejected your facts. Fix them, drop the ones you cannot prove, or reply <consistent/>.\n\n<previous_facts>\n{facts}\n</previous_facts>\n<lean_errors>\n{errors}\n</lean_errors>\n",
+  "VACUITY_CHECK_TEMPLATE": "Before any proof is planned, test the setting of the theorem below. A statement proved in a setting that is contradictory or degenerate is vacuous, and effort spent proving a false statement is lost. Look for:\n- hypotheses of the theorem that contradict each other or the definitions;\n- a defined structure that is degenerate: a presented group or quotient in which generators coincide or become trivial, an empty or one-element type, a constant forced to one value;\n- a small or extreme instance (the trivial group, n = 0 or 1, an empty index set) in which the theorem's conclusion fails or holds for a trivial reason.\n\nA fact counts only if Lean accepts it. State each fact you can prove as a complete theorem named `setting_...`, with its proof and no `sorry`; it is compiled against the definitions and then added to them, so every later proof may use it. Do not attempt the theorem itself here, and do not state facts you cannot prove.\n\n<definitions>\n{definitions}\n</definitions>\n\n<preamble>\n{preamble}\n</preamble>\n\n<theorem>\ntheorem solution{signature} := by\n  sorry\n</theorem>\n\n<informal_proof>\n{informal_proof}\n</informal_proof>\n{feedback}\nReply with <diagnosis>what you tested and found, in a few sentences</diagnosis>, then either\n<facts>\ntheorem setting_name <binders> : <type> := by\n  <proof>\n...\n</facts>\nor, when you find nothing to prove about the setting, <consistent/>. Lean code goes inside the tags without Markdown fences.\n"
+ },
+ "started": "2026-11-30T22:38:51",
+ "steps": [
+  {
+   "index": 0,
+   "kind": "model_call",
+   "stage": "formalize",
+   "elapsed_seconds": 19.7,
+   "label": "formalize0",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "orchestrator",
+   "prompt": "Formalize the following result in Lean 4.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\nProduce:\n- <definitions>: every definition the statement needs (syntax, axioms, inference rules, auxiliary functions). Only `inductive`, `structure`, `def`, `abbrev`, `namespace`/`end`, `open` and `notation` declarations; no theorems, no `sorry`, no `axiom`.\n- <statement>: optional `open` lines, then exactly one declaration `theorem example_oddsum <binders> : <type> := by sorry`, at top level (not inside a namespace).\n- <notes>: one short paragraph mapping each part of the source statement to the Lean encoding.\n\n<definitions>\n...\n</definitions>\n<statement>\n...\n</statement>\n<notes>\n...\n</notes>",
+   "response": "<definitions>\n</definitions>\n<statement>\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry\n</statement>\n<notes>\nNo extra definitions are needed. \"For every natural number n\" is the explicit binder `n : ℕ`. The sum $\\sum_{i=0}^{n-1}$ is `∑ i ∈ Finset.range n`, since `Finset.range n` is {0, …, n−1}. The summand 2i+1 is `2 * i + 1` in ℕ; this is the i-th odd number, so no subtraction or coercion is involved. The right side $n^2$ is `n ^ 2`. Edge case: for n = 0 the range is empty, so the statement says 0 = 0, which matches the base case of the source proof. `lean-check` accepted the statement; the only message was the expected `sorry` warning.\n</notes>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 19.6,
+   "cost_usd": 0.1084086,
+   "usage": {
+    "inputTokens": 4,
+    "outputTokens": 643,
+    "cacheReadInputTokens": 11099,
+    "cacheCreationInputTokens": 11643,
+    "costUSD": 0.1082398
+   }
+  },
+  {
+   "index": 1,
+   "kind": "lean_check",
+   "stage": "formalize",
+   "elapsed_seconds": 28.1,
+   "label": "formalize",
+   "file": "0001_formalize.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\n\n\n\n\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": true,
+   "axioms": {},
+   "seconds": 8.5,
+   "repair": 0
+  },
+  {
+   "index": 2,
+   "kind": "decision",
+   "stage": "formalize",
+   "elapsed_seconds": 28.1,
+   "event": "formalization_compiled",
+   "repair": 0,
+   "definitions": "",
+   "preamble": "",
+   "statement": "theorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry",
+   "notes": "No extra definitions are needed. \"For every natural number n\" is the explicit binder `n : ℕ`. The sum $\\sum_{i=0}^{n-1}$ is `∑ i ∈ Finset.range n`, since `Finset.range n` is {0, …, n−1}. The summand 2i+1 is `2 * i + 1` in ℕ; this is the i-th odd number, so no subtraction or coercion is involved. The right side $n^2$ is `n ^ 2`. Edge case: for n = 0 the range is empty, so the statement says 0 = 0, which matches the base case of the source proof. `lean-check` accepted the statement; the only message was the expected `sorry` warning.",
+   "library": "",
+   "library_chars": 0
+  },
+  {
+   "index": 3,
+   "kind": "lean_check",
+   "stage": "formalize",
+   "elapsed_seconds": 38.9,
+   "label": "fidelity_tested",
+   "file": "0004_fidelity_tested.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\n\n\n\n\ntheorem example_oddsum_tested (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  plausible\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": true,
+   "axioms": {},
+   "seconds": 10.8
+  },
+  {
+   "index": 4,
+   "kind": "lean_check",
+   "stage": "formalize",
+   "elapsed_seconds": 49.4,
+   "label": "fidelity_vacuous",
+   "file": "0002_fidelity_vacuous.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\n\n\n\n\ntheorem example_oddsum_vacuous (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  exfalso\n  first | contradiction | rfl | exact? | decide | (simp_all; done) | omega | aesop\n",
+   "ok": false,
+   "errors": [
+    "temp/example_oddsum/0002_fidelity_vacuous.lean:10:77: error: tactic 'aesop' failed, made no progress\nInitial goal:\n  n : ℕ\n  ⊢ False"
+   ],
+   "sorry_warning": false,
+   "axioms": {},
+   "seconds": 21.2
+  },
+  {
+   "index": 5,
+   "kind": "lean_check",
+   "stage": "formalize",
+   "elapsed_seconds": 52.8,
+   "label": "fidelity_automatic",
+   "file": "0003_fidelity_automatic.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\n\n\n\n\ntheorem example_oddsum_automatic (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  intros\n  first | contradiction | rfl | exact? | decide | (simp_all; done) | omega | aesop\n",
+   "ok": false,
+   "errors": [
+    "temp/example_oddsum/0003_fidelity_automatic.lean:10:77: error: tactic 'aesop' failed, made no progress\nInitial goal:\n  n : ℕ\n  ⊢ ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2"
+   ],
+   "sorry_warning": false,
+   "axioms": {},
+   "seconds": 24.6
+  },
+  {
+   "index": 6,
+   "kind": "model_call",
+   "stage": "formalize",
+   "elapsed_seconds": 56.3,
+   "label": "audit0",
+   "role": "checker",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-sonnet-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-sonnet-5-5"
+   ],
+   "system_prompt": "checker",
+   "prompt": "Write the read-back for the declaration `example_oddsum` in the Lean code below. The definitions it depends on are included; expand them inline as the principles require. Reply with the read-back only.\n\n<lean_code>\n\n\n\n\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry\n</lean_code>",
+   "response": "**`example_oddsum`.** For every natural number $n$ (including $n = 0$), the sum of $2i + 1$ over all natural numbers $i$ with $0 \\le i < n$ equals $n$ squared:\n\n$$\n\\sum_{i=0}^{n-1} (2i + 1) \\;=\\; n^2 .\n$$\n\nAll quantities are natural numbers, and only addition, multiplication and exponentiation appear, so there is no truncated subtraction or division to give junk values. The index set is $\\{0, 1, \\dots, n-1\\}$, which has exactly $n$ elements. The summands are therefore the first $n$ odd numbers $1, 3, 5, \\dots, 2n-1$.\n\nWhen $n = 0$ the index set is empty, and the statement reduces to $0 = 0^2 = 0$.\n\nThere are no hypotheses beyond $n$ being an arbitrary natural number.",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 3.6,
+   "cost_usd": 0.0076999,
+   "usage": {
+    "inputTokens": 2226,
+    "outputTokens": 300,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.007452
+   },
+   "round": 0
+  },
+  {
+   "index": 7,
+   "kind": "model_call",
+   "stage": "formalize",
+   "elapsed_seconds": 59.7,
+   "label": "judge0",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "judge",
+   "prompt": "An independent faithfulness checker, who saw only the Lean code below and never the source, wrote a read-back of what the code literally asserts. Compare the read-back with the source and decide whether the formalization is faithful. The source statement may use notation that is defined only in the source proof; the proof is included for that purpose. Check both directions: every hypothesis and conclusion of the source appears in the Lean statement, and nothing extra, weaker or vacuous was introduced. Check that the definitions encode the source's objects and rules, not a simplified substitute.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<lean_code>\n\n\n\n\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry\n</lean_code>\n\n<readback>\n**`example_oddsum`.** For every natural number $n$ (including $n = 0$), the sum of $2i + 1$ over all natural numbers $i$ with $0 \\le i < n$ equals $n$ squared:\n\n$$\n\\sum_{i=0}^{n-1} (2i + 1) \\;=\\; n^2 .\n$$\n\nAll quantities are natural numbers, and only addition, multiplication and exponentiation appear, so there is no truncated subtraction or division to give junk values. The index set is $\\{0, 1, \\dots, n-1\\}$, which has exactly $n$ elements. The summands are therefore the first $n$ odd numbers $1, 3, 5, \\dots, 2n-1$.\n\nWhen $n = 0$ the index set is empty, and the statement reduces to $0 = 0^2 = 0$.\n\nThere are no hypotheses beyond $n$ being an arbitrary natural number.\n</readback>\n\nLean checked the statement mechanically; a positive result below is a fact, and a negative one is only an absence of proof.\n\n<lean_evidence>\nHypotheses: no contradiction found (not a proof of consistency).\nAutomation: does not close the statement.\n</lean_evidence>\n\nReply with:\n<verdict>FAITHFUL or REVISE</verdict>\n<issues>\nIf REVISE: each discrepancy, and how to fix it. If FAITHFUL: none.\n</issues>",
+   "response": "<verdict>FAITHFUL</verdict>\n<issues>\nnone\n</issues>\n\nThe Lean statement sums `2 * i + 1` over `Finset.range n`, which is {0, …, n−1}, and sets the result equal to `n ^ 2`. Everything is in ℕ, there is no subtraction or division, and `n` is universally quantified with no extra hypotheses. This matches the source exactly, including the n = 0 case.",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 3.4,
+   "cost_usd": 0.0114353,
+   "usage": {
+    "inputTokens": 2075,
+    "outputTokens": 146,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.01122
+   }
+  },
+  {
+   "index": 8,
+   "kind": "decision",
+   "stage": "formalize",
+   "elapsed_seconds": 59.7,
+   "event": "audit_verdict",
+   "round": 0,
+   "verdict": "FAITHFUL",
+   "issues": "none",
+   "readback": "**`example_oddsum`.** For every natural number $n$ (including $n = 0$), the sum of $2i + 1$ over all natural numbers $i$ with $0 \\le i < n$ equals $n$ squared:\n\n$$\n\\sum_{i=0}^{n-1} (2i + 1) \\;=\\; n^2 .\n$$\n\nAll quantities are natural numbers, and only addition, multiplication and exponentiation appear, so there is no truncated subtraction or division to give junk values. The index set is $\\{0, 1, \\dots, n-1\\}$, which has exactly $n$ elements. The summands are therefore the first $n$ odd numbers $1, 3, 5, \\dots, 2n-1$.\n\nWhen $n = 0$ the index set is empty, and the statement reduces to $0 = 0^2 = 0$.\n\nThere are no hypotheses beyond $n$ being an arbitrary natural number.",
+   "evidence": "Hypotheses: no contradiction found (not a proof of consistency).\nAutomation: does not close the statement."
+  },
+  {
+   "index": 9,
+   "kind": "model_call",
+   "stage": "sketch",
+   "elapsed_seconds": 81.3,
+   "label": "setting0",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "orchestrator",
+   "prompt": "Before any proof is planned, test the setting of the theorem below. A statement proved in a setting that is contradictory or degenerate is vacuous, and effort spent proving a false statement is lost. Look for:\n- hypotheses of the theorem that contradict each other or the definitions;\n- a defined structure that is degenerate: a presented group or quotient in which generators coincide or become trivial, an empty or one-element type, a constant forced to one value;\n- a small or extreme instance (the trivial group, n = 0 or 1, an empty index set) in which the theorem's conclusion fails or holds for a trivial reason.\n\nA fact counts only if Lean accepts it. State each fact you can prove as a complete theorem named `setting_...`, with its proof and no `sorry`; it is compiled against the definitions and then added to them, so every later proof may use it. Do not attempt the theorem itself here, and do not state facts you cannot prove.\n\n<definitions>\n\n</definitions>\n\n<preamble>\n\n</preamble>\n\n<theorem>\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2  := by\n  sorry\n</theorem>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\nReply with <diagnosis>what you tested and found, in a few sentences</diagnosis>, then either\n<facts>\ntheorem setting_name <binders> : <type> := by\n  <proof>\n...\n</facts>\nor, when you find nothing to prove about the setting, <consistent/>. Lean code goes inside the tags without Markdown fences.\n",
+   "response": "<diagnosis>The theorem has no definitions and no hypotheses. It is a statement about natural numbers for every n, so nothing can contradict it and no structure can be degenerate. The subtraction-free ℕ arithmetic means there is no truncation issue. I checked edge and small cases: n = 0 gives an empty sum on the left and 0 on the right, and n = 3 gives 1 + 3 + 5 = 9. Both hold, and the n = 0 case is the real base case, not an accident. I also proved the induction step that splits off the last term with `Finset.sum_range_succ`. All three facts below pass `lean-check`. The setting is consistent and the statement is not vacuous.</diagnosis>\n<facts>\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n</facts>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 21.6,
+   "cost_usd": 0.07307639999999999,
+   "usage": {
+    "inputTokens": 6,
+    "outputTokens": 879,
+    "cacheReadInputTokens": 28674,
+    "cacheCreationInputTokens": 6194,
+    "costUSD": 0.07289079999999999
+   }
+  },
+  {
+   "index": 10,
+   "kind": "lean_check",
+   "stage": "sketch",
+   "elapsed_seconds": 90.3,
+   "label": "setting",
+   "file": "0005_setting.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\n\n\n\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n#print axioms setting_zero\n#print axioms setting_three\n#print axioms setting_step\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": false,
+   "axioms": {
+    "setting_zero": [
+     "propext",
+     "Classical.choice",
+     "Quot.sound"
+    ],
+    "setting_three": [
+     "propext",
+     "Classical.choice",
+     "Quot.sound"
+    ],
+    "setting_step": [
+     "propext",
+     "Classical.choice",
+     "Quot.sound"
+    ]
+   },
+   "seconds": 8.9,
+   "repair": 0
+  },
+  {
+   "index": 11,
+   "kind": "decision",
+   "stage": "sketch",
+   "elapsed_seconds": 90.3,
+   "event": "vacuity_checked",
+   "facts": "theorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]"
+  },
+  {
+   "index": 12,
+   "kind": "model_call",
+   "stage": "sketch",
+   "elapsed_seconds": 111.4,
+   "label": "sketch0",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "orchestrator",
+   "prompt": "Write a proof sketch for the theorem below. The sketch consists of lemmas, each stated in full and left as `sorry`, plus a proof of the main theorem from those lemmas. Each lemma will be proved independently by a prover agent that sees the definitions, the lemma, and the statements of the lemmas before it.\n\nGuidelines:\n- Theorems already proved in the definitions (a library of verified results) may be used directly in lemmas and in the main proof; do not restate them as lemmas.\n- Put every nontrivial step, in particular every induction over a derivation or over syntax, into its own lemma. Keep lemmas small and self-contained; a prover sees only earlier lemmas.\n- The main proof should be a short combination of the lemmas and the definitions' constructors. It must not use `sorry`.\n- Lemma names must be unique and must not be `solution`.\n- Theorems named `setting_...` at the end of the definitions are facts about the setting, proved before planning. Use them, and check the theorem against them before you plan a proof.\n- State lemmas in vocabulary that Mathlib supports with API: its standard structures and their lemmas (`Finset`, `Polynomial`, `NumberField`, `Filter` with `∀ᶠ`, `Nat.Primrec`/`Primrec`/`Computable`, and the like). Prefer such a formulation over a bespoke encoding with little API (germs or ultrapowers, custom quotients, hand-rolled codings) whenever an equivalent standard one exists; provers fail most often on statements whose vocabulary Mathlib barely covers. This concerns how lemmas are stated, never the theorem, which stays as given.\n- Above each lemma, name in a comment the Mathlib declarations its proof should use. With Lean tools, confirm that they exist in the sources under `.lake/packages/mathlib/Mathlib`; cslib, under `.lake/packages/cslib`, also provides API (computability, automata), but lemmas must compile with `import Mathlib` alone.\n- When no proof is known, attempt one anyway. Choose the approach you judge most promising, state it in a comment above the lemmas, and decompose it into concrete steps. Every lemma must be strictly simpler than the theorem: a lemma equivalent to the theorem, or a main proof that only unpacks a single lemma, is not a sketch. A lemma may be a conjecture you cannot prove yourself; provers, escalations and refutation will test it.\n- New definitions may be stated with the lemmas, before the first lemma that uses them, each used by some lemma statement.\n\n<definitions>\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n</definitions>\n\n<preamble>\n\n</preamble>\n\n<theorem>\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2  := by\n  sorry\n</theorem>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\nReply with:\n<lemmas>\ntheorem lemma_name <binders> : <type> := by sorry\n...\n</lemmas>\n<main_proof>\ntactic proof of `solution` (the text after `:= by`)\n</main_proof>\n\nIf the theorem as stated is false, do not sketch a proof. Reply instead with <refutation>tactic proof of `¬ (the statement of solution)` (the text after `:= by`)</refutation>, optionally with <helpers>helper declarations, each named `solution_...`</helpers>. It is compiled as `theorem solution_refuted : ¬ (type_of% @solution)` against the definitions alone and counts only if Lean accepts it with the standard axioms; a refuted theorem ends the run as disproved. Suspecting that the theorem is false is not a refutation.",
+   "response": "<lemmas>\n-- Approach: induction on n. The base case is setting_zero. The inductive step uses setting_step and the algebraic identity below.\n-- Mathlib: `ring` (or `add_sq`, `mul_one`, `one_pow`)\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n</lemmas>\n<main_proof>\ninduction n with\n  | zero => exact setting_zero\n  | succ k ih => rw [setting_step, ih, odd_sum_step_alg]\n</main_proof>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 21.1,
+   "cost_usd": 0.0811407,
+   "usage": {
+    "inputTokens": 6,
+    "outputTokens": 807,
+    "cacheReadInputTokens": 30653,
+    "cacheCreationInputTokens": 7321,
+    "costUSD": 0.08086259999999999
+   }
+  },
+  {
+   "index": 13,
+   "kind": "lean_check",
+   "stage": "sketch",
+   "elapsed_seconds": 120.1,
+   "label": "sketch",
+   "file": "0006_sketch.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => exact setting_zero\n    | succ k ih => rw [setting_step, ih, odd_sum_step_alg]\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": true,
+   "axioms": {},
+   "seconds": 8.7,
+   "repair": 0
+  },
+  {
+   "index": 14,
+   "kind": "model_call",
+   "stage": "sketch",
+   "elapsed_seconds": 130.4,
+   "label": "judge_sketch0",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "orchestrator",
+   "prompt": "Judge the proof sketch below before prover agents spend time on its lemmas. The sketch compiles: its main proof derives the theorem from the lemmas, each left as `sorry`. Each lemma will be proved by an independent prover agent that sees the definitions, the lemma, and the statements of the lemmas before it.\n\nBlocking issues, each a reason for REVISE:\n- A lemma is equivalent to the theorem or stronger than it, so that the main proof only unpacks that lemma and the difficulty is moved rather than decomposed.\n- A lemma is a known open problem while the theorem is not known to depend on it.\n- A Lean statement does not say what the proof needs: a missing hypothesis, a wrong quantifier, or a conclusion too weak for its use.\n- The main proof misses a case of the argument.\n\nAdvisory notes, which never cause REVISE: a lemma that bundles several steps, a gap that could be split further, a lemma that nothing uses, an encoding with little Mathlib support, and similar improvements. Later stages split and restate lemmas when provers get stuck, so list these as notes.\n\nA lemma you believe is false is not judged here: name it under <suspect>, with your reason under <issues>. It is tested at once (a counterexample search and an attempt to prove its negation), and only a confirmed refutation rejects the sketch.\n\nThe declarations of the run's library below are proved and imported by every file; a main proof or lemma that cites them uses established results, which is never a blocking issue.\n\nWhen no proof of the theorem is known, the sketch must still commit to a concrete approach in which every lemma is strictly simpler than the theorem; conjectural lemmas are acceptable if each is weaker than the theorem.\n\n<library>\n(none)\n</library>\n\n<theorem>\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2  := by\n  sorry\n</theorem>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<lemmas>\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n</lemmas>\n\n<main_proof>\ninduction n with\n  | zero => exact setting_zero\n  | succ k ih => rw [setting_step, ih, odd_sum_step_alg]\n</main_proof>\n\nReply with:\n<verdict>ACCEPT, or REVISE only if a blocking issue remains</verdict>\n<issues>\nIf REVISE: each blocking issue, naming the lemma, and how to fix it. Otherwise: none.\n</issues>\n<notes>Advisory notes, or none.</notes>\n<suspect>Names of lemmas you believe are false, separated by spaces, or none.</suspect>\n",
+   "response": "<verdict>REVISE</verdict>\n<issues>\nThe main proof cites `setting_zero` and `setting_step`. Neither is in the lemma list, and the library is empty. As shown, the main proof relies on facts that nobody is assigned to prove.\n\nFix: replace them with Mathlib facts.\n- Base case: `| zero => simp`.\n- Step case: `| succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`.\n\nAlternatively, add them as explicit lemmas:\n- `setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2`\n- `setting_step (k : ℕ) : ∑ i ∈ Finset.range (k + 1), (2 * i + 1) = ∑ i ∈ Finset.range k, (2 * i + 1) + (2 * k + 1)`\n\nIn both versions the rewrite chain is correct: `ih` turns the sum into `k ^ 2`, and `odd_sum_step_alg` closes the goal by `rfl`.\n</issues>\n<notes>`odd_sum_step_alg` is true and can be closed by `ring`. The whole theorem is small enough that the induction could be inlined with `Finset.sum_range_succ` and `ring` directly.</notes>\n<suspect>none</suspect>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 10.3,
+   "cost_usd": 0.029467100000000003,
+   "usage": {
+    "inputTokens": 2670,
+    "outputTokens": 928,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.029240000000000002
+   }
+  },
+  {
+   "index": 15,
+   "kind": "decision",
+   "stage": "sketch",
+   "elapsed_seconds": 130.4,
+   "event": "sketch_judged",
+   "repair": 0,
+   "verdict": "REVISE",
+   "issues": "The main proof cites `setting_zero` and `setting_step`. Neither is in the lemma list, and the library is empty. As shown, the main proof relies on facts that nobody is assigned to prove.\n\nFix: replace them with Mathlib facts.\n- Base case: `| zero => simp`.\n- Step case: `| succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`.\n\nAlternatively, add them as explicit lemmas:\n- `setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2`\n- `setting_step (k : ℕ) : ∑ i ∈ Finset.range (k + 1), (2 * i + 1) = ∑ i ∈ Finset.range k, (2 * i + 1) + (2 * k + 1)`\n\nIn both versions the rewrite chain is correct: `ih` turns the sum into `k ^ 2`, and `odd_sum_step_alg` closes the goal by `rfl`.",
+   "notes": "`odd_sum_step_alg` is true and can be closed by `ring`. The whole theorem is small enough that the induction could be inlined with `Finset.sum_range_succ` and `ring` directly.",
+   "suspects": []
+  },
+  {
+   "index": 16,
+   "kind": "decision",
+   "stage": "sketch",
+   "elapsed_seconds": 130.4,
+   "event": "sketch_rejected",
+   "repair": 0,
+   "problems": [
+    "The sketch compiles, but a reviewer rejected its decomposition:\nThe main proof cites `setting_zero` and `setting_step`. Neither is in the lemma list, and the library is empty. As shown, the main proof relies on facts that nobody is assigned to prove.\n\nFix: replace them with Mathlib facts.\n- Base case: `| zero => simp`.\n- Step case: `| succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`.\n\nAlternatively, add them as explicit lemmas:\n- `setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2`\n- `setting_step (k : ℕ) : ∑ i ∈ Finset.range (k + 1), (2 * i + 1) = ∑ i ∈ Finset.range k, (2 * i + 1) + (2 * k + 1)`\n\nIn both versions the rewrite chain is correct: `ih` turns the sum into `k ^ 2`, and `odd_sum_step_alg` closes the goal by `rfl`."
+   ]
+  },
+  {
+   "index": 17,
+   "kind": "model_call",
+   "stage": "sketch",
+   "elapsed_seconds": 148.9,
+   "label": "sketch1",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "orchestrator",
+   "prompt": "Write a proof sketch for the theorem below. The sketch consists of lemmas, each stated in full and left as `sorry`, plus a proof of the main theorem from those lemmas. Each lemma will be proved independently by a prover agent that sees the definitions, the lemma, and the statements of the lemmas before it.\n\nGuidelines:\n- Theorems already proved in the definitions (a library of verified results) may be used directly in lemmas and in the main proof; do not restate them as lemmas.\n- Put every nontrivial step, in particular every induction over a derivation or over syntax, into its own lemma. Keep lemmas small and self-contained; a prover sees only earlier lemmas.\n- The main proof should be a short combination of the lemmas and the definitions' constructors. It must not use `sorry`.\n- Lemma names must be unique and must not be `solution`.\n- Theorems named `setting_...` at the end of the definitions are facts about the setting, proved before planning. Use them, and check the theorem against them before you plan a proof.\n- State lemmas in vocabulary that Mathlib supports with API: its standard structures and their lemmas (`Finset`, `Polynomial`, `NumberField`, `Filter` with `∀ᶠ`, `Nat.Primrec`/`Primrec`/`Computable`, and the like). Prefer such a formulation over a bespoke encoding with little API (germs or ultrapowers, custom quotients, hand-rolled codings) whenever an equivalent standard one exists; provers fail most often on statements whose vocabulary Mathlib barely covers. This concerns how lemmas are stated, never the theorem, which stays as given.\n- Above each lemma, name in a comment the Mathlib declarations its proof should use. With Lean tools, confirm that they exist in the sources under `.lake/packages/mathlib/Mathlib`; cslib, under `.lake/packages/cslib`, also provides API (computability, automata), but lemmas must compile with `import Mathlib` alone.\n- When no proof is known, attempt one anyway. Choose the approach you judge most promising, state it in a comment above the lemmas, and decompose it into concrete steps. Every lemma must be strictly simpler than the theorem: a lemma equivalent to the theorem, or a main proof that only unpacks a single lemma, is not a sketch. A lemma may be a conjecture you cannot prove yourself; provers, escalations and refutation will test it.\n- New definitions may be stated with the lemmas, before the first lemma that uses them, each used by some lemma statement.\n\n<definitions>\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n</definitions>\n\n<preamble>\n\n</preamble>\n\n<theorem>\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2  := by\n  sorry\n</theorem>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\nYour previous sketch did not compile (lemmas are allowed to be `sorry`, the main proof is not). Fix it.\n\n<previous_lemmas>\n-- Approach: induction on n. The base case is setting_zero. The inductive step uses setting_step and the algebraic identity below.\n-- Mathlib: `ring` (or `add_sq`, `mul_one`, `one_pow`)\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n</previous_lemmas>\n<previous_main_proof>\ninduction n with\n  | zero => exact setting_zero\n  | succ k ih => rw [setting_step, ih, odd_sum_step_alg]\n</previous_main_proof>\n<lean_errors>\nThe sketch compiles, but a reviewer rejected its decomposition:\nThe main proof cites `setting_zero` and `setting_step`. Neither is in the lemma list, and the library is empty. As shown, the main proof relies on facts that nobody is assigned to prove.\n\nFix: replace them with Mathlib facts.\n- Base case: `| zero => simp`.\n- Step case: `| succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`.\n\nAlternatively, add them as explicit lemmas:\n- `setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2`\n- `setting_step (k : ℕ) : ∑ i ∈ Finset.range (k + 1), (2 * i + 1) = ∑ i ∈ Finset.range k, (2 * i + 1) + (2 * k + 1)`\n\nIn both versions the rewrite chain is correct: `ih` turns the sum into `k ^ 2`, and `odd_sum_step_alg` closes the goal by `rfl`.\n</lean_errors>\n\nReply with:\n<lemmas>\ntheorem lemma_name <binders> : <type> := by sorry\n...\n</lemmas>\n<main_proof>\ntactic proof of `solution` (the text after `:= by`)\n</main_proof>\n\nIf the theorem as stated is false, do not sketch a proof. Reply instead with <refutation>tactic proof of `¬ (the statement of solution)` (the text after `:= by`)</refutation>, optionally with <helpers>helper declarations, each named `solution_...`</helpers>. It is compiled as `theorem solution_refuted : ¬ (type_of% @solution)` against the definitions alone and counts only if Lean accepts it with the standard axioms; a refuted theorem ends the run as disproved. Suspecting that the theorem is false is not a refutation.",
+   "response": "<lemmas>\n-- Approach: induction on n. The base case closes by `simp` (an empty sum is 0, and 0 ^ 2 = 0).\n-- The step case uses Mathlib's `Finset.sum_range_succ`, then the induction hypothesis, then the identity below.\n-- Mathlib: `ring` (or `add_sq`, `mul_one`, `one_pow`)\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n</lemmas>\n<main_proof>\ninduction n with\n  | zero => simp\n  | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n</main_proof>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 18.6,
+   "cost_usd": 0.07944140000000001,
+   "usage": {
+    "inputTokens": 4,
+    "outputTokens": 652,
+    "cacheReadInputTokens": 18492,
+    "cacheCreationInputTokens": 7793,
+    "costUSD": 0.07909840000000001
+   }
+  },
+  {
+   "index": 18,
+   "kind": "lean_check",
+   "stage": "sketch",
+   "elapsed_seconds": 157.9,
+   "label": "sketch",
+   "file": "0007_sketch.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": true,
+   "axioms": {},
+   "seconds": 8.9,
+   "repair": 1
+  },
+  {
+   "index": 19,
+   "kind": "model_call",
+   "stage": "sketch",
+   "elapsed_seconds": 163.9,
+   "label": "judge_sketch1",
+   "role": "orchestrator",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "orchestrator",
+   "prompt": "Judge the proof sketch below before prover agents spend time on its lemmas. The sketch compiles: its main proof derives the theorem from the lemmas, each left as `sorry`. Each lemma will be proved by an independent prover agent that sees the definitions, the lemma, and the statements of the lemmas before it.\n\nBlocking issues, each a reason for REVISE:\n- A lemma is equivalent to the theorem or stronger than it, so that the main proof only unpacks that lemma and the difficulty is moved rather than decomposed.\n- A lemma is a known open problem while the theorem is not known to depend on it.\n- A Lean statement does not say what the proof needs: a missing hypothesis, a wrong quantifier, or a conclusion too weak for its use.\n- The main proof misses a case of the argument.\n\nAdvisory notes, which never cause REVISE: a lemma that bundles several steps, a gap that could be split further, a lemma that nothing uses, an encoding with little Mathlib support, and similar improvements. Later stages split and restate lemmas when provers get stuck, so list these as notes.\n\nA lemma you believe is false is not judged here: name it under <suspect>, with your reason under <issues>. It is tested at once (a counterexample search and an attempt to prove its negation), and only a confirmed refutation rejects the sketch.\n\nThe declarations of the run's library below are proved and imported by every file; a main proof or lemma that cites them uses established results, which is never a blocking issue.\n\nWhen no proof of the theorem is known, the sketch must still commit to a concrete approach in which every lemma is strictly simpler than the theorem; conjectural lemmas are acceptable if each is weaker than the theorem.\n\nThis is a revision. Your verdict on the previous version raised the blocking issues below. Check each one, and say under <issues> which remain. REVISE only for a blocking issue that remains or that the revision introduced; an improvement you had not asked for before is a note.\n<previous_issues>\nThe main proof cites `setting_zero` and `setting_step`. Neither is in the lemma list, and the library is empty. As shown, the main proof relies on facts that nobody is assigned to prove.\n\nFix: replace them with Mathlib facts.\n- Base case: `| zero => simp`.\n- Step case: `| succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`.\n\nAlternatively, add them as explicit lemmas:\n- `setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2`\n- `setting_step (k : ℕ) : ∑ i ∈ Finset.range (k + 1), (2 * i + 1) = ∑ i ∈ Finset.range k, (2 * i + 1) + (2 * k + 1)`\n\nIn both versions the rewrite chain is correct: `ih` turns the sum into `k ^ 2`, and `odd_sum_step_alg` closes the goal by `rfl`.\n</previous_issues>\n\n<library>\n(none)\n</library>\n\n<theorem>\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2  := by\n  sorry\n</theorem>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<lemmas>\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by sorry\n</lemmas>\n\n<main_proof>\ninduction n with\n  | zero => simp\n  | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n</main_proof>\n\nReply with:\n<verdict>ACCEPT, or REVISE only if a blocking issue remains</verdict>\n<issues>\nIf REVISE: each blocking issue, naming the lemma, and how to fix it. Otherwise: none.\n</issues>\n<notes>Advisory notes, or none.</notes>\n<suspect>Names of lemmas you believe are false, separated by spaces, or none.</suspect>\n",
+   "response": "<verdict>ACCEPT</verdict>\n<issues>none. The previous issue is resolved. The main proof no longer cites `setting_zero` or `setting_step`. The base case is `simp`. The step case is `rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`, which uses only Mathlib, the induction hypothesis and the listed lemma. After `Finset.sum_range_succ` and `ih`, the goal is `k ^ 2 + (2 * k + 1) = (k + 1) ^ 2`. That is exactly the left-hand side of `odd_sum_step_alg k`, so the rewrite closes it by `rfl`.</issues>\n<notes>`odd_sum_step_alg` is a simple polynomial identity over ℕ and should close with `ring`. It is strictly simpler than the theorem.</notes>\n<suspect>none</suspect>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 6.0,
+   "cost_usd": 0.0227338,
+   "usage": {
+    "inputTokens": 3117,
+    "outputTokens": 494,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.022348
+   }
+  },
+  {
+   "index": 20,
+   "kind": "decision",
+   "stage": "sketch",
+   "elapsed_seconds": 163.9,
+   "event": "sketch_judged",
+   "repair": 1,
+   "verdict": "ACCEPT",
+   "issues": "none. The previous issue is resolved. The main proof no longer cites `setting_zero` or `setting_step`. The base case is `simp`. The step case is `rw [Finset.sum_range_succ, ih, odd_sum_step_alg]`, which uses only Mathlib, the induction hypothesis and the listed lemma. After `Finset.sum_range_succ` and `ih`, the goal is `k ^ 2 + (2 * k + 1) = (k + 1) ^ 2`. That is exactly the left-hand side of `odd_sum_step_alg k`, so the rewrite closes it by `rfl`.",
+   "notes": "`odd_sum_step_alg` is a simple polynomial identity over ℕ and should close with `ring`. It is strictly simpler than the theorem.",
+   "suspects": []
+  },
+  {
+   "index": 21,
+   "kind": "decision",
+   "stage": "sketch",
+   "elapsed_seconds": 163.9,
+   "event": "sketch_accepted",
+   "repair": 1,
+   "lemmas": [
+    "theorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2"
+   ],
+   "definitions": [],
+   "main_proof": "induction n with\n  | zero => simp\n  | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]"
+  },
+  {
+   "index": 22,
+   "kind": "model_call",
+   "stage": "prove",
+   "elapsed_seconds": 165.6,
+   "label": "odd_sum_step_alg/w1/r0",
+   "role": "prover",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-sonnet-5-5",
+   "resolved_models": [
+    "claude-sonnet-5-5"
+   ],
+   "system_prompt": "prover",
+   "prompt": "Prove the target lemma. The definitions and earlier lemmas are already in the file, in this order.\n\n<definitions>\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n</definitions>\n\n<preamble>\n\n</preamble>\n\n<available_lemmas>\n(none)\n</available_lemmas>\n\n<target_lemma>\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  <your proof>\n</target_lemma>\n\n<informal_proof_of_main_result>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof_of_main_result>\n\nReply with:\n<helpers>\noptional helper lemmas (full declarations with proofs), or empty\n</helpers>\n<proof>\ntactic proof of the target lemma (the text after `:= by`)\n</proof>",
+   "response": "<helpers>\n</helpers>\n<proof>\nring\n</proof>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 1.7,
+   "cost_usd": 0.0035819999999999997,
+   "usage": {
+    "inputTokens": 1661,
+    "outputTokens": 26,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.0035819999999999997
+   },
+   "lemma": "odd_sum_step_alg",
+   "worker": 1,
+   "round": 0
+  },
+  {
+   "index": 23,
+   "kind": "model_call",
+   "stage": "prove",
+   "elapsed_seconds": 165.9,
+   "label": "odd_sum_step_alg/w0/r0",
+   "role": "prover",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-sonnet-5-5",
+   "resolved_models": [
+    "claude-sonnet-5-5"
+   ],
+   "system_prompt": "prover",
+   "prompt": "Prove the target lemma. The definitions and earlier lemmas are already in the file, in this order.\n\n<definitions>\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n</definitions>\n\n<preamble>\n\n</preamble>\n\n<available_lemmas>\n(none)\n</available_lemmas>\n\n<target_lemma>\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  <your proof>\n</target_lemma>\n\n<informal_proof_of_main_result>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof_of_main_result>\n\nReply with:\n<helpers>\noptional helper lemmas (full declarations with proofs), or empty\n</helpers>\n<proof>\ntactic proof of the target lemma (the text after `:= by`)\n</proof>",
+   "response": "<helpers>\n</helpers>\n<proof>\nring\n</proof>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 2.0,
+   "cost_usd": 0.0035819999999999997,
+   "usage": {
+    "inputTokens": 1661,
+    "outputTokens": 26,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.0035819999999999997
+   },
+   "lemma": "odd_sum_step_alg",
+   "worker": 0,
+   "round": 0
+  },
+  {
+   "index": 24,
+   "kind": "lean_check",
+   "stage": "prove",
+   "elapsed_seconds": 174.4,
+   "label": "odd_sum_step_alg_w1_r0",
+   "file": "0008_odd_sum_step_alg_w1_r0.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": false,
+   "axioms": {},
+   "seconds": 8.8,
+   "lemma": "odd_sum_step_alg",
+   "worker": 1,
+   "round": 0
+  },
+  {
+   "index": 25,
+   "kind": "decision",
+   "stage": "prove",
+   "elapsed_seconds": 174.4,
+   "event": "lemma_proved",
+   "lemma": "odd_sum_step_alg",
+   "worker": 1,
+   "round": 0,
+   "helpers": "",
+   "proof": "ring"
+  },
+  {
+   "index": 26,
+   "kind": "lean_check",
+   "stage": "prove",
+   "elapsed_seconds": 174.8,
+   "label": "odd_sum_step_alg_w0_r0",
+   "file": "0009_odd_sum_step_alg_w0_r0.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": false,
+   "axioms": {},
+   "seconds": 8.9,
+   "lemma": "odd_sum_step_alg",
+   "worker": 0,
+   "round": 0
+  },
+  {
+   "index": 27,
+   "kind": "lean_check",
+   "stage": "assemble",
+   "elapsed_seconds": 183.5,
+   "label": "final",
+   "file": "0010_final.lean",
+   "source": "import Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n\n#print axioms solution\n",
+   "ok": true,
+   "errors": [],
+   "sorry_warning": false,
+   "axioms": {
+    "solution": [
+     "propext",
+     "Classical.choice",
+     "Quot.sound"
+    ]
+   },
+   "seconds": 8.7
+  },
+  {
+   "index": 28,
+   "kind": "decision",
+   "stage": "assemble",
+   "elapsed_seconds": 235.1,
+   "event": "final_verification",
+   "checks": {
+    "compiles": true,
+    "no_sorry": true,
+    "standard_axioms_only": true,
+    "axioms": [
+     "propext",
+     "Classical.choice",
+     "Quot.sound"
+    ],
+    "trusts_compiler": false,
+    "errors": [],
+    "module_build": true,
+    "statement_matches": true,
+    "verified": true
+   },
+   "solution": "import Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n"
+  },
+  {
+   "index": 29,
+   "kind": "model_call",
+   "stage": "review",
+   "elapsed_seconds": 246.4,
+   "label": "review",
+   "role": "reviewer",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "reviewer",
+   "prompt": "Referee the formal proof below against its source.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<target_statement>\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry\n</target_statement>\n\n<lean_solution>\nimport Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n\n</lean_solution>\n\nWrite each section in LaTeX text mode, ready to be typeset: mathematics in $...$ or \\[...\\], Lean identifiers as \\leanname{name}, no Unicode mathematical symbols, no Markdown, no other macros or packages.\n\nReply with:\n<definitions_review>\nEach Lean definition and the source object it encodes; any discrepancy.\n</definitions_review>\n<statement_review>\nThe target theorem against the source statement: hypotheses, quantifiers, conclusion, edge cases; what must be supplied to recover the source's statement, if anything.\n</statement_review>\n<proof_review>\nHow the formal proof is organised, which step of the source proof each part carries out, and where it deviates from the source proof. Note any lemma whose statement is stronger or weaker than the step it represents.\n</proof_review>\n<concerns>\nAn itemize list of points a mathematician should know before relying on the result, or the single word None.\n</concerns>\n<verdict>FAITHFUL, UNFAITHFUL or UNCERTAIN</verdict>",
+   "response": "<definitions_review>\nThe file introduces no new definitions. It uses only Mathlib's \\leanname{Finset.range}, finite sums over a \\leanname{Finset}, and natural-number arithmetic. $\\leanname{Finset.range}\\ n = \\{0, \\dots, n-1\\}$, so $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1)$ is exactly $\\sum_{i=0}^{n-1} (2i+1)$. The index $i$ ranges over $\\mathbb{N}$ and the sum is computed in $\\mathbb{N}$. Every term is a natural number, so no truncated subtraction or coercion is involved.\n\nThe auxiliary theorems \\leanname{setting_zero}, \\leanname{setting_three} and \\leanname{setting_step} are proved statements. They are not hypotheses, so they add no assumptions. They state the cases $n=0$ and $n=3$ and the recursion for the sum, and are consistent with the intended reading. No discrepancy.\n</definitions_review>\n\n<statement_review>\n\\leanname{solution} states: for every $n : \\mathbb{N}$, $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1) = n^2$. This is the source statement verbatim.\n\n\\begin{itemize}\n\\item Quantification is over all natural numbers, as in the source.\n\\item There are no hypotheses.\n\\item The conclusion is the identity in $\\mathbb{N}$.\n\\end{itemize}\n\nThe edge case $n=0$ gives the empty sum $0 = 0^2$, matching the source. Nothing needs to be supplied to recover the source statement.\n</statement_review>\n\n<proof_review>\nThe proof is by induction on $n$, as in the source.\n\n\\begin{itemize}\n\\item Base case: \\leanname{simp} closes $\\sum_{i \\in \\mathrm{range}\\, 0} (2i+1) = 0^2$, which is the source's ``both sides are $0$''.\n\\item Inductive step: \\leanname{Finset.sum_range_succ} splits off the last term $2k+1$. The induction hypothesis then replaces the remaining sum by $k^2$. Finally, the auxiliary lemma \\leanname{odd_sum_step_alg}, which states $n^2 + (2n+1) = (n+1)^2$ and is proved by \\leanname{ring}, rewrites the left side to $(k+1)^2$. This is exactly the source computation $n^2 + 2n + 1 = (n+1)^2$.\n\\end{itemize}\n\nThe auxiliary lemma states precisely the algebraic step it represents, neither stronger nor weaker. There is no deviation from the source proof.\n</proof_review>\n\n<concerns>\nNone\n</concerns>\n\n<verdict>FAITHFUL</verdict>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 11.3,
+   "cost_usd": 0.0325803,
+   "usage": {
+    "inputTokens": 2553,
+    "outputTokens": 1106,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.032332
+   }
+  },
+  {
+   "index": 30,
+   "kind": "decision",
+   "stage": "review",
+   "elapsed_seconds": 246.4,
+   "event": "final_review",
+   "solution_sha256": "36f6e80340baa2f10b8b40e29b7a7b1c9c3ba5d7daf40b5b0a6a6479c6c78489",
+   "definitions_review": "The file introduces no new definitions. It uses only Mathlib's \\leanname{Finset.range}, finite sums over a \\leanname{Finset}, and natural-number arithmetic. $\\leanname{Finset.range}\\ n = \\{0, \\dots, n-1\\}$, so $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1)$ is exactly $\\sum_{i=0}^{n-1} (2i+1)$. The index $i$ ranges over $\\mathbb{N}$ and the sum is computed in $\\mathbb{N}$. Every term is a natural number, so no truncated subtraction or coercion is involved.\n\nThe auxiliary theorems \\leanname{setting_zero}, \\leanname{setting_three} and \\leanname{setting_step} are proved statements. They are not hypotheses, so they add no assumptions. They state the cases $n=0$ and $n=3$ and the recursion for the sum, and are consistent with the intended reading. No discrepancy.",
+   "statement_review": "\\leanname{solution} states: for every $n : \\mathbb{N}$, $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1) = n^2$. This is the source statement verbatim.\n\n\\begin{itemize}\n\\item Quantification is over all natural numbers, as in the source.\n\\item There are no hypotheses.\n\\item The conclusion is the identity in $\\mathbb{N}$.\n\\end{itemize}\n\nThe edge case $n=0$ gives the empty sum $0 = 0^2$, matching the source. Nothing needs to be supplied to recover the source statement.",
+   "proof_review": "The proof is by induction on $n$, as in the source.\n\n\\begin{itemize}\n\\item Base case: \\leanname{simp} closes $\\sum_{i \\in \\mathrm{range}\\, 0} (2i+1) = 0^2$, which is the source's ``both sides are $0$''.\n\\item Inductive step: \\leanname{Finset.sum_range_succ} splits off the last term $2k+1$. The induction hypothesis then replaces the remaining sum by $k^2$. Finally, the auxiliary lemma \\leanname{odd_sum_step_alg}, which states $n^2 + (2n+1) = (n+1)^2$ and is proved by \\leanname{ring}, rewrites the left side to $(k+1)^2$. This is exactly the source computation $n^2 + 2n + 1 = (n+1)^2$.\n\\end{itemize}\n\nThe auxiliary lemma states precisely the algebraic step it represents, neither stronger nor weaker. There is no deviation from the source proof.",
+   "concerns": "None",
+   "verdict": "FAITHFUL",
+   "model": "claude-opus-5-5"
+  },
+  {
+   "index": 31,
+   "kind": "model_call",
+   "stage": "report",
+   "elapsed_seconds": 278.3,
+   "label": "report_write",
+   "role": "writer",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "writer",
+   "prompt": "Write the mathematical text of a report that presents a machine-checked proof to a mathematician. The reader knows the source result and wants to check, without reading Lean, what was proved and how.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<lean_solution>\nimport Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n\n</lean_solution>\n\n<declarations>\nexample_oddsum (target statement)\nsetting_zero (theorem; definition)\nsetting_three (theorem; definition)\nsetting_step (theorem; definition)\nodd_sum_step_alg (theorem; proved by prover 1 (claude-sonnet-5-5), round 0)\nsolution (theorem; main proof from the orchestrator's sketch)\n</declarations>\n\nThe Lean code is inserted by the report generator: write \\LeanDecl{name} where the code of a declaration listed above belongs, and never write Lean code yourself. \\LeanDecl{example_oddsum} inserts the target statement.\n\nStructure of <body>:\n\\section{Statement}: the setting and the result as in the source, in clean LaTeX, with the same content.\n\\section{Formalization}: each definition in mathematical terms, followed by its \\LeanDecl; then the target statement, \\LeanDecl{example_oddsum}, and how it relates to the source statement, including any parameter or hypothesis that stands for an object of the source.\n\\section{Proof}: \\subsection{Overview} relating the lemmas to the steps of the source proof and stating where the formal proof deviates from it; then every remaining declaration in the listed order, each as\n  \\begin{lemma}[\\leanname{name}]\\label{lem:name} statement \\end{lemma}\n  \\LeanDecl{name}\n  \\begin{proof} argument \\end{proof}\nand finally \\subsection{Proof of the theorem} with \\LeanDecl{solution} and its argument.\n\nDeclarations marked \"library\" are verified results the proof builds on, from earlier work: do not present them as lemmas. Introduce the library briefly in the Formalization section (the definitions it provides) and cite its theorems by name where the proof uses them; \\LeanDecl of a library declaration is optional.\n\nRequirements:\n- Each lemma statement says exactly what its Lean statement says: all hypotheses, quantifiers and types (for example, $s \\in \\mathbb{C}^\\times$ for a unit), with the same strength; not the source's informal version.\n- Each proof gives the mathematical argument the Lean proof carries out, at the level of a careful paper proof: which earlier lemmas (\\cref{lem:...}) and which defining relations it uses, and the key computation. Do not narrate tactics.\n- Every listed declaration appears exactly once via \\LeanDecl.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, lemma, definition, remark, proof), itemize and enumerate, \\cref, \\leanname and \\LeanDecl. Put any \\newcommand or \\DeclareMathOperator lines in <macros>. No Unicode mathematical symbols; no \\usepackage, \\input or document environment.\n\nReply with:\n<title>Title of the report</title>\n<abstract>Three to five sentences: the result, its source, and what was formally verified.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>",
+   "response": "<title>The Sum of the First $n$ Odd Numbers: A Machine-Checked Proof</title>\n\n<abstract>We present a formal verification of the classical identity $\\sum_{i=0}^{n-1}(2i+1) = n^2$ for every natural number $n$. The source proof is the textbook induction on $n$. The Lean~4/Mathlib development proves the identity for an arbitrary natural number $n$ by the same induction. The inductive step reduces to the algebraic identity $n^2 + (2n+1) = (n+1)^2$, which is proved as a separate lemma. Three auxiliary statements accompany the proof: the case $n=0$, the case $n=3$, and the recursion of the sum. They fix the setting but are not used by the main proof.</abstract>\n\n<macros>\\newcommand{\\N}{\\mathbb{N}}</macros>\n\n<body>\n\\section{Statement}\n\n\\begin{theorem}\nFor every natural number $n$,\n\\[\n  \\sum_{i=0}^{n-1} (2i+1) \\;=\\; n^2 .\n\\]\n\\end{theorem}\n\nFor $n=0$ the sum on the left is empty and equals $0$. For $n \\ge 1$ it is the sum $1 + 3 + \\dots + (2n-1)$ of the first $n$ odd numbers.\n\n\\section{Formalization}\n\nAll quantities in the formalization are natural numbers, with the usual addition, multiplication and powers on $\\N$. No subtraction occurs, so truncated subtraction on $\\N$ plays no role. The index set $\\{0,1,\\dots,n-1\\}$ of the sum is the finite set $\\operatorname{range}(n)$ of Mathlib. A sum over $\\operatorname{range}(0) = \\emptyset$ is $0$ by definition. Thus the formal expression\n\\[\n  \\sum_{i \\in \\operatorname{range}(n)} (2i+1)\n\\]\nis exactly the sum $\\sum_{i=0}^{n-1}(2i+1)$ of the source, including the empty-sum convention for $n=0$.\n\nThe setting is fixed by three auxiliary statements. Each is a theorem about this sum. None of them is used in the proof of the main result in \\cref{sec:main}.\n\n\\begin{itemize}\n\\item The case $n=0$: $\\sum_{i\\in\\operatorname{range}(0)}(2i+1) = 0^2$. Both sides equal $0$: the left side is an empty sum, and the right side is $0^2 = 0$.\n\n\\LeanDecl{setting_zero}\n\n\\item The case $n=3$: $\\sum_{i\\in\\operatorname{range}(3)}(2i+1) = 3^2$, that is, $1+3+5 = 9$. Both sides are evaluated directly.\n\n\\LeanDecl{setting_three}\n\n\\item The recursion of the sum: for every $n \\in \\N$,\n\\[\n  \\sum_{i\\in\\operatorname{range}(n+1)}(2i+1) \\;=\\; \\sum_{i\\in\\operatorname{range}(n)}(2i+1) + (2n+1).\n\\]\nThis is the instance $f(i) = 2i+1$ of Mathlib's general identity \\leanname{Finset.sum_range_succ}, which states $\\sum_{i<n+1} f(i) = \\sum_{i<n} f(i) + f(n)$ for any function $f$.\n\n\\LeanDecl{setting_step}\n\\end{itemize}\n\nThe target statement is the following.\n\n\\LeanDecl{example_oddsum}\n\nThe main theorem \\leanname{solution} in \\cref{sec:main} states, for an arbitrary $n \\in \\N$,\n\\[\n  \\sum_{i\\in\\operatorname{range}(n)}(2i+1) = n^2 .\n\\]\nBy the conventions above, this is precisely the identity of the source theorem, quantified over all natural numbers $n$. There are no additional hypotheses or parameters. The reader can confirm the correspondence by comparing the two displayed Lean statements \\leanname{example_oddsum} and \\leanname{solution}.\n\n\\section{Proof}\n\n\\subsection{Overview}\n\nThe formal proof follows the source proof: induction on $n$.\n\\begin{itemize}\n\\item The base case $n=0$ uses the empty-sum convention and $0^2=0$. This is the content of \\leanname{setting_zero}, but the main proof re-establishes it directly rather than citing that theorem.\n\\item The inductive step proceeds in three stages:\n  \\begin{enumerate}\n  \\item The recursion \\leanname{Finset.sum_range_succ} splits off the last term $2k+1$. This is the same identity as \\leanname{setting_step}, used directly from Mathlib.\n  \\item The induction hypothesis replaces the remaining sum by $k^2$.\n  \\item The algebraic identity $k^2 + (2k+1) = (k+1)^2$ of \\cref{lem:odd_sum_step_alg} finishes the computation.\n  \\end{enumerate}\n\\end{itemize}\n\nThe only difference from the source is organizational. The source's computation $n^2 + 2n + 1 = (n+1)^2$ is isolated as a separate lemma. The statements \\leanname{setting_zero}, \\leanname{setting_three} and \\leanname{setting_step} are not invoked by the main proof; \\leanname{setting_three} serves only as a sanity check of the formal setting.\n\n\\begin{lemma}[\\leanname{odd_sum_step_alg}]\\label{lem:odd_sum_step_alg}\nFor every $n \\in \\N$,\n\\[\n  n^2 + (2n+1) = (n+1)^2 .\n\\]\n\\end{lemma}\n\n\\LeanDecl{odd_sum_step_alg}\n\n\\begin{proof}\nExpand both sides as polynomials in $n$ in the commutative semiring $\\N$. The left side is $n^2 + 2n + 1$. The right side is $(n+1)^2 = n^2 + 2n + 1$. The two sides agree.\n\\end{proof}\n\n\\subsection{Proof of the theorem}\\label{sec:main}\n\n\\LeanDecl{solution}\n\n\\begin{proof}\nWe prove $\\sum_{i\\in\\operatorname{range}(n)}(2i+1) = n^2$ by induction on $n \\in \\N$.\n\n\\emph{Base case $n=0$.} The set $\\operatorname{range}(0)$ is empty, so the sum is $0$. The right side is $0^2 = 0$. The two sides agree.\n\n\\emph{Inductive step.} Let $k \\in \\N$ and assume\n\\[\n  \\sum_{i\\in\\operatorname{range}(k)}(2i+1) = k^2 .\n\\]\nWe use, in turn, the recursion \\leanname{Finset.sum_range_succ} with $f(i) = 2i+1$, the induction hypothesis, and \\cref{lem:odd_sum_step_alg}:\n\\[\n  \\sum_{i\\in\\operatorname{range}(k+1)}(2i+1)\n  = \\sum_{i\\in\\operatorname{range}(k)}(2i+1) + (2k+1)\n  = k^2 + (2k+1)\n  = (k+1)^2 .\n\\]\nThis is the claim for $k+1$, which completes the induction.\n\\end{proof}\n</body>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 31.8,
+   "cost_usd": 0.0809686,
+   "usage": {
+    "inputTokens": 2650,
+    "outputTokens": 3504,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.08068
+   }
+  },
+  {
+   "index": 32,
+   "kind": "model_call",
+   "stage": "report",
+   "elapsed_seconds": 292.6,
+   "label": "report_check",
+   "role": "reviewer",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "reviewer",
+   "prompt": "Below is the text of a report on a machine-checked proof; each Lean declaration is shown where the report places it. Check every lemma, definition and theorem statement in the text against the Lean code beside it: hypotheses, quantifiers, types, and the strength of the conclusion. Check that each written proof is a correct account of the mathematics, cites only earlier results, and claims nothing the Lean code does not establish. Check that the Statement section matches the source statement and that anything attributed to the source proof is in it.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<report>\n\\section{Statement}\n\n\\begin{theorem}\nFor every natural number $n$,\n\\[\n  \\sum_{i=0}^{n-1} (2i+1) \\;=\\; n^2 .\n\\]\n\\end{theorem}\n\nFor $n=0$ the sum on the left is empty and equals $0$. For $n \\ge 1$ it is the sum $1 + 3 + \\dots + (2n-1)$ of the first $n$ odd numbers.\n\n\\section{Formalization}\n\nAll quantities in the formalization are natural numbers, with the usual addition, multiplication and powers on $\\N$. No subtraction occurs, so truncated subtraction on $\\N$ plays no role. The index set $\\{0,1,\\dots,n-1\\}$ of the sum is the finite set $\\operatorname{range}(n)$ of Mathlib. A sum over $\\operatorname{range}(0) = \\emptyset$ is $0$ by definition. Thus the formal expression\n\\[\n  \\sum_{i \\in \\operatorname{range}(n)} (2i+1)\n\\]\nis exactly the sum $\\sum_{i=0}^{n-1}(2i+1)$ of the source, including the empty-sum convention for $n=0$.\n\nThe setting is fixed by three auxiliary statements. Each is a theorem about this sum. None of them is used in the proof of the main result in \\cref{sec:main}.\n\n\\begin{itemize}\n\\item The case $n=0$: $\\sum_{i\\in\\operatorname{range}(0)}(2i+1) = 0^2$. Both sides equal $0$: the left side is an empty sum, and the right side is $0^2 = 0$.\n\n[Lean code of setting_zero]\n```lean\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n```\n\n\\item The case $n=3$: $\\sum_{i\\in\\operatorname{range}(3)}(2i+1) = 3^2$, that is, $1+3+5 = 9$. Both sides are evaluated directly.\n\n[Lean code of setting_three]\n```lean\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n```\n\n\\item The recursion of the sum: for every $n \\in \\N$,\n\\[\n  \\sum_{i\\in\\operatorname{range}(n+1)}(2i+1) \\;=\\; \\sum_{i\\in\\operatorname{range}(n)}(2i+1) + (2n+1).\n\\]\nThis is the instance $f(i) = 2i+1$ of Mathlib's general identity \\leanname{Finset.sum_range_succ}, which states $\\sum_{i<n+1} f(i) = \\sum_{i<n} f(i) + f(n)$ for any function $f$.\n\n[Lean code of setting_step]\n```lean\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n```\n\\end{itemize}\n\nThe target statement is the following.\n\n[Lean code of example_oddsum]\n```lean\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 \n```\n\nThe main theorem \\leanname{solution} in \\cref{sec:main} states, for an arbitrary $n \\in \\N$,\n\\[\n  \\sum_{i\\in\\operatorname{range}(n)}(2i+1) = n^2 .\n\\]\nBy the conventions above, this is precisely the identity of the source theorem, quantified over all natural numbers $n$. There are no additional hypotheses or parameters. The reader can confirm the correspondence by comparing the two displayed Lean statements \\leanname{example_oddsum} and \\leanname{solution}.\n\n\\section{Proof}\n\n\\subsection{Overview}\n\nThe formal proof follows the source proof: induction on $n$.\n\\begin{itemize}\n\\item The base case $n=0$ uses the empty-sum convention and $0^2=0$. This is the content of \\leanname{setting_zero}, but the main proof re-establishes it directly rather than citing that theorem.\n\\item The inductive step proceeds in three stages:\n  \\begin{enumerate}\n  \\item The recursion \\leanname{Finset.sum_range_succ} splits off the last term $2k+1$. This is the same identity as \\leanname{setting_step}, used directly from Mathlib.\n  \\item The induction hypothesis replaces the remaining sum by $k^2$.\n  \\item The algebraic identity $k^2 + (2k+1) = (k+1)^2$ of \\cref{lem:odd_sum_step_alg} finishes the computation.\n  \\end{enumerate}\n\\end{itemize}\n\nThe only difference from the source is organizational. The source's computation $n^2 + 2n + 1 = (n+1)^2$ is isolated as a separate lemma. The statements \\leanname{setting_zero}, \\leanname{setting_three} and \\leanname{setting_step} are not invoked by the main proof; \\leanname{setting_three} serves only as a sanity check of the formal setting.\n\n\\begin{lemma}[\\leanname{odd_sum_step_alg}]\\label{lem:odd_sum_step_alg}\nFor every $n \\in \\N$,\n\\[\n  n^2 + (2n+1) = (n+1)^2 .\n\\]\n\\end{lemma}\n\n[Lean code of odd_sum_step_alg]\n```lean\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n```\n\n\\begin{proof}\nExpand both sides as polynomials in $n$ in the commutative semiring $\\N$. The left side is $n^2 + 2n + 1$. The right side is $(n+1)^2 = n^2 + 2n + 1$. The two sides agree.\n\\end{proof}\n\n\\subsection{Proof of the theorem}\\label{sec:main}\n\n[Lean code of solution]\n```lean\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n```\n\n\\begin{proof}\nWe prove $\\sum_{i\\in\\operatorname{range}(n)}(2i+1) = n^2$ by induction on $n \\in \\N$.\n\n\\emph{Base case $n=0$.} The set $\\operatorname{range}(0)$ is empty, so the sum is $0$. The right side is $0^2 = 0$. The two sides agree.\n\n\\emph{Inductive step.} Let $k \\in \\N$ and assume\n\\[\n  \\sum_{i\\in\\operatorname{range}(k)}(2i+1) = k^2 .\n\\]\nWe use, in turn, the recursion \\leanname{Finset.sum_range_succ} with $f(i) = 2i+1$, the induction hypothesis, and \\cref{lem:odd_sum_step_alg}:\n\\[\n  \\sum_{i\\in\\operatorname{range}(k+1)}(2i+1)\n  = \\sum_{i\\in\\operatorname{range}(k)}(2i+1) + (2k+1)\n  = k^2 + (2k+1)\n  = (k+1)^2 .\n\\]\nThis is the claim for $k+1$, which completes the induction.\n\\end{proof}\n</report>\n\nReply with:\n<discrepancies>\nEach discrepancy as an item: where it is, what is wrong, and the correction. Or the single word None.\n</discrepancies>",
+   "response": "<discrepancies>\nNone\n</discrepancies>\n\nI checked each part of the report against the Lean code shown beside it:\n\n- **Statement and target.** The Statement section matches the informal statement. The `Finset.range n` encoding is exactly $\\sum_{i=0}^{n-1}$, including the empty sum at $n=0$. No subtraction occurs in the formal expression. `example_oddsum` and `solution` have identical statements, with no extra hypotheses.\n- **Auxiliary statements.**\n  - `setting_zero`, `setting_three` and `setting_step` are stated as the report describes.\n  - `setting_step` is the `f(i)=2i+1` instance of `Finset.sum_range_succ`, closed by `rw`.\n  - The report says none of the three is used by `solution`. That is true: `solution` uses only `simp`, `Finset.sum_range_succ`, `ih` and `odd_sum_step_alg`.\n- **`odd_sum_step_alg`.** The Lean statement $n^2 + (2n+1) = (n+1)^2$ matches the lemma. The proof by `ring` matches the written polynomial-expansion argument.\n- **`solution`.**\n  - The written proof follows the Lean proof: induction, with `simp` for the base case.\n  - The inductive step rewrites with `sum_range_succ`, then `ih`, then `odd_sum_step_alg`, which yields `(k+1)^2 = (k+1)^2`.\n  - It cites only earlier results.\n- **Attribution to the source.** What the report attributes to the source proof is in it: induction on $n$ and the computation $n^2+2n+1=(n+1)^2$.",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 11.8,
+   "cost_usd": 0.0408113,
+   "usage": {
+    "inputTokens": 4312,
+    "outputTokens": 1157,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.040388
+   }
+  },
+  {
+   "index": 33,
+   "kind": "decision",
+   "stage": "report",
+   "elapsed_seconds": 292.6,
+   "event": "report",
+   "solution_sha256": "36f6e80340baa2f10b8b40e29b7a7b1c9c3ba5d7daf40b5b0a6a6479c6c78489",
+   "pdf": "results/example_oddsum/report/example_oddsum.pdf",
+   "compiled": true,
+   "discrepancies": "None",
+   "problems": []
+  },
+  {
+   "index": 34,
+   "kind": "model_call",
+   "stage": "informal",
+   "elapsed_seconds": 315.5,
+   "label": "informal_write",
+   "role": "writer",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "writer",
+   "prompt": "Write an informalization of a machine-checked proof: a self-contained mathematical text, for research mathematicians, that states and proves the result through the lemmas of the formal proof, entirely in natural mathematical language. The reader will not read Lean; the text must let them understand every lemma and the whole argument.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\n<lean_source>\nimport Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n\n</lean_source>\n\n<lemmas>\nodd_sum_step_alg (verified)\n</lemmas>\n\nStructure of <body>:\n\\section{Setting}: the objects of the formalization (the definitions in <lean_source>) in standard notation, as a mathematician would define them, with the same content; then the result as \\begin{theorem}\\label{thm:main} ... \\end{theorem}, stated exactly as the target theorem example_oddsum states it, with a sentence on how it relates to the source statement if they differ.\n\\section{Lemmas}: every lemma listed in <lemmas>, in the listed order, each as\n  \\begin{lemma}[short descriptive title]\\label{lem:NAME} statement \\end{lemma}\n  \\begin{proof} argument \\end{proof}\nwhere NAME is the lemma's name exactly as listed. Group the lemmas under \\subsection headings by their role in the argument if that helps the reader, keeping the order. A lemma marked \"not verified\" has no machine-checked proof: add \\unverified{} at the end of its statement and give the argument the formal sketch intends, saying in the proof that it is not yet verified.\n\\section{Proof of the theorem}: the proof of \\cref{thm:main} from the lemmas, following the main proof in <lean_source> (`solution` or the main proof), citing lemmas by \\cref{lem:NAME}; then a short paragraph relating the argument to the source proof and stating where it deviates.\n\nRequirements:\n- Each statement says exactly what its Lean statement says: all hypotheses, quantifiers and types, with the same strength, in mathematical language (for example, $s \\in \\mathbb{C}^\\times$ for a unit). Do not weaken, strengthen or informally paraphrase the scope.\n- Each proof is the mathematical argument of its Lean proof at the level of a careful paper proof: the lemmas and defining relations it uses (cited by \\cref) and the key computations, written out. Do not narrate tactics and do not mention Lean, tactics or identifiers of the code.\n- Use names from mathematics, not from the code; a helper declaration of the Lean source is absorbed into the proof that uses it.\n- Use only amsmath, amssymb, mathtools, amsthm environments (theorem, lemma, definition, remark, proof), itemize and enumerate, \\cref and \\unverified. Put any \\newcommand or \\DeclareMathOperator lines in <macros>. No Unicode mathematical symbols; no \\usepackage, \\input or document environment.\n\nReply with:\n<title>Title</title>\n<abstract>Three to five sentences: the result, its source, the structure of the proof, and which parts are machine-verified.</abstract>\n<macros>\\newcommand lines, or empty</macros>\n<body>\nThe sections above.\n</body>",
+   "response": "Your request names the target theorem `example_oddsum`, but no declaration with that name appears in the Lean source. I have taken the main theorem to be `solution`, which states exactly the source identity. The theorem below is stated as `solution` states it.\n\n<title>The Sum of the First $n$ Odd Numbers</title>\n\n<abstract>We prove that for every natural number $n$, the sum of the first $n$ odd numbers $1, 3, \\dots, 2n-1$ equals $n^2$. This is the classical identity $\\sum_{i=0}^{n-1}(2i+1) = n^2$. The proof is by induction on $n$. The inductive step splits off the last summand and then applies a separately stated algebraic identity, $n^2 + (2n+1) = (n+1)^2$, over the natural numbers. The main theorem, the algebraic lemma and the auxiliary facts recorded in the setting are all machine-verified.</abstract>\n\n<macros></macros>\n\n<body>\n\\section{Setting}\n\nThroughout, $\\mathbb{N} = \\{0, 1, 2, \\dots\\}$ denotes the natural numbers, including $0$. All arithmetic takes place in $\\mathbb{N}$, with its usual addition, multiplication and powers. No subtraction occurs anywhere.\n\nFor $n \\in \\mathbb{N}$, write $[n] = \\{ i \\in \\mathbb{N} : i < n \\} = \\{0, 1, \\dots, n-1\\}$; in particular $[0] = \\emptyset$. The object of study is\n\\[\n  S(n) \\;=\\; \\sum_{i \\in [n]} (2i + 1) \\;=\\; \\sum_{i=0}^{n-1} (2i+1) \\in \\mathbb{N},\n\\]\nthe sum of the first $n$ odd numbers. The empty sum is $0$, so $S(0) = 0$.\n\nThe following elementary facts about $S$ are also machine-checked.\n\\begin{itemize}\n  \\item $S(0) = 0 = 0^2$, since the sum over the empty set is $0$.\n  \\item $S(3) = 1 + 3 + 5 = 9 = 3^2$, by direct evaluation.\n  \\item For every $n \\in \\mathbb{N}$, $S(n+1) = S(n) + (2n+1)$. This holds because $[n+1] = [n] \\cup \\{n\\}$ is a disjoint union, so the sum over $[n+1]$ is the sum over $[n]$ plus the summand at $i = n$.\n\\end{itemize}\nThe third fact is the recursion used in the inductive step below.\n\n\\begin{theorem}\\label{thm:main}\nFor every $n \\in \\mathbb{N}$,\n\\[\n  \\sum_{i=0}^{n-1} (2i+1) \\;=\\; n^2 .\n\\]\n\\end{theorem}\n\nThis is exactly the source statement. The sum ranges over $i \\in [n]$, which is empty for $n = 0$.\n\n\\section{Lemmas}\n\n\\subsection{The algebraic step}\n\n\\begin{lemma}[Completing the square]\\label{lem:odd_sum_step_alg}\nFor every $n \\in \\mathbb{N}$,\n\\[\n  n^2 + (2n + 1) \\;=\\; (n+1)^2 .\n\\]\n\\end{lemma}\n\n\\begin{proof}\nIn the commutative semiring $\\mathbb{N}$, the binomial expansion gives\n\\[\n  (n+1)^2 = (n+1)(n+1) = n^2 + n + n + 1 = n^2 + 2n + 1 = n^2 + (2n+1). \\qedhere\n\\]\n\\end{proof}\n\n\\section{Proof of the theorem}\n\n\\begin{proof}[Proof of \\cref{thm:main}]\nWe argue by induction on $n \\in \\mathbb{N}$.\n\n\\emph{Base case $n = 0$.} The index set $[0]$ is empty, so the left-hand side is the empty sum $0$. The right-hand side is $0^2 = 0$.\n\n\\emph{Inductive step.} Let $k \\in \\mathbb{N}$ and assume $\\sum_{i=0}^{k-1}(2i+1) = k^2$. Since $[k+1]$ is the disjoint union of $[k]$ and $\\{k\\}$, we can split off the summand at $i = k$:\n\\[\n  \\sum_{i=0}^{k} (2i+1) \\;=\\; \\sum_{i=0}^{k-1} (2i+1) \\;+\\; (2k+1).\n\\]\nBy the induction hypothesis, the right-hand side equals $k^2 + (2k+1)$. By \\cref{lem:odd_sum_step_alg}, this equals $(k+1)^2$. Hence $\\sum_{i=0}^{k}(2i+1) = (k+1)^2$, which is the claim for $k+1$.\n\\end{proof}\n\n\\paragraph{Relation to the source proof.}\nThe argument is the source proof: induction on $n$, with trivial base case $0 = 0^2$ and inductive step $n^2 + 2n + 1 = (n+1)^2$. There are only two differences in presentation. First, the splitting of the last summand off the sum over $\\{0, \\dots, k\\}$ is made explicit. Second, the identity $n^2 + (2n+1) = (n+1)^2$ is isolated as \\cref{lem:odd_sum_step_alg} and verified over $\\mathbb{N}$. Otherwise the proof does not deviate from the source. The evaluation $S(3) = 9$ recorded in the setting is a consistency check and is not used in the proof.\n</body>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 22.9,
+   "cost_usd": 0.0618076,
+   "usage": {
+    "inputTokens": 2606,
+    "outputTokens": 2555,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.061523999999999995
+   }
+  },
+  {
+   "index": 35,
+   "kind": "model_call",
+   "stage": "informal",
+   "elapsed_seconds": 328.0,
+   "label": "informal_check",
+   "role": "reviewer",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "reviewer",
+   "prompt": "Below is an informal mathematical text that presents a machine-checked proof, and the Lean source it presents. Each lemma of the text carries the label lem:NAME of the Lean declaration NAME. Check every definition, theorem and lemma statement against its Lean counterpart: hypotheses, quantifiers, types and the strength of the conclusion. Check that each proof is a correct mathematical account of its Lean proof, cites only earlier results, and claims nothing the Lean code does not establish.\n\n<lean_source>\nimport Mathlib\nset_option autoImplicit false\n\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n\n\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2 := by\n  ring\n\ntheorem solution (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by\n  induction n with\n    | zero => simp\n    | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n\n</lean_source>\n\n<text>\n\\section{Setting}\n\nThroughout, $\\mathbb{N} = \\{0, 1, 2, \\dots\\}$ denotes the natural numbers, including $0$. All arithmetic takes place in $\\mathbb{N}$, with its usual addition, multiplication and powers. No subtraction occurs anywhere.\n\nFor $n \\in \\mathbb{N}$, write $[n] = \\{ i \\in \\mathbb{N} : i < n \\} = \\{0, 1, \\dots, n-1\\}$; in particular $[0] = \\emptyset$. The object of study is\n\\[\n  S(n) \\;=\\; \\sum_{i \\in [n]} (2i + 1) \\;=\\; \\sum_{i=0}^{n-1} (2i+1) \\in \\mathbb{N},\n\\]\nthe sum of the first $n$ odd numbers. The empty sum is $0$, so $S(0) = 0$.\n\nThe following elementary facts about $S$ are also machine-checked.\n\\begin{itemize}\n  \\item $S(0) = 0 = 0^2$, since the sum over the empty set is $0$.\n  \\item $S(3) = 1 + 3 + 5 = 9 = 3^2$, by direct evaluation.\n  \\item For every $n \\in \\mathbb{N}$, $S(n+1) = S(n) + (2n+1)$. This holds because $[n+1] = [n] \\cup \\{n\\}$ is a disjoint union, so the sum over $[n+1]$ is the sum over $[n]$ plus the summand at $i = n$.\n\\end{itemize}\nThe third fact is the recursion used in the inductive step below.\n\n\\begin{theorem}\\label{thm:main}\nFor every $n \\in \\mathbb{N}$,\n\\[\n  \\sum_{i=0}^{n-1} (2i+1) \\;=\\; n^2 .\n\\]\n\\end{theorem}\n\nThis is exactly the source statement. The sum ranges over $i \\in [n]$, which is empty for $n = 0$.\n\n\\section{Lemmas}\n\n\\subsection{The algebraic step}\n\n\\begin{lemma}[Completing the square]\\label{lem:odd_sum_step_alg}\nFor every $n \\in \\mathbb{N}$,\n\\[\n  n^2 + (2n + 1) \\;=\\; (n+1)^2 .\n\\]\n\\end{lemma}\n\n\\begin{proof}\nIn the commutative semiring $\\mathbb{N}$, the binomial expansion gives\n\\[\n  (n+1)^2 = (n+1)(n+1) = n^2 + n + n + 1 = n^2 + 2n + 1 = n^2 + (2n+1). \\qedhere\n\\]\n\\end{proof}\n\n\\section{Proof of the theorem}\n\n\\begin{proof}[Proof of \\cref{thm:main}]\nWe argue by induction on $n \\in \\mathbb{N}$.\n\n\\emph{Base case $n = 0$.} The index set $[0]$ is empty, so the left-hand side is the empty sum $0$. The right-hand side is $0^2 = 0$.\n\n\\emph{Inductive step.} Let $k \\in \\mathbb{N}$ and assume $\\sum_{i=0}^{k-1}(2i+1) = k^2$. Since $[k+1]$ is the disjoint union of $[k]$ and $\\{k\\}$, we can split off the summand at $i = k$:\n\\[\n  \\sum_{i=0}^{k} (2i+1) \\;=\\; \\sum_{i=0}^{k-1} (2i+1) \\;+\\; (2k+1).\n\\]\nBy the induction hypothesis, the right-hand side equals $k^2 + (2k+1)$. By \\cref{lem:odd_sum_step_alg}, this equals $(k+1)^2$. Hence $\\sum_{i=0}^{k}(2i+1) = (k+1)^2$, which is the claim for $k+1$.\n\\end{proof}\n\n\\paragraph{Relation to the source proof.}\nThe argument is the source proof: induction on $n$, with trivial base case $0 = 0^2$ and inductive step $n^2 + 2n + 1 = (n+1)^2$. There are only two differences in presentation. First, the splitting of the last summand off the sum over $\\{0, \\dots, k\\}$ is made explicit. Second, the identity $n^2 + (2n+1) = (n+1)^2$ is isolated as \\cref{lem:odd_sum_step_alg} and verified over $\\mathbb{N}$. Otherwise the proof does not deviate from the source. The evaluation $S(3) = 9$ recorded in the setting is a consistency check and is not used in the proof.\n</text>\n\nReply with:\n<discrepancies>\nEach discrepancy as an item: where it is, what is wrong, and the correction. Or the single word None.\n</discrepancies>",
+   "response": "<discrepancies>\nNone\n</discrepancies>\n\nI checked each statement and proof against the Lean source.\n\n- **Target theorem (`solution`).** It states `∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2` over ℕ for all `n`. This matches the text's sum over $[n]=\\{0,\\dots,n-1\\}$. At $n=0$ the range is empty, and the sum is 0, as the text says. Nothing is vacuous or degenerate, there are no hypotheses, and the quantification is over all $n\\in\\mathbb{N}$.\n- **Setting facts.**\n  - `setting_zero` gives $S(0)=0^2$, proved by `simp`.\n  - `setting_three` gives $S(3)=3^2$, proved by `decide`.\n  - `setting_step` gives $S(n+1)=S(n)+(2n+1)$, proved via `Finset.sum_range_succ`.\n\n  All three match the text. The Lean proof of `solution` does not cite `setting_step`; it rewrites with `Finset.sum_range_succ` directly. The text's inductive step likewise re-derives the split rather than citing the setting fact, so the account is accurate.\n- **`odd_sum_step_alg`.** It states $n^2+(2n+1)=(n+1)^2$ in ℕ, proved by `ring`. This matches the lemma, and the text's commutative-semiring expansion is a correct account of it.\n- **Proof of `solution`.** It is induction on `n`. The base case is closed by `simp`. The step rewrites in order with `Finset.sum_range_succ`, `ih`, and `odd_sum_step_alg`. This is exactly the text's argument, which cites only the earlier lemma. The text correctly notes that $S(3)$ is not used in the proof.",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 10.6,
+   "cost_usd": 0.0332025,
+   "usage": {
+    "inputTokens": 3510,
+    "outputTokens": 941,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.03286
+   }
+  },
+  {
+   "index": 36,
+   "kind": "decision",
+   "stage": "informal",
+   "elapsed_seconds": 328.0,
+   "event": "informal",
+   "solution_sha256": "36f6e80340baa2f10b8b40e29b7a7b1c9c3ba5d7daf40b5b0a6a6479c6c78489",
+   "pdf": "results/example_oddsum/informal/example_oddsum_informal.pdf",
+   "compiled": true,
+   "discrepancies": "None",
+   "problems": []
+  },
+  {
+   "index": 37,
+   "kind": "model_call",
+   "stage": "informal",
+   "elapsed_seconds": 333.4,
+   "label": "blueprint",
+   "role": "writer",
+   "backend": "claude",
+   "hosted": true,
+   "model": "claude-opus-5-5",
+   "resolved_models": [
+    "claude-haiku-5-5",
+    "claude-opus-5-5"
+   ],
+   "system_prompt": "writer",
+   "prompt": "Describe the following proof plan for a mathematician who reviews it before any proof is attempted.\n\nFor each listed name, reply with one block:\n\n<lemma name=\"the Lean name\">\n<statement>The statement in precise mathematical English, with LaTeX mathematics between single dollar signs. At most three sentences, and no Lean.</statement>\n<idea>The idea of its proof, in at most two sentences.</idea>\n<uses>The listed names its proof should use, separated by commas; empty if none.</uses>\n</lemma>\n\nReply with these blocks only.\n\n<informal_statement>\nFor every natural number $n$, the sum of the first $n$ odd numbers is $n^2$: $\\sum_{i=0}^{n-1} (2i+1) = n^2$.\n</informal_statement>\n\n<informal_proof>\nBy induction on $n$. For $n = 0$ both sides are $0$. If the identity holds for $n$, then $\\sum_{i=0}^{n} (2i+1) = n^2 + 2n + 1 = (n+1)^2$.\n</informal_proof>\n\nSetting (Lean 4):\n```lean\ntheorem setting_zero : ∑ i ∈ Finset.range 0, (2 * i + 1) = 0 ^ 2 := by\n  simp\n\ntheorem setting_three : ∑ i ∈ Finset.range 3, (2 * i + 1) = 3 ^ 2 := by\n  decide\n\ntheorem setting_step (n : ℕ) :\n    ∑ i ∈ Finset.range (n + 1), (2 * i + 1) = ∑ i ∈ Finset.range n, (2 * i + 1) + (2 * n + 1) := by\n  rw [Finset.sum_range_succ]\n```\n\nMain proof of `solution`:\n```lean\ninduction n with\n  | zero => simp\n  | succ k ih => rw [Finset.sum_range_succ, ih, odd_sum_step_alg]\n```\n\nNames to describe, with their Lean statements:\n```lean\ntheorem example_oddsum (n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry\n\ntheorem odd_sum_step_alg (n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2\n```\n",
+   "response": "<lemma name=\"example_oddsum\">\n<statement>For every natural number $n$, $\\sum_{i=0}^{n-1} (2i+1) = n^2$, where the sum is taken over $i \\in \\{0, 1, \\dots, n-1\\}$ in the natural numbers. In particular the sum is empty and equal to $0$ when $n = 0$.</statement>\n<idea>Induct on $n$: the case $n = 0$ is an empty sum. In the inductive step, split off the last term to get $\\sum_{i=0}^{k}(2i+1) = \\sum_{i=0}^{k-1}(2i+1) + (2k+1)$, apply the induction hypothesis, and conclude with the identity $k^2 + (2k+1) = (k+1)^2$.</idea>\n<uses>odd_sum_step_alg</uses>\n</lemma>\n\n<lemma name=\"odd_sum_step_alg\">\n<statement>For every natural number $n$, $n^2 + (2n+1) = (n+1)^2$.</statement>\n<idea>Expand $(n+1)^2 = n^2 + 2n + 1$ and compare the two sides. This is a polynomial identity in a commutative semiring, so a ring normalisation closes it.</idea>\n<uses></uses>\n</lemma>",
+   "error": null,
+   "refused": false,
+   "limited": false,
+   "seconds": 5.4,
+   "cost_usd": 0.0162516,
+   "usage": {
+    "inputTokens": 1802,
+    "outputTokens": 433,
+    "cacheReadInputTokens": 0,
+    "cacheCreationInputTokens": 0,
+    "costUSD": 0.015868
+   }
+  },
+  {
+   "index": 38,
+   "kind": "decision",
+   "stage": "informal",
+   "elapsed_seconds": 333.4,
+   "event": "blueprint_text",
+   "entries": {
+    "(n : ℕ) : ∑ i ∈ Finset.range n, (2 * i + 1) = n ^ 2 := by sorry": {
+     "statement": "For every natural number $n$, $\\sum_{i=0}^{n-1} (2i+1) = n^2$, where the sum is taken over $i \\in \\{0, 1, \\dots, n-1\\}$ in the natural numbers. In particular the sum is empty and equal to $0$ when $n = 0$.",
+     "idea": "Induct on $n$: the case $n = 0$ is an empty sum. In the inductive step, split off the last term to get $\\sum_{i=0}^{k}(2i+1) = \\sum_{i=0}^{k-1}(2i+1) + (2k+1)$, apply the induction hypothesis, and conclude with the identity $k^2 + (2k+1) = (k+1)^2$.",
+     "uses": [
+      "odd_sum_step_alg"
+     ]
+    },
+    "(n : ℕ) : n ^ 2 + (2 * n + 1) = (n + 1) ^ 2": {
+     "statement": "For every natural number $n$, $n^2 + (2n+1) = (n+1)^2$.",
+     "idea": "Expand $(n+1)^2 = n^2 + 2n + 1$ and compare the two sides. This is a polynomial identity in a commutative semiring, so a ring normalisation closes it.",
+     "uses": []
+    }
+   }
+  }
+ ],
+ "outcome": {
+  "status": "proved",
+  "error": null,
+  "error_kind": null,
+  "checks": {
+   "compiles": true,
+   "no_sorry": true,
+   "standard_axioms_only": true,
+   "axioms": [
+    "propext",
+    "Classical.choice",
+    "Quot.sound"
+   ],
+   "trusts_compiler": false,
+   "errors": [],
+   "module_build": true,
+   "statement_matches": true,
+   "verified": true
+  },
+  "refutation": null,
+  "review": {
+   "definitions_review": "The file introduces no new definitions. It uses only Mathlib's \\leanname{Finset.range}, finite sums over a \\leanname{Finset}, and natural-number arithmetic. $\\leanname{Finset.range}\\ n = \\{0, \\dots, n-1\\}$, so $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1)$ is exactly $\\sum_{i=0}^{n-1} (2i+1)$. The index $i$ ranges over $\\mathbb{N}$ and the sum is computed in $\\mathbb{N}$. Every term is a natural number, so no truncated subtraction or coercion is involved.\n\nThe auxiliary theorems \\leanname{setting_zero}, \\leanname{setting_three} and \\leanname{setting_step} are proved statements. They are not hypotheses, so they add no assumptions. They state the cases $n=0$ and $n=3$ and the recursion for the sum, and are consistent with the intended reading. No discrepancy.",
+   "statement_review": "\\leanname{solution} states: for every $n : \\mathbb{N}$, $\\sum_{i \\in \\mathrm{range}\\, n} (2i+1) = n^2$. This is the source statement verbatim.\n\n\\begin{itemize}\n\\item Quantification is over all natural numbers, as in the source.\n\\item There are no hypotheses.\n\\item The conclusion is the identity in $\\mathbb{N}$.\n\\end{itemize}\n\nThe edge case $n=0$ gives the empty sum $0 = 0^2$, matching the source. Nothing needs to be supplied to recover the source statement.",
+   "proof_review": "The proof is by induction on $n$, as in the source.\n\n\\begin{itemize}\n\\item Base case: \\leanname{simp} closes $\\sum_{i \\in \\mathrm{range}\\, 0} (2i+1) = 0^2$, which is the source's ``both sides are $0$''.\n\\item Inductive step: \\leanname{Finset.sum_range_succ} splits off the last term $2k+1$. The induction hypothesis then replaces the remaining sum by $k^2$. Finally, the auxiliary lemma \\leanname{odd_sum_step_alg}, which states $n^2 + (2n+1) = (n+1)^2$ and is proved by \\leanname{ring}, rewrites the left side to $(k+1)^2$. This is exactly the source computation $n^2 + 2n + 1 = (n+1)^2$.\n\\end{itemize}\n\nThe auxiliary lemma states precisely the algebraic step it represents, neither stronger nor weaker. There is no deviation from the source proof.",
+   "concerns": "None",
+   "verdict": "FAITHFUL",
+   "model": "claude-opus-5-5"
+  },
+  "report": {
+   "pdf": "results/example_oddsum/report/example_oddsum.pdf",
+   "compiled": true,
+   "discrepancies": "None",
+   "problems": []
+  },
+  "informal": {
+   "pdf": "results/example_oddsum/informal/example_oddsum_informal.pdf",
+   "compiled": true,
+   "discrepancies": "None",
+   "problems": []
+  },
+  "wall_seconds": 333.5,
+  "phase_seconds": {
+   "formalize": 59.7,
+   "sketch": 104.1,
+   "prove": 10.9,
+   "assemble": 60.3,
+   "review": 11.3,
+   "report": 46.1,
+   "informal": 35.5
+  },
+  "calls_by_role": {
+   "orchestrator": 7,
+   "checker": 1,
+   "prover": 2,
+   "reviewer": 3,
+   "writer": 3
+  },
+  "usage_by_model": {
+   "claude-haiku-5-5": {
+    "input_tokens": 34790,
+    "output_tokens": 1085,
+    "cost_usd": 0.0040215
+   },
+   "claude-opus-5-5": {
+    "input_tokens": 25315,
+    "output_tokens": 14245,
+    "cost_usd": 0.6675515999999999,
+    "cache_read_tokens": 88918,
+    "cache_creation_tokens": 32951
+   },
+   "claude-sonnet-5-5": {
+    "input_tokens": 5548,
+    "output_tokens": 352,
+    "cost_usd": 0.014616
+   }
+  },
+  "lean_attempt_files": 10
+ },
+ "finished": "2026-11-30T22:44:25"
+}
