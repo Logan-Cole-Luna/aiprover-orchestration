@@ -1,0 +1,55 @@
+/* The guide page (/guide): the text and its figures in one column, up to a
+   width that still reads well, beside a sticky table of contents. Colors
+   come from palette.css and the header from unified_app.css. */
+.reader { display: grid; grid-template-columns: minmax(0, 860px) 230px; justify-content: center; gap: 48px; }
+.guide { min-width: 0; font-size: 1.06rem; line-height: 1.7; }
+.guide h1 { font-size: 2.1rem; font-weight: 600; line-height: 1.2; margin: 0 0 10px; }
+.lede { font-size: 1.14rem; line-height: 1.55; margin: 0 0 8px; padding-bottom: 18px; border-bottom: 3px solid var(--accent); }
+.guide h2 { display: flex; align-items: baseline; gap: 12px; font-size: 1.4rem; font-weight: 600; line-height: 1.25;
+            margin: 54px 0 14px; padding-top: 14px; border-top: 1px solid var(--line); scroll-margin-top: 64px; }
+.guide h2 span { color: var(--accent); font-size: 1.05rem; min-width: 1.1em; }
+.guide h3 { font-size: 1.04rem; font-weight: 600; margin: 30px 0 6px; padding-left: 10px; border-left: 3px solid var(--accent); }
+.guide p { margin: 0 0 14px; }
+.guide li { margin-bottom: 9px; } .guide ol, .guide ul { padding-left: 24px; margin: 0 0 16px; }
+.guide li::marker { color: var(--accent); }
+.guide figure { margin: 26px 0; padding: 14px; background: var(--code-bg); border: 1px solid var(--line); }
+.guide figure img { display: block; width: 100%; height: auto; border: 1px solid var(--line); }
+/* Tall forms would otherwise fill the screen. */
+img[data-themed-image="new_project.png"] { max-width: 640px; margin: 0 auto; }
+.pages { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; align-items: start; }
+figcaption { font-size: .9rem; line-height: 1.45; color: var(--caption); margin-top: 10px; }
+.callout { background: var(--accent-soft); border-left: 4px solid var(--accent); padding: 12px 16px; margin: 26px 0; }
+.callout b { color: var(--accent); }
+.example { background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); padding: 12px 16px 2px; margin: 0 0 16px; }
+.guide pre.box { font: 13px/1.6 var(--font-mono); padding: 12px 14px; margin: 14px 0; overflow-x: auto;
+                 background: var(--code-bg); border: 1px solid var(--line); }
+.compare { width: 100%; margin: 14px 0 20px; border-collapse: collapse; border-top: 1.6px solid var(--ink); border-bottom: 1.6px solid var(--ink); }
+.compare th { text-align: left; font-weight: 600; padding: 7px 16px 7px 0; border-bottom: .8px solid var(--ink); }
+.compare td { padding: 8px 16px 8px 0; border-bottom: 1px solid var(--line); vertical-align: top; } .compare tr:last-child td { border-bottom: 0; }
+.compare td[class] { white-space: nowrap; }
+.good { color: var(--ok); } .bad { color: var(--fail); } .warn { color: var(--warn); } .quiet { color: var(--muted); }
+.terms { display: grid; grid-template-columns: 170px minmax(0, 1fr); margin: 0 0 12px; border-top: 1.6px solid var(--ink); border-bottom: 1.6px solid var(--ink); }
+.terms dt, .terms dd { margin: 0; padding: 8px 0; border-top: 1px solid var(--line); }
+.terms dt { font-weight: 600; font-size: 1rem; } .terms dt:first-of-type, .terms dt:first-of-type + dd { border-top: 0; }
+.toc { position: sticky; top: 64px; font-size: .93rem; }
+.toc h3 { margin-top: 0; font-size: .95rem; border-bottom: 1px solid var(--line); }
+.toc ol { list-style: none; padding: 0; margin: 0; } .toc li { padding: 3px 0; }
+@media (max-width: 820px) {
+  .reader { grid-template-columns: minmax(0, 1fr); gap: 16px; }
+  .toc { order: -1; position: static; }
+  .pages, .terms { grid-template-columns: minmax(0, 1fr); }
+  .compare td[class] { white-space: normal; }
+}
+@media print {
+  @page { size: A4; margin: 18mm 16mm; }
+  body { font-size: 11pt; }
+  .mast, .toc, .screen-only { display: none !important; }
+  .wrap { max-width: none; padding: 0; }
+  .reader { display: block; }
+  .guide { font-size: inherit; line-height: 1.6; }
+  .guide h2 { margin-top: 30px; break-after: avoid; }
+  .guide h3 { break-after: avoid; }
+  figure, .callout, .example, .compare, pre.box { break-inside: avoid; }
+  figure img { max-width: 100%; max-height: 215mm; width: auto; height: auto; }
+  * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+}

@@ -232,19 +232,19 @@ class ExploreTest(unittest.TestCase):
                 if folder.name == "agent_2":
                     raise RuntimeError("Stopped again")
                 return f"{folder.name} reconciled."
-            shared = Path(project["findings"])
+            shared, task = Path(project["findings"]), project["findings_task"]
             if folder.name == "agent_1":
-                post(shared, "agent_1", "sketch", "induction", "Induction", "Plan.")
+                post(shared, "agent_1", "sketch", "induction", "Induction", "Plan.", task=task)
                 post(shared, "agent_1", "positive", "induction/base", "Base case",
-                     "n = 0.", status="proved")  # fmt: skip
+                     "n = 0.", status="proved", task=task)  # fmt: skip
                 return "Report one."
             if folder.name == "agent_2":
-                post(shared, "agent_2", "sketch", "counting", "Counting", "Plan.")
+                post(shared, "agent_2", "sketch", "counting", "Counting", "Plan.", task=task)
                 folder.mkdir(parents=True)
                 (folder / "report.md").write_text("Partial two.")
                 raise RuntimeError("Stopped at its spending limit")
             post(shared, "agent_3", "negative", "parity", "Parity fails", "At 3.",
-                 status="pruned")  # fmt: skip
+                 status="pruned", task=task)  # fmt: skip
             return "Report three."
 
         project = {"name": "p", "title": "T", "goal": "G", "members": [],
@@ -254,21 +254,24 @@ class ExploreTest(unittest.TestCase):
         spent = []
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
             project_tasks, "session", session
-        ):
-            task = Path(folder) / "t1"
+        ), mock.patch.object(project_tasks, "PROJECTS_DIR", Path(folder)):
+            task, ledger = Path(folder) / "p" / "tasks" / "t1", Path(folder) / "p"
+            # An entry of an earlier task stays out of this task's digest.
+            post(ledger, "agent_1", "note", "old", "Earlier", "From t0.", task="t0")
             absorbed = project_tasks.explore(project, project["tasks"][0], task, spent)
             agents, again = calls[:3], calls[3:6]
             reader, referee_folder, referee_prompt, referee_limit = calls[6]
             self.assertEqual(sorted(f.name for _, f, _, _ in agents),
                              ["agent_1", "agent_2", "agent_3"])  # fmt: skip
             for agent_project, agent_folder, prompt, limit in agents:
-                self.assertEqual(agent_project["findings"], str(task / "shared"))
+                self.assertEqual(agent_project["findings"], str(ledger))
                 self.assertIn(agent_folder.name, prompt)
                 self.assertIn("memory.md", prompt)
                 self.assertEqual(limit, 1.6)
                 environment = project_tasks.session_environment(agent_project, agent_folder)
-                self.assertEqual(environment["FINDINGS_DIR"], str(task / "shared"))
+                self.assertEqual(environment["FINDINGS_DIR"], str(ledger))
                 self.assertEqual(environment["FINDINGS_AUTHOR"], agent_folder.name)
+                self.assertEqual(environment["FINDINGS_TASK"], "t1")
                 self.assertNotIn("FINDINGS_READ_ONLY", environment)
                 self.assertIn(str(FINDINGS_BIN), environment["PATH"])
                 self.assertIn("Bash(findings:*)", project_tasks.claude_command(agent_project, limit))

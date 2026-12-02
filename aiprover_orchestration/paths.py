@@ -18,6 +18,8 @@ ROOT = Path(__file__).resolve().parents[1]
 # the variables the environment does not set.
 load_dotenv(ROOT / ".env")
 HOME_DIR = Path(os.environ.get("AIPROVER_ORCHESTRATION_HOME") or ROOT).resolve()
+# The checkout, as configurations name it (`$AIPROVER_ORCHESTRATION_ROOT`).
+os.environ.setdefault("AIPROVER_ORCHESTRATION_ROOT", str(ROOT))
 
 CONFIG_DIR = ROOT / "configs"
 # Settings of this deployment (configs/site.example.json): its model

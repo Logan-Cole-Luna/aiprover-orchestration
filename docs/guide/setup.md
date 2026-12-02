@@ -137,7 +137,7 @@ aiprover_orchestration.server.app:app --host 127.0.0.1 --port 8443`.
 
 | Unit | Port | Role |
 | --- | --- | --- |
-| `aiprover_query_server` | 8443 | Web page, JSON API, and the queue of runs |
+| `aiprover_query_server` | 8443 | Web page of projects, JSON API, the queue of runs, and the project worker |
 | `aiprover_paper_search` | 18571 | arXiv search and paper text for `paper-search` |
 | `aiprover_mathlib_index` | 18570 | Semantic Mathlib search for the prover |
 

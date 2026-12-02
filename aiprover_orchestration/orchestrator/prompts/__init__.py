@@ -75,7 +75,6 @@ PLAN_GUIDANCE_TEMPLATE = template("plan_guidance")
 PLAN_FINDINGS_TEMPLATE = template("plan_findings")
 
 # Project tasks.
-RESEARCH_TEMPLATE = template("research")
 RESEARCH_CRITIC_TEMPLATE = template("research_critic")
 FOLLOW_UP_TEMPLATE = template("follow_up")
 EXPLORE_TEMPLATE = template("explore")

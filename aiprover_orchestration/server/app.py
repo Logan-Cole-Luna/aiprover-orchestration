@@ -27,6 +27,7 @@ is the submitting user's own.
 
 import asyncio
 import contextlib
+import copy
 import fcntl
 import hashlib
 import io
@@ -40,10 +41,12 @@ import shutil
 import sqlite3
 import subprocess
 import tempfile
+import threading
 import time
 import urllib.parse
 import urllib.request
 import zipfile
+from collections import Counter
 from contextlib import asynccontextmanager
 from dataclasses import dataclass, field
 from functools import lru_cache
@@ -57,11 +60,11 @@ from fastapi.responses import (
     HTMLResponse,
     JSONResponse,
     RedirectResponse,
-    StreamingResponse,
 )
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
-from pydantic import AliasChoices, BaseModel, Field
+from pydantic import AliasChoices, BaseModel, Field, ValidationError
+from fastapi.exceptions import RequestValidationError
 
 from ..lean import releases
 from ..library import api as library_api
@@ -71,7 +74,9 @@ from ..agents.base import TOKENS_PER_USD
 from ..agents.codex_cli import DEFAULT_CODEX_MODEL
 from ..orchestrator import project as project_file
 from ..orchestrator import autopilot
-from ..orchestrator.project import PROJECTS_DIR, last_judged, open_cruxes, proving, strategy_flag, task_state
+from ..orchestrator import ledger as project_ledger
+from ..orchestrator.project import (CONCLUSIVE, PLAN_REVIEW, PROJECTS_DIR, open_cruxes, strategy_flag,
+                                    task_state, task_status)
 from ..orchestrator.project_tasks import ROLES, THEOREM_NAME
 from ..findings import findings
 from ..orchestrator.reports import blueprint
@@ -96,7 +101,6 @@ from .jobs import (
     DATA_DIR,
     DATABASE,
     OPEN_STATES,
-    PLAN_REVIEW,
     PROBLEM_DIR,
     JobStore,
     Worker,
@@ -116,8 +120,10 @@ ADMINS = set(filter(None, os.environ.get("QUERY_SERVER_ADMINS", "").split(",")))
 # an unauthenticated server answers; others are refused, against DNS
 # rebinding, whose names always have a dot.
 HOSTS = set(filter(None, os.environ.get("QUERY_SERVER_HOSTS", "").split(",")))
-GUEST = "guest"
-INDEX_PAGE = Path(__file__).parent / "static" / "index.html"
+GUEST = project_file.GUEST
+STATIC_DIR = Path(__file__).parent / "static"
+# The page of projects, at /user and /dev.
+MAIN_PAGE = STATIC_DIR / "unified.html"
 MAX_OPEN_JOBS_PER_USER = 3
 MAX_QUEUED_JOBS = 20
 MAX_LIBRARY_CHARS = 2_000_000
@@ -157,8 +163,6 @@ GROUPS = STATE_DIR / "groups.json"
 HIDDEN_PROJECTS = STATE_DIR / "hidden_projects.json"
 # DELETED_PROJECTS = STATE_DIR / "deleted_projects"  # with delete_project
 TERMINAL_STATES = ("finished", "cancelled", "rejected", PLAN_REVIEW)
-# Statuses of a finished run that settle its theorem; such a run is final.
-CONCLUSIVE = ("proved", "disproved")
 # Statuses from which Resume does not continue a run.
 
 LOGS_DIR.mkdir(exist_ok=True)
@@ -171,7 +175,8 @@ logging.basicConfig(
     ],
 )
 store = JobStore()
-worker = Worker(store)
+# The worker carries the projects forward as it polls (advance_projects).
+worker = Worker(store, lambda: advance_projects())
 
 
 @asynccontextmanager
@@ -228,7 +233,7 @@ class RevalidatedFiles(StaticFiles):
 
 
 app.mount(
-    "/static", RevalidatedFiles(directory=INDEX_PAGE.parent), name="static"
+    "/static", RevalidatedFiles(directory=STATIC_DIR), name="static"
 )
 
 
@@ -287,6 +292,12 @@ def approver(request: Request) -> str:
     if user is None or user not in ADMINS:
         raise HTTPException(403, "approval requires an administrator's token")
     return user
+
+
+def may_approve(user: str) -> bool:
+    """Whether `user` approves runs and spending: with authentication an
+    administrator, without it anyone."""
+    return not AUTH_REQUIRED or user in ADMINS
 
 
 def visible_owner(user: str) -> str | None:
@@ -354,13 +365,6 @@ def find_job(run_id: str) -> dict | None:
     if account not in other_users():
         return None
     return user_job(account, read_user_store(account, lambda s: s.get(local)))
-
-
-def current_record(job: dict) -> dict | None:
-    """The job's record as its server holds it now."""
-    if "home" not in job:
-        return store.get(job["run_id"])
-    return read_user_store(job["owner"], lambda s: s.get(job["local_id"]))
 
 
 def run_dir(job: dict, folder: Path) -> Path:
@@ -532,15 +536,29 @@ def read_dataset(page: Page = PAGES["dev"]) -> dict[str, dict]:
 
 
 @app.get("/")
-def index() -> RedirectResponse:
-    return RedirectResponse(f"/{DEFAULT_PAGE}")
+def serve_landing_page() -> FileResponse:
+    """The landing page: an introduction, a diagram, and the entry points."""
+    return FileResponse(STATIC_DIR / "landing.html")
 
 
 @app.get("/user")
 @app.get("/dev")
 def serve_page() -> FileResponse:
     """Both pages; the page reads which one it is from its path."""
-    return FileResponse(INDEX_PAGE)
+    return FileResponse(MAIN_PAGE)
+
+
+@app.get("/classic")
+@app.get("/classic/dev")
+def redirect_classic_page(request: Request) -> RedirectResponse:
+    """The archived classic page's addresses lead to the page of projects."""
+    return RedirectResponse(request.url.path.removeprefix("/classic") or "/user", status_code=301)
+
+
+@app.get("/guide")
+def serve_guide() -> FileResponse:
+    """The user guide (static/guide.js) on a page of its own."""
+    return FileResponse(STATIC_DIR / "guide.html")
 
 
 @app.get("/api/me")
@@ -549,6 +567,8 @@ def me(request: Request, user: str = Depends(current_user)) -> dict:
         "user": user,
         "auth_required": AUTH_REQUIRED,
         "approver": AUTH_REQUIRED and token_user(request) is not None,
+        # Who administers the server, and so sees the System view.
+        "admin": may_approve(user),
         # The Claude account of a per-user server, which is its user's own;
         # a shared server does not show its account.
         "per_user": PER_USER,
@@ -676,7 +696,6 @@ class Submission(BaseModel):
     after: str = ""  # a run that must end first
     settings: dict = {}  # orchestrator settings (settings.SETTINGS)
     lean_release: str = ""  # an installed Lean release; by default the pin
-    source_dir: str = ""  # a folder of data/ the orchestrator may read
     page: str = DEFAULT_PAGE  # the page submitting (PAGES)
 
 
@@ -787,15 +806,6 @@ def check_group(name: str, selection: dict) -> None:
         )
 
 
-def uploaded_source(path: str) -> bool:
-    """Whether a source is a folder of reference material uploaded for a
-    submission (`upload_reference`)."""
-    folder = Path(path)
-    return bool(SOURCE_FOLDER.fullmatch(folder.name)) and (
-        folder.parent.resolve() == SOURCES_DIR.resolve()
-    )
-
-
 def in_data(path: str) -> bool:
     """Whether a source lies in data/ or, as for imports, in users/."""
     roots = (PROJECTS_DIR.parent, USERS_DIR)
@@ -848,7 +858,14 @@ def run_configuration(body: Submission, page: Page) -> tuple[dict, dict]:
 @app.post("/api/runs", status_code=201)
 def submit(body: Submission, user: str = Depends(current_user)) -> dict:
     check_capacity(user)
-    page = page_of(body.page, user)
+    return queue_run(body, user, page_of(body.page, user))
+
+
+def queue_run(body: Submission, user: str, page: Page, approved_by: str = "", source: str = "") -> dict:
+    """Add a run of `user`, checked as `page` checks its runs; one approved
+    beforehand (`approved_by`) is queued without awaiting an approval. A
+    submission names only an uploaded folder as its source, whereas the
+    server names a project's folder for the project's runs (`source`)."""
     selection, run_settings = run_configuration(body, page)
 
     if body.uuid:
@@ -884,6 +901,8 @@ def submit(body: Submission, user: str = Depends(current_user)) -> dict:
 
     try:
         options = library_options(body, run_id) | run_settings
+        if source:
+            options["source_dir"] = source
     except HTTPException:
         # A refused submission keeps no claim on its name.
         (RESULTS_DIR / run_id).rmdir()
@@ -895,7 +914,8 @@ def submit(body: Submission, user: str = Depends(current_user)) -> dict:
             "uuid": uuid,
             "title": title,
             "dataset": str(dataset),
-            "state": "awaiting_approval" if AUTH_REQUIRED else "queued",
+            "state": "awaiting_approval" if AUTH_REQUIRED and not approved_by else "queued",
+            "approved_by": approved_by or None,
             "submitted": time.time(),
             "agents": json.dumps(selection),
             "options": json.dumps(options) if options else None,
@@ -1179,10 +1199,6 @@ def library_options(body: Submission, run_id: str) -> dict:
         if store.get(body.after) is None:
             raise HTTPException(400, f"unknown run {body.after}")
         options["after"] = body.after
-    if body.source_dir:
-        if not uploaded_source(body.source_dir):
-            raise HTTPException(400, "the source must be an uploaded folder")
-        options["source_dir"] = body.source_dir
     if body.new_library:
         # Written once the submission is valid.
         libraries.resolve(options["library"]).write_text(FILE_HEADER)
@@ -1197,7 +1213,8 @@ def list_libraries(user: str = Depends(current_user)) -> list[dict]:
         libraries.listing(path)
         for path in sorted(LIBRARY_DIR.iterdir())
         if (path.suffix == ".lean" and path.is_file())
-        or (path.is_dir() and not path.name.startswith("."))
+        # A package has its views; uploads/ holds the files runs uploaded.
+        or (path.is_dir() and (path / libraries.VIEWS / "toc.md").exists())
     ]
 
 
@@ -1392,10 +1409,7 @@ def describe(job: dict) -> dict:
     }
 
 
-@app.get("/api/runs")
-def list_runs(
-    user: str = Depends(current_user), page: str = DEFAULT_PAGE
-) -> list[dict]:
+def visible_jobs(user: str, page: str) -> list[dict]:
     """Every visible run on the development page; on a page with its own run
     list, the runs submitted from it."""
     own_runs = page_of(page, user).own_runs
@@ -1412,7 +1426,14 @@ def list_runs(
             for job in user_jobs(account)
         ]
         jobs.sort(key=lambda job: job["submitted"] or 0, reverse=True)
-    return [describe(job) for job in jobs]
+    return jobs
+
+
+@app.get("/api/runs")
+def list_runs(
+    user: str = Depends(current_user), page: str = DEFAULT_PAGE
+) -> list[dict]:
+    return [describe(job) for job in visible_jobs(user, page)]
 
 
 @app.get("/api/runs/{run_id}")
@@ -1439,9 +1460,9 @@ def set_options(job: dict, **values) -> None:
     store.update(job["run_id"], options=json.dumps(options))
 
 
-def requeued(job: dict) -> dict:
-    """Queue an ended run again."""
-    if not worker.resume(job["run_id"]):
+def requeued(job: dict, approval: bool = False) -> dict:
+    """Queue an ended run again, with `approval` once approved."""
+    if not worker.resume(job["run_id"], approval):
         raise HTTPException(409, "run changed state; reload the list")
     return describe(store.get(job["run_id"]))
 
@@ -1512,17 +1533,35 @@ def resume_run(
     user: str = Depends(current_user),
 ) -> dict:
     """Queue an ended run again; it continues from its last completed step.
-    A run that has spent its hosted-model limit needs a higher one."""
+    A run that has spent its hosted-model limit needs a higher one, and a
+    limit above the one it was approved with, or above a user's cap
+    (USER_TASK_USD), awaits an approval, unless the caller may approve."""
     if not resumable(job):
         raise HTTPException(409, f"run is {job['state']}; it cannot resume")
     check_capacity(user)
-    if body.max_hosted_usd is None and spent_limit(job):
+    approved = modernize(json.loads(job.get("options") or "{}")).get("max_hosted_usd")
+    # A limit of 0 means no limit, so it raises any approved limit but 0.
+    asked = body.max_hosted_usd
+    raised = asked is not None and approved != 0 and (approved is None or asked == 0 or asked > approved)
+    # A run that has spent its limit resumes only with a higher one.
+    if not raised and spent_limit(job):
         raise HTTPException(409, "spending limit reached")
+    above_cap = asked is not None and (asked == 0 or asked > USER_TASK_USD)
+    approval = (raised or above_cap) and not may_approve(user)
     fields = resumption_settings(body, job)
-    set_options(job, **fields.pop("options"))
+    options = fields.pop("options")
+    # A raised limit takes effect only once an approver approves the run;
+    # until then the run keeps the limit it was approved with, and a
+    # resumption without a raise withdraws an earlier request.
+    stored = modernize(json.loads(job.get("options") or "{}"))
+    if approval:
+        options["pending_max_hosted_usd"] = options.pop("max_hosted_usd", body.max_hosted_usd)
+    elif stored.get("pending_max_hosted_usd") is not None:
+        options["pending_max_hosted_usd"] = None
+    set_options(job, **options)
     if fields:
         store.update(job["run_id"], **fields)
-    return requeued(job)
+    return requeued(job, approval)
 
 
 @app.post("/api/runs/{run_id}/report")
@@ -1550,25 +1589,55 @@ def decide_plan(
     user: str = Depends(current_user),
 ) -> dict:
     """Record the reviewer's decision on a proof plan. Each decision but a
-    rejection queues the run, which continues from its trace."""
+    rejection queues the run, which continues from its trace. The plan review
+    of a project's run is the project's approval gate, which its owner or an
+    approver passes."""
+    owners = project_owners(job)
+    if owners and not may_approve(user) and owners != {user}:
+        raise HTTPException(403, "a project's plan review requires its owner or an approver")
+    return plan_decision(job, body.decision, body.comments, user)
+
+
+def project_owners(job: dict) -> set[str]:
+    """The owners of this server's projects whose results' runs, or earlier
+    attempts, include the run, as the projects record them."""
+    return {
+        project["owner"]
+        for project in map(project_file.load, project_file.names())
+        for member in project.get("members", []) + project.get("attempts", [])
+        if member.get("run") == job["run_id"]
+    }
+
+
+# Decisions on plans, one at a time, so that a plan is decided once.
+PLAN_LOCK = threading.Lock()
+
+
+def plan_decision(job: dict, decision: str, comments: str, user: str) -> dict:
+    with PLAN_LOCK:
+        # The job as it is now, under the lock.
+        return decide(store.get(job["run_id"]), decision, comments, user)
+
+
+def decide(job: dict, decision: str, comments: str, user: str) -> dict:
     if job["state"] != PLAN_REVIEW or not may_continue(job):
         raise HTTPException(409, "this run is not awaiting review of its plan")
-    comments = body.comments.strip()
-    if body.decision in ("comment", "revise") and not comments:
+    comments = comments.strip()
+    if decision in ("comment", "revise") and not comments:
         raise HTTPException(422, "this decision requires comments")
-    if body.decision == "reject":
+    if decision == "reject":
         store.update(job["run_id"], state="rejected", approved_by=user)
         return describe(store.get(job["run_id"]))
     check_capacity(user)
     options = modernize(json.loads(job.get("options") or "{}"))
-    if body.decision == "revise":
+    if decision == "revise":
         set_options(
             job,
             sketch_feedback=comments,
             plan_revision=options.get("plan_revision", 0) + 1,
         )
     else:
-        guidance = comments if body.decision == "comment" else ""
+        guidance = comments if decision == "comment" else ""
         set_options(
             job,
             sketch_approval=False,
@@ -1581,20 +1650,27 @@ def decide_plan(
 
 def run_entry(job: dict) -> dict:
     """A run with the lemmas of its plan and why it failed, if it did."""
+    facts = run_facts(job)
+    proved = sum(lemma["proved"] for lemma in facts["lemmas"])
+    return {"job": describe(job), "lemmas": [proved, len(facts["lemmas"])], "error": facts["error"]}
+
+
+def run_facts(job: dict) -> dict:
+    """What summary_facts reads of a run, a copy of the cached record."""
     path = run_dir(job, RESULTS_DIR) / "summary.json"
-    proved, total, error = (
-        summary_facts(path, gpu_usage.modified(path)) if servable(job, path) else (0, 0, "")
-    )
-    return {"job": describe(job), "lemmas": [proved, total], "error": error}
+    return copy.deepcopy(summary_facts(path, gpu_usage.modified(path) if servable(job, path) else 0))
 
 
 @lru_cache(maxsize=1024)
-def summary_facts(path: Path, stamp: float) -> tuple[int, int, str]:
-    """The proved and planned lemmas of a run and its error, from its
-    summary written at `stamp`."""
-    summary = read_record(path)
-    lemmas = (summary.get("sketch") or {}).get("lemmas", [])
-    return sum(bool(lemma.get("proved")) for lemma in lemmas), len(lemmas), summary.get("error", "")
+def summary_facts(path: Path, stamp: float) -> dict:
+    """The lemmas of a run's plan (name, statement, and whether proved), its
+    error, and its configuration (the copy of its trace header's), from its
+    summary written at `stamp`; empty without one (`stamp` 0)."""
+    summary = read_record(path) if stamp else {}
+    lemmas = [{"name": lemma.get("name", ""), "statement": lemma.get("statement", ""),
+               "proved": bool(lemma.get("proved"))}
+              for lemma in (summary.get("sketch") or {}).get("lemmas", [])]  # fmt: skip
+    return {"lemmas": lemmas, "error": summary.get("error", ""), "config": summary.get("config") or {}}
 
 
 def project_member(member: dict, account: str = "") -> dict:
@@ -1607,33 +1683,33 @@ def project_member(member: dict, account: str = "") -> dict:
     return member | (run_entry(job) if job else {"job": None, "lemmas": [0, 0]})
 
 
-def task_file(path: Path, task_id: str, name: str) -> Path | None:
-    """A file of a project's task, unless it is missing or a link (a user's
-    server may link its files to the server account's)."""
-    file = path.with_suffix("") / "tasks" / task_id / name
-    return file if file.exists() and not file.is_symlink() else None
+def task_file(folder: Path, task_id: str, name: str) -> Path | None:
+    """A file of a project's task, unless it is missing or reached through a
+    link (a user's server may link its files to the server account's)."""
+    file = folder / "tasks" / task_id / name
+    return file if file.exists() and file.resolve().is_relative_to(folder.resolve()) and not file.is_symlink() else None
 
 
 # Characters of a task's question that the project list carries.
 QUESTION_CHARS = 300
 
 
-def task_view(path: Path, task: dict) -> dict:
+def task_view(folder: Path, task: dict) -> dict:
     """A task as the project list shows it: its question's start and its
     session's last message; the report is read on its own."""
-    reply = task_file(path, task["id"], "reply.md")
+    reply = task_file(folder, task["id"], "reply.md")
     return task | {
         "state": task_state(task),
         "question": task["question"][:QUESTION_CHARS],
         "summary": open(reply, errors="replace").read(600) if reply else "",
-        "has_report": task_file(path, task["id"], "report.md") is not None,
+        "has_report": task_file(folder, task["id"], "report.md") is not None,
     }
 
 
 def source_files(project: dict, home: Path = HOME_DIR) -> list[str]:
     """The source files of a project of the state folder `home`."""
-    root = project.get("source") or "/nonexistent"
-    if not Path(root).resolve().is_relative_to(home.resolve()):
+    root = project_file.source_path(project, home) or Path("/nonexistent")
+    if not root.resolve().is_relative_to(home.resolve()):
         return []
     return sorted(
         os.path.relpath(os.path.join(folder, file), root)
@@ -1642,56 +1718,190 @@ def source_files(project: dict, home: Path = HOME_DIR) -> list[str]:
     )
 
 
-def project_account(path: Path) -> str:
-    """The account whose server holds the project file `path`; empty for this
+def project_account(folder: Path) -> str:
+    """The account whose server holds the project of `folder`; empty for this
     server's."""
-    return path.parents[2].name if path.is_relative_to(USERS_DIR) else ""
+    return folder.parents[2].name if folder.is_relative_to(USERS_DIR) else ""
 
 
 def group_runs(project: dict, account: str = "", jobs: list[dict] | None = None) -> list[dict]:
     """The runs given the project's title as their group, newest first, of
-    `jobs` if given (its server's jobs, read once for many projects)."""
+    `jobs` if given (its server's jobs, read once for many projects). The
+    title may differ from the group of an earlier project's runs, so the
+    project's own runs are taken from its record (recorded_jobs); these are
+    shown beside them only."""
     if jobs is None:
         jobs = user_jobs(account) if account else store.jobs()
     return [job for job in jobs if problem_group(job) == project["title"]]
 
 
-def project_view(path: Path, account: str = "", jobs: list[dict] | None = None) -> dict:
-    """A project; one of an account's server is named `<account>:<name>` and
-    can only be read, like the runs of that server."""
-    project = project_file.load(path.stem, path.parent)
+def recorded_jobs(project: dict, account: str = "") -> list[dict]:
+    """The runs that the project records: those of its members and of its
+    earlier attempts."""
+    runs = [m["run"] for m in project.get("members", []) + project.get("attempts", []) if m.get("run")]
+    return [job for job in (find_job(f"{account}:{run}" if account else run) for run in runs) if job]
+
+
+def project_task(task: dict) -> dict:
+    """A task of a project (task_view) as the unified page lists it, with
+    what its round changed: the open statements it opened and closed, the
+    statements its referee refuted, and the results it established."""
+    kind = task["kind"]
+    changed = task.get("metrics", {}) | {"established": [f["name"] for f in task.get("findings", [])]}
+    return {key: task.get(key) for key in ("id", "question", "started", "outcome", "cruxes",
+                                           "has_report", "autopilot", "follow_up")} | {
+        "kind": kind, "status": task["state"], "cost_usd": task.get("cost_usd", 0),
+        "error": task.get("error", ""), "changed": changed,
+        "agents": task.get("agents", project_file.AGENTS) if task["kind"] == "explore" else 1,
+        "referee": kind in ("explore", "review"),
+    }  # fmt: skip
+
+
+# Why a run stopped, by its summary's `error_kind` or its state, in words.
+STOP_REASONS = {
+    "interrupted": "The run was interrupted.",
+    "budget": "The run stopped at its spending limit.",
+    "infrastructure": "A model server failed during the run.",
+    "stage_failed": "No proof plan compiled.",
+    "refused": "The model declined the request.",
+    "cancelled": "The run was cancelled.",
+    "rejected": "The run was rejected.",
+}
+
+
+def formalize_task(entry: dict) -> dict:
+    """A run (run_entry) as a Formalize task, with the lemmas of its plan
+    proved and planned, and in words why it failed or where it stopped."""
+    job, status = entry["job"], task_status(entry["job"])
+    note = {
+        # A summary's error may be a bare code, which is said in words.
+        "failed": STOP_REASONS.get(job["stop"]) or STOP_REASONS.get(entry["error"])
+        or (entry["error"] if " " in entry["error"] else "") or STOP_REASONS.get(job["state"])
+        or "The run ended without a proof.",
+        "stopped": "Stopped at the review of its proof plan" + (", as imported." if job.get("imported") else "."),
+    }.get(status, "")
+    return {"id": job["run_id"], "kind": "formalize", "status": status,
+            "question": job["title"], "started": job["started"] or job["submitted"],
+            "ended": job["ended"], "cost_usd": job["cost_usd"] or 0, "error": note,
+            "changed": {"lemmas": entry["lemmas"]}, "run": job}  # fmt: skip
+
+
+def unified_tasks(view: dict) -> list[dict]:
+    """The tasks of a project view: its tasks, then its runs as Formalize;
+    the run of a member that failed in mode prove is an earlier attempt."""
+    runs = [entry for entry in view["members"] + view["runs"] if entry["job"]]
+    earlier = {member["run"] for member in view.get("attempts", [])}
+    attempt = {"status": "retired", "error": "earlier attempt"}
+    return [project_task(t) for t in view["tasks"]] + [
+        formalize_task(e) | (attempt if e["job"].get("local_id", e["job"]["run_id"]) in earlier else {})
+        for e in runs]  # fmt: skip
+
+
+def overview(project: dict, tasks: list[dict], statuses: list[str]) -> dict:
+    """What the project list shows of a project (one loaded or a run's) whose
+    tasks are `tasks` (project_task, formalize_task) and whose current runs
+    have the Formalize statuses `statuses`: its phase, its activity, what its
+    approval gate waits on, its task counts, and its last activity."""
+    runs = [task for task in tasks if task["kind"] == "formalize"]
+    waits = project_file.gate(project, statuses)
+    # A project's gate decides only the runs that it records; a single run's
+    # is its own plan review.
+    recorded = {m.get("run") for m in project.get("members", []) + project.get("attempts", [])}
+    gate = (
+        {"kind": "plan", "runs": [{key: t[key] for key in ("id", "question", "cost_usd", "changed")}
+                                  for t in runs if t["status"] == "waiting"
+                                  and ("members" not in project
+                                       or t["run"].get("local_id", t["run"]["run_id"]) in recorded)]}
+        if waits == "plan" else
+        {"kind": "argument", "task": project_file.judgment(project)["task"],
+         "members": [{"uuid": m["uuid"], "statement": m.get("statement", "")}
+                     for m in project["members"] if not m.get("run")]}
+        if waits else None
+    )  # fmt: skip
+    times = [project.get("created", 0)] + [t.get("ended") or t["started"] or 0 for t in tasks]
+    running = [{key: t.get(key) for key in ("id", "kind", "status", "question", "started", "cost_usd")}
+               for t in tasks if t["status"] in ("running", "queued")]  # fmt: skip
+    return {"mode": project["mode"], "phase": project_file.phase(project, statuses),
+            "activity": project_file.activity(project, statuses), "gate": gate,
+            "task_counts": dict(Counter(task["kind"] for task in tasks)),
+            "running": running, "last_activity": max(times)}  # fmt: skip
+
+
+def project_view(folder: Path, account: str = "", jobs: list[dict] | None = None,
+                 project: dict | None = None) -> dict:
+    """A project of `folder`; one of an account's server is named
+    `<account>:<name>` and can only be read, like the runs of that server.
+    Reading writes nothing; the worker stores the phase (autopilot.schedule).
+    `project` is the project as loaded, if the caller has it."""
+    project = project or project_file.load(folder.name, folder.parent)
     members = [project_member(m, account) for m in project["members"]]
-    # The other runs in the project's group, newest first.
+    # The earlier attempts that the project records, then the other runs in
+    # its group, newest first.
     listed = {m["job"]["run_id"] for m in members if m["job"]}
-    runs = [
-        run_entry(job)
-        for job in group_runs(project, account, jobs)
-        if job["run_id"] not in listed
-    ]
-    tasks = [task_view(path, task) for task in project["tasks"]]
+    runs = []
+    for job in recorded_jobs(project, account) + group_runs(project, account, jobs):
+        if job["run_id"] not in listed:
+            listed.add(job["run_id"])
+            runs.append(run_entry(job))
+    tasks = [task_view(folder, task) for task in project["tasks"]]
     spent = sum(
         entry["job"]["cost_usd"] or 0 for entry in members + runs if entry["job"]
     )
-    research = project.get("research_usd", 0) + sum(
-        task.get("cost_usd", 0) for task in tasks
-    )
+    tasks_usd = sum(task.get("cost_usd", 0) for task in tasks)
     cruxes = open_cruxes(project)
-    return project | {
+    view = project | {
+        "kind": "project",
+        # Whether the project lives on another account's server, read-only here.
+        "external": bool(account),
+        "settings": project_file.settings_view(project),
         "members": members,
         "runs": runs,
         "tasks": tasks,
         "cruxes": cruxes,
-        # While it is open, a project that proves formalizes on request only.
-        "goal_open": proving(project) and bool(cruxes),
-        "judged": last_judged(project).get("id", ""),
         "strategy_review": strategy_flag(project),
         **({"autopilot_usd": round(autopilot.committed(project), 2)} if project.get("autopilot") else {}),
-        "research_usd": round(research, 2),
-        "paper": (path.parent / path.stem / f"{path.stem}_paper.pdf").exists(),
-        "source_files": source_files(project, path.parents[2]),
-        "spent_usd": round(spent + research, 2),
-        "created": project.get("created", path.stat().st_mtime),
-    } | ({"name": f"{account}:{path.stem}", "owner": account} if account else {})
+        "tasks_usd": round(tasks_usd, 2),
+        "paper": (folder / f"{folder.name}_paper.pdf").exists(),
+        "source_files": source_files(project, folder.parents[2]),
+        "spent_usd": round(spent + tasks_usd, 2),
+        "created": project.get("created", project_file.path(folder.name, folder.parent).stat().st_mtime),
+    } | ({"name": f"{account}:{folder.name}", "owner": account} if account else {})
+    statuses = [task_status(m["job"]) for m in members if m["job"]]
+    view |= overview(view, unified_tasks(view), statuses)
+    return {key: value for key, value in view.items() if key != "ledger"}
+
+
+def run_project(job: dict) -> dict:
+    """A run that belongs to no project, as a project with one goal and one
+    Formalize task. Its mode is that of its recorded configuration, else of
+    its options, else autoformalize, the default of a run; its approval gate
+    is its plan review, and it is done once the run ended."""
+    entry, facts = run_entry(job), run_facts(job)
+    options = modernize(json.loads(job.get("options") or "{}"))
+    config = options | facts["config"]
+    run = entry["job"]
+    settings = {"approval_gate": bool(config.get("sketch_approval")), "run": options,
+                "models": run["agents"],
+                "prover": run["agents"].get("subagent", {}).get("provider", "default")}  # fmt: skip
+    record = {"tasks": [], "mode": config.get("mode", "autoformalize"), "settings": settings,
+              "created": job["submitted"] or 0}  # fmt: skip
+    task = formalize_task(entry)
+    ledger = []
+    if run["status"] in CONCLUSIVE:
+        kind, status = ("positive", "proved") if run["status"] == "proved" else ("negative", "refuted")
+        ledger.append(project_ledger.entry(kind, "The goal", f"{run['status'].capitalize()} in Lean.",
+                                           task["id"], run["ended"] or 0, status=status,
+                                           evidence="lean"))  # fmt: skip
+    elif task["status"] == "failed":
+        ledger += [project_ledger.entry("failed", lemma["name"], lemma["statement"], task["id"],
+                                        run["ended"] or 0)
+                   for lemma in facts["lemmas"] if not lemma["proved"]]  # fmt: skip
+    return {"kind": "run", "name": run["run_id"], "title": run["title"], "goal": run["title"],
+            "uuid": run["uuid"], "owner": run["owner"], "hidden": run["hidden"],
+            "created": record["created"], "spent_usd": task["cost_usd"], "settings": settings,
+            "tasks": [task], "ledger": [{"id": n} | item for n, item in enumerate(ledger, 1)],
+            } | overview(record, [task], [task["status"]]) | (
+                {"phase": "done"} if job["state"] in ("finished", "cancelled", "rejected") else {})  # fmt: skip
 
 
 class ModelServer(BaseModel):
@@ -1741,8 +1951,13 @@ async def refuse_sign_in(request: Request, error: accounts.AccountError):
     return JSONResponse({"detail": str(error)}, 400)
 
 
+@app.exception_handler(project_file.Unmigrated)
+async def refuse_unmigrated(request: Request, error: project_file.Unmigrated):
+    return JSONResponse({"detail": str(error)}, 409)
+
+
 @app.get("/api/accounts/{service}")
-def read_account(service: Service, user: str = Depends(current_user)) -> dict:
+def read_account(service: Service, user: str = Depends(server_admin)) -> dict:
     return {"account": accounts.account(service, fresh=True)}
 
 
@@ -1794,34 +2009,91 @@ def remove_model_server(name: str, user: str = Depends(server_admin)) -> dict:
 
 @app.get("/api/projects")
 def list_projects(
-    user: str = Depends(current_user), page: Page = Depends(page_of)
+    user: str = Depends(current_user), page: str = DEFAULT_PAGE
 ) -> list[dict]:
-    if page.own_runs and not PER_USER:
-        return []
-    jobs = store.jobs()
-    projects = [project_view(p, "", jobs) for p in sorted(PROJECTS_DIR.glob("*.json"))]
-    for account in other_users():
-        folder = USERS_DIR / account / "data" / "projects"
-        jobs = user_jobs(account)
-        projects += [
-            project_view(path, account, jobs)
-            for path in sorted(folder.glob("*.json"))
-            if PROJECT_NAME.fullmatch(path.stem)
-        ]
+    """The projects, newest first, with the runs that belong to none as
+    projects of one goal (`kind` "run"); each with its mode, phase, activity,
+    approval gate, task counts, spending, and last activity."""
+    projects = []
+    if not page_of(page, user).own_runs or PER_USER:
+        jobs = store.jobs()
+        projects = [project_view(PROJECTS_DIR / name, "", jobs) for name in project_file.names()]
+        for account in other_users():
+            folder = USERS_DIR / account / "data" / "projects"
+            jobs = user_jobs(account)
+            projects += [
+                project_view(folder / name, account, jobs)
+                for name in project_file.names(folder)
+                if PROJECT_NAME.fullmatch(name)
+            ]
     hidden = set(read_json(HIDDEN_PROJECTS).get("names", []))
     for project in projects:
         project["hidden"] = project["name"] in hidden
+    claimed = {e["job"]["run_id"] for p in projects for e in p["members"] + p["runs"] if e["job"]}
+    projects += [
+        {key: value for key, value in run_project(job).items() if key not in ("tasks", "ledger")}
+        for job in visible_jobs(user, page)
+        if job["run_id"] not in claimed
+    ]
     return sorted(projects, key=lambda project: project["created"], reverse=True)
 
 
-# How a project reaches its goal: "prove" proves it informally first and
-# formalizes the results around it afterwards; "formalize" divides the goal
-# into results that are formalized as they are planned.
-Approach = Literal["prove", "formalize"]
+@app.get("/api/projects/{name}")
+def get_project(name: str, user: str = Depends(current_user), page: str = DEFAULT_PAGE) -> dict:
+    """A project with its goal, settings, phase, activity, approval gate,
+    tasks (explore, formalize, review, or write), and ledger; a run that
+    belongs to no project, by its id, as a project of one goal."""
+    shown = page_of(page, user)
+    try:
+        folder = project_path(name, user, shown)
+    except HTTPException:
+        job = find_job(name)
+        if job is None or visible_owner(user) not in (None, job["owner"]):
+            raise HTTPException(404, f"no project or run {name} on this page")
+        return run_project(job)
+    project = project_file.load(folder.name, folder.parent)
+    view = project_view(folder, project_account(folder), project=project)
+    keys = ("kind", "name", "title", "goal", "mode", "settings", "phase", "activity", "gate",
+            "spent_usd", "created", "last_activity", "task_counts", "owner", "autopilot",
+            "autopilot_usd", "strategy_review", "library", "gpu_group", "paper", "source_files", "external")
+    proof = folder / "proof.md"
+    tasks = unified_tasks(view)
+    return {key: view.get(key) for key in keys} | {
+        "tasks": tasks,
+        "ledger": ledger_view(project, tasks),
+        "judgment": project_file.judgment(project),
+        "hidden": name in set(read_json(HIDDEN_PROJECTS).get("names", [])),
+        "members": [{key: m.get(key, "") for key in ("uuid", "role", "statement", "proof", "run")}
+                    for m in project["members"]],
+        "proof": proof.read_text() if proof.is_file() and not proof.is_symlink() else "",
+    }  # fmt: skip
+
+
+def ledger_view(project: dict, tasks: list[dict]) -> list[dict]:
+    """The project's ledger, with a Lean-checked result for each member whose
+    run proved it and that the ledger does not record (a run that ended
+    before the lifecycle reported runs); nothing is written."""
+    proved = {e.get("name") for e in project["ledger"] if e["kind"] == "positive" and e.get("status") == "proved"}
+    done = {t["id"]: t for t in tasks if t["kind"] == "formalize" and t["status"] == "done"}
+    derived = [project_ledger.entry("positive", m["uuid"], m.get("statement") or m["uuid"], m["run"],
+                                    done[m["run"]]["ended"] or 0, status="proved", evidence="lean")
+               for m in project["members"] if m.get("run") in done and m["uuid"] not in proved]  # fmt: skip
+    count = len(project["ledger"])
+    return project["ledger"] + [{"id": count + k} | item for k, item in enumerate(derived, 1)]
+
+
+@app.get("/api/approvals")
+def list_approvals(user: str = Depends(current_user), page: str = DEFAULT_PAGE) -> list[dict]:
+    """The approval queue across projects: each project whose approval gate
+    waits on a run's plan or on a complete argument, longest waiting first."""
+    waiting = [p for p in list_projects(user, page) if p["gate"] and not p["hidden"]]
+    return [{key: p.get(key) for key in ("kind", "name", "title", "mode", "gate", "spent_usd",
+                                         "last_activity", "owner")}
+            for p in sorted(waiting, key=lambda p: p["last_activity"])]  # fmt: skip
 
 
 class NewProject(BaseModel):
-    title: str = Field(min_length=1, max_length=120)
+    title: str = Field(min_length=1, max_length=80, pattern=r"^\S(.*\S)?$")  # a run group's bounds
     goal: str = Field("", max_length=MAX_TEXT_CHARS)
     gpu_group: str
     lean_release: str = ""
@@ -1829,22 +2101,38 @@ class NewProject(BaseModel):
     service: Service = "claude"  # of the orchestrator and its reviewers
     # A library in libraries/ (a file or a package) instead of a new file.
     library: str = ""
-    paper_search: bool = False  # for research sessions and member runs
-    approach: Approach = "prove"
+    paper_search: bool = False  # for explore sessions and member runs
+    mode: Literal["prove", "autoformalize"] = "prove"
+
+
+def parse(model, body: dict):
+    """`body` as `model`, or the server's reply to an invalid request."""
+    try:
+        return model(**body)
+    except ValidationError as error:
+        raise RequestValidationError(error.errors())
 
 
 @app.post("/api/projects", status_code=201)
 def create_project(
-    body: NewProject,
+    body: dict,
     user: str = Depends(current_user),
     page: Page = Depends(page_of),
 ) -> dict:
-    """A project on a new library, named after its title."""
+    """A project from the form of the page (UnifiedProject, whose goal is a
+    kind and its fields)."""
+    bounded(body)
+    return create_unified(parse(UnifiedProject, body), user, page)
+
+
+def new_project(body: NewProject, user: str, page: Page) -> dict:
+    """The record of a new project of `user`, on a new library (written
+    here), named after its title; the caller saves it."""
     if page.own_runs and not PER_USER:
         raise HTTPException(403, "this page has no projects")
     name = re.sub(r"[^a-z0-9]+", "_", body.title.lower()).strip("_")
     library = LIBRARY_DIR / (body.library or f"{name}.lean")
-    if not name or (PROJECTS_DIR / f"{name}.json").exists():
+    if not name or project_file.path(name).exists():
         raise HTTPException(400, f"project {name} exists")
     if body.library and not (LIBRARY_NAME.match(body.library) and library.exists()):
         raise HTTPException(400, f"unknown library {body.library}")
@@ -1882,7 +2170,7 @@ def create_project(
     PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
     if not body.library:
         library.write_text(FILE_HEADER)
-    project_file.save({
+    return {
         "name": name,
         "title": body.title,
         "goal": body.goal,
@@ -1891,12 +2179,218 @@ def create_project(
         "service": body.service,
         "selection": selection,
         "paper_search": body.paper_search,
-        "approach": body.approach,
-        "settings": {"paper_search": True} if body.paper_search else {},
+        "mode": body.mode,
+        "owner": user,
+        "settings": {"approval_gate": body.mode == "prove",
+                     "explore": {"agents": project_file.AGENTS, "referee": True},
+                     "run": {"paper_search": True} if body.paper_search else {}},
         "members": [],
+        "tasks": [],
+        "ledger": [],
         "created": time.time(),
-    })
-    return {"name": name}
+    }
+
+
+class GoalMember(BaseModel):
+    name: str = Field(pattern=r"^[A-Za-z0-9_-]{1,80}$")
+    statement: str = Field(min_length=1, max_length=MAX_TEXT_CHARS)
+
+
+class Goal(BaseModel):
+    """What a project proves: a statement, a Lean statement (with an optional
+    informal one), a problem of the datasets, or several results; and, in
+    mode autoformalize, the informal proof (a dataset problem has its own)."""
+
+    kind: Literal["statement", "formal", "dataset", "members"]
+    statement: str = Field("", max_length=MAX_TEXT_CHARS)
+    formal_statement: str = Field("", max_length=MAX_TEXT_CHARS)
+    problem: str = ""
+    proof: str = Field("", max_length=MAX_TEXT_CHARS)
+    members: list[GoalMember] = Field([], max_length=50)
+
+
+class Prover(BaseModel):
+    backend: Literal["general", "aiprover"] = "general"
+    model: str = ""  # an AIProver version, or custom/<name> for a server added here
+
+
+class ModelChoice(BaseModel):
+    """The models of the roles as `provider/model`: a default for every role,
+    overrides by role, and the prover (the default model, or AIProver)."""
+
+    default: str = ""  # empty: the server's defaults
+    overrides: dict[str, str] = {}
+    prover: Prover = Prover()
+
+
+class Explore(BaseModel):
+    agents: int = Field(project_file.AGENTS, ge=1, le=8)
+    referee: bool = True
+
+
+class Budget(BaseModel):
+    usd: float = Field(0, ge=0, le=MAX_AUTOPILOT_USD)  # of the autopilot
+    per_task_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
+    parallel: int = Field(1, ge=1, le=4)
+    autopilot: bool = False
+
+
+class UnifiedProject(BaseModel):
+    title: str = Field(min_length=1, max_length=80, pattern=r"^\S(.*\S)?$")  # a run group's bounds
+    mode: Literal["prove", "autoformalize"] = "prove"
+    goal: Goal
+    library: str = ""  # a library in libraries/; by default a new file
+    gpu_group: str = ""  # by default the page's first
+    lean_release: str = ""  # an installed release; by default the pin
+    models: ModelChoice = ModelChoice()
+    explore: Explore = Explore()
+    approval_gate: bool | None = None  # by default on in mode prove only
+    budget: Budget = Budget()
+    start: bool = True  # start the first task, or Formalize, at once
+
+
+class UnifiedSettings(BaseModel):
+    approval_gate: bool | None = None
+    explore: Explore | None = None
+    models: ModelChoice | None = None
+    task_usd: float | None = Field(None, gt=0, le=MAX_TASK_USD)
+    # Of the Formalize runs started from now on.
+    gpu_group: str | None = None
+    lean_release: str | None = None
+    run: dict | None = None  # run settings (settings.SETTINGS)
+
+
+# The roles a project's default model takes.
+DEFAULT_ROLES = ("orchestrator", "checker", "reviewer", "writer")
+
+
+# The roles of the sessions of Explore and Review (project_tasks.session_model).
+SESSION_ROLES = ("explorer", "referee")
+
+
+def selection_of(choice: ModelChoice) -> tuple[dict, dict]:
+    """The selection of the run roles that `choice` names, and the models of
+    the session roles (a Claude or Codex model each), checked."""
+    def chosen(text: str) -> dict:
+        provider, _, model = text.partition("/")
+        return {"provider": provider, "model": model}
+
+    selection = {role: chosen(choice.default) for role in DEFAULT_ROLES} if choice.default else {}
+    sessions = {}
+    for role, text in choice.overrides.items():
+        if role in SESSION_ROLES:
+            if text and chosen(text)["provider"] not in ("claude", "codex"):
+                raise HTTPException(400, f"{role}: a session runs on a Claude or Codex model")
+            sessions |= {role: chosen(text)} if text else {}
+        elif role not in models.SELECTABLE_ROLES or role == "subagent":
+            raise HTTPException(400, f"unknown role {role!r}")
+        elif text:
+            selection[role] = chosen(text)
+    if choice.prover.backend == "aiprover":
+        # An AIProver version, or `custom/<name>`, an AIProver server added here.
+        selection["subagent"] = chosen(choice.prover.model) if choice.prover.model.startswith("custom/") else {
+            "provider": "aiprover", "model": choice.prover.model}
+    elif choice.default:
+        selection["subagent"] = chosen(choice.default)
+    try:
+        models.validate(selection)
+        for role, session in sessions.items():
+            models.validate({"orchestrator": session})
+    except ValueError as error:
+        raise HTTPException(400, str(error))
+    return selection, sessions
+
+
+def create_unified(body: UnifiedProject, user: str, page: Page) -> dict:
+    """A project from the form of the current page, owned by `user`: its goal
+    as members (mode autoformalize, a dataset problem, or several results)
+    and, in mode prove, as the open statement `goal`; with `start`, its first
+    task (or its autopilot) or, in mode autoformalize, Formalize. A user who
+    is no approver starts within a user's cap and sets no autopilot."""
+    within_cap(user, body.budget.per_task_usd, "a task's limit")
+    if body.budget.autopilot and body.budget.usd and not may_approve(user):
+        raise HTTPException(403, "an autopilot's budget requires an approver")
+    goal, given = body.goal, body.mode == "autoformalize"
+    if given and goal.kind != "dataset" and not goal.proof.strip():
+        raise HTTPException(400, "autoformalize needs the informal proof to follow")
+    selection, sessions = selection_of(body.models)
+    row = read_dataset(page).get(goal.problem) if goal.kind == "dataset" else {}
+    if row is None:
+        raise HTTPException(400, f"unknown problem {goal.problem}")
+    text = {"statement": goal.statement, "dataset": row.get("informal_statement", ""),
+            "formal": "\n\n".join(filter(None, (goal.formal_statement, goal.statement))),
+            "members": "\n".join(f"{m.name}: {m.statement}" for m in goal.members)}[goal.kind]  # fmt: skip
+    if not text.strip():
+        raise HTTPException(400, "the goal is empty")
+    proof = goal.proof.strip() if given else ""
+    main = {"uuid": "main", "role": "main", "statement": goal.statement, "proof": proof}
+    members = {
+        "statement": [main] if given else [],
+        "formal": [main | {"formal_statement": goal.formal_statement}] if given else [],
+        "dataset": [{"uuid": goal.problem, "role": "main"}],
+        "members": [{"uuid": m.name, "role": "main", "statement": m.statement, "proof": proof}
+                    for m in goal.members],
+    }[goal.kind]  # fmt: skip
+    service = selection.get("orchestrator", {}).get("provider")
+    subagent = selection.get("subagent")
+    project = new_project(NewProject(
+        title=body.title, goal=text, gpu_group=body.gpu_group or page.gpu_groups[0],
+        lean_release=body.lean_release,
+        library=body.library, mode=body.mode,
+        service=service if service in ("claude", "codex") else "claude",
+        subagent=Selection(**subagent) if subagent else None), user, page)  # fmt: skip
+    budget = body.budget
+    gate = body.mode == "prove" if body.approval_gate is None else body.approval_gate
+    release = {"lean_release": project["selection"]["lean_release"]} if project["selection"].get("lean_release") else {}
+    project |= {"selection": selection | release, "members": members,
+                "settings": project["settings"] | {"approval_gate": gate, "gate_by": user,
+                                                   "explore": body.explore.model_dump(),
+                                                   "task_usd": budget.per_task_usd, "sessions": sessions}}  # fmt: skip
+    if goal.kind == "formal":
+        project["formal_statement"] = goal.formal_statement
+    # An autopilot spends without a person, so it is set only when the
+    # project starts.
+    if budget.autopilot and budget.usd and body.start:
+        project["autopilot"] = {"usd": budget.usd, "round_usd": budget.per_task_usd, "parallel": budget.parallel,
+                                "idle": 3, "since": time.time(), "by": user}  # fmt: skip
+    if not given:
+        project_ledger.add(project, "open", "goal", text, "")
+    project_file.save(project)
+    return {"name": project["name"], "started": start_project(project["name"], user) if body.start else []}
+
+
+def start_project(name: str, user: str) -> list[str]:
+    """Start a new project's work: Formalize in mode autoformalize; in mode
+    prove its autopilot if it has a budget, else one explore task on its goal.
+    Returns the runs or tasks started."""
+    project = project_file.load(name)
+    if project["mode"] == "autoformalize":
+        return formalize_project(name, user)
+    if project.get("autopilot"):
+        require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
+        return schedule(name)
+    explore = project["settings"]["explore"]
+    question = autopilot.ROUND_QUESTION.format(name="goal", reason=project.get("goal", ""))
+    task = begin_task(name, Task(kind="explore", question=question, agents=explore["agents"],
+                                 referee=explore["referee"],
+                                 max_usd=project["settings"].get("task_usd", 20)))  # fmt: skip
+    return [task["id"]]
+
+
+def task_user(request: Request) -> str:
+    """An approver, for spending beyond a project's own (an autopilot's
+    budget, an import, hiding a project)."""
+    return approver(request) if AUTH_REQUIRED else current_user(request)
+
+
+# What a user who is no approver may spend at once: a task's or a run's limit.
+USER_TASK_USD = project_file.TASK_USD
+
+
+def within_cap(user: str, usd: float | None, what: str) -> None:
+    """Refuse a limit above USER_TASK_USD to a user who is no approver."""
+    if usd is not None and usd > USER_TASK_USD and not may_approve(user):
+        raise HTTPException(403, f"{what} above {USER_TASK_USD} USD requires an approver")
 
 
 def known_project(
@@ -1907,10 +2401,18 @@ def known_project(
     if (
         (page.own_runs and not PER_USER)
         or not PROJECT_NAME.fullmatch(name)
-        or not (PROJECTS_DIR / f"{name}.json").exists()
+        or not project_file.path(name).exists()
     ):
         raise HTTPException(404, f"unknown project {name}")
     return name
+
+
+def project_user(name: str = Depends(known_project), user: str = Depends(current_user)) -> str:
+    """Who changes a project, starts its work, and passes its gate: its owner
+    or an approver. To other users it is read-only."""
+    if not may_approve(user) and project_file.load(name).get("owner") != user:
+        raise HTTPException(403, "only the project's owner or an approver changes it")
+    return user
 
 
 def project_path(
@@ -1918,14 +2420,22 @@ def project_path(
     user: str = Depends(current_user),
     page: Page = Depends(page_of),
 ) -> Path:
-    """The file of a project this page may read."""
+    """The folder of a project this page may read. A project of an account's
+    server is read on a page that lists user servers, by a user who sees
+    that account's runs, and only through files inside the account's folder
+    (its server may link them to the shared server's)."""
     account, separator, local = name.rpartition(":")
     if not separator:
-        return PROJECTS_DIR / f"{known_project(name, user, page)}.json"
-    path = USERS_DIR / account / "data" / "projects" / f"{local}.json"
-    if account not in other_users() or not path.exists():
+        return PROJECTS_DIR / known_project(name, user, page)
+    home = USERS_DIR / account
+    folder = home / "data" / "projects"
+    files = (project_file.path(local, folder), folder / local / "ledger.jsonl")
+    if (not page.user_servers or visible_owner(user) not in (None, account)
+            or account not in other_users() or not PROJECT_NAME.fullmatch(local)
+            or not files[0].exists()
+            or any(f.exists() and not f.resolve().is_relative_to(home.resolve()) for f in files)):  # fmt: skip
         raise HTTPException(404, f"unknown project {name}")
-    return path
+    return folder / local
 
 
 @app.post("/api/projects/{name}/source", status_code=201)
@@ -1968,32 +2478,10 @@ def add_text_versions(folder: Path) -> None:
                                capture_output=True, timeout=120)
 
 
-# Reference files of single runs, each upload's in a folder of its own.
-SOURCES_DIR = PROJECTS_DIR.parent / "sources"
-SOURCE_FOLDER = re.compile(r"\d{8}_\d{6}_[0-9a-f]{6}")
-
-
-@app.post("/api/sources", status_code=201)
-async def upload_reference(
-    file: str, request: Request, folder: str = "", user: str = Depends(current_user)
-) -> dict:
-    """Add a paper, or a zip of files, to the reference material of a run
-    about to be submitted, in `folder` if given (a later file of the same
-    submission) or else in a new folder; the run names it as `source_dir`."""
-    if folder and not SOURCE_FOLDER.fullmatch(folder):
-        raise HTTPException(400, "unknown folder")
-    folder = folder or f"{time.strftime('%Y%m%d_%H%M%S')}_{os.urandom(3).hex()}"
-    body = await read_body(request, "source", MAX_SOURCE_BYTES)
-    await asyncio.to_thread(unpack, SOURCES_DIR / folder, file, body)
-    return {"folder": folder, "source_dir": str(SOURCES_DIR / folder)}
-
-
 def store_source(name: str, file: str, body: bytes) -> dict:
     target = PROJECTS_DIR / name / "source"
     unpack(target, file, body)
-    project_file.update(
-        name, lambda project: project.update(source=str(target))
-    )
+    project_file.update(name, lambda project: project.update(source=str(target.relative_to(HOME_DIR))))
     return {"source": str(target)}
 
 
@@ -2027,14 +2515,52 @@ def check_extras(project: dict, extras: list[str]) -> None:
 
 @app.put("/api/projects/{name}/settings")
 def set_project_settings(
-    body: Submission, name: str = Depends(known_project),
-    approach: Approach | None = None, user: str = Depends(current_user),
+    body: dict, name: str = Depends(known_project), user: str = Depends(project_user),
+    page: str = DEFAULT_PAGE,
 ) -> dict:
-    """The models, GPU group, Lean release and run settings of the results
-    the project starts from now on, from the configuration step of a run
-    submission and checked as a run's are; started results keep theirs."""
+    """The approval gate, Explore's agents and referee, the limit of a task
+    (within a user's cap), the models of the roles and sessions, and the GPU
+    group, Lean release, and run settings of the runs started from now on,
+    checked as a run's are (run_change)."""
+    bounded(body)
+    body = parse(UnifiedSettings, body)
+    within_cap(user, body.task_usd, "a task's limit")
+    project = project_file.load(name)
+    runs = None
+    if body.models or any(v is not None for v in (body.gpu_group, body.lean_release, body.run)):
+        selection, sessions = selection_of(body.models) if body.models else (
+            {k: v for k, v in project["selection"].items() if k != "lean_release"}, None)
+        release = project["selection"].get("lean_release", "")
+        runs = run_change(Submission(
+            **selection, gpu_group=body.gpu_group or project.get("gpu_group") or model_servers.DEFAULT_GROUP,
+            lean_release=release if body.lean_release is None else body.lean_release,
+            settings=project["settings"]["run"] if body.run is None else body.run, page=page), user)  # fmt: skip
+
+    def change(project: dict) -> None:
+        if runs:
+            runs(project)
+        settings = project["settings"]
+        if body.approval_gate is not None:
+            settings |= {"approval_gate": body.approval_gate, "gate_by": user}
+        if body.task_usd is not None:
+            settings["task_usd"] = body.task_usd
+        if body.explore:
+            settings["explore"] = body.explore.model_dump()
+        if body.models:
+            settings["sessions"] = sessions
+
+    project_file.update(name, change)
+    return {"settings": project_file.settings_view(project_file.load(name))}
+
+
+def run_change(body: Submission, user: str):
+    """The change of a project to the models, GPU group, Lean release and run
+    settings of a run submission, checked as a run's are; the results it
+    starts from now on take them, while started results keep theirs, and the
+    lifecycle sets the mode of the runs."""
     _, run_settings = run_configuration(body, page_of(body.page, user))
     release = run_settings.pop("lean_release", "")
+    run_settings.pop("mode", None)
     roles = {
         role: getattr(body, role).model_dump(exclude_none=True)
         for role in models.SELECTABLE_ROLES
@@ -2051,22 +2577,29 @@ def set_project_settings(
         project |= {
             "selection": roles | ({"lean_release": release} if release else {}),
             "gpu_group": body.gpu_group,
-            "settings": run_settings,
+            "settings": project["settings"] | {"run": run_settings},
             "paper_search": bool(run_settings.get("paper_search")),
-        } | ({"approach": approach} if approach else {})
-        # Research and checks run on the orchestrator's service.
+        }
+        # Explore and review sessions run on the orchestrator's service.
         if orchestrator in ("claude", "codex"):
             project["service"] = orchestrator
 
-    project_file.update(name, change)
-    return {"settings": run_settings}
+    return change
+
+
+def bounded(body: dict) -> None:
+    """Refuse a request body larger than any field it may hold."""
+    if len(json.dumps(body)) > 2 * MAX_TEXT_CHARS:
+        raise HTTPException(413, "the request is too large")
 
 
 @app.put("/api/projects/{name}/members")
 def set_members(
-    body: list[Member], name: str = Depends(known_project)
+    body: list[Member], name: str = Depends(known_project), user: str = Depends(project_user)
 ) -> dict:
-    """Replace the members without a run: the plan the user edits. Extra
+    """Replace the members without a run: the plan the user edits, which
+    decides what Formalize runs. A member keeps the
+    fields of its stored entry that the request leaves out. Extra
     definitions that are new or changed are compiled first."""
     project = project_file.load(name)
     stored = {m["uuid"]: m.get("library_extra", "") for m in project["members"]}
@@ -2081,7 +2614,10 @@ def set_members(
 
     def change(project: dict) -> None:
         try:
-            project_file.replace_unstarted(project, [m.model_dump() for m in body])
+            kept = {m["uuid"]: m for m in project["members"]}
+            project_file.replace_unstarted(project, [
+                kept[m.uuid] | m.model_dump(exclude_unset=True) if m.uuid in kept else m.model_dump()
+                for m in body])  # fmt: skip
         except ValueError as error:
             raise HTTPException(400, str(error))
 
@@ -2091,35 +2627,54 @@ def set_members(
 
 class Task(BaseModel):
     # "check", a referee of one claim, is archived with decisions on claims.
-    kind: Literal["research", "explore", "review", "paper"]
+    kind: Literal["explore", "review", "write", "formalize"]
     question: str = Field("", max_length=MAX_TEXT_CHARS)
     max_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
     blueprint: bool = False  # the report's theorems replace the unstarted ones
     after: str = Field("", pattern=rf"^({TASK_ID.pattern})?$")  # the task it continues
-    # Tasks that continue an open research or explore task on its cruxes,
-    # within its limit.
+    # Tasks that continue an open explore task on its cruxes, within its limit.
     follow_ups: int = Field(0, ge=0, le=5)
-    agents: int = Field(3, ge=1, le=8)  # of an explore task
-
-
-def task_user(request: Request) -> str:
-    """Tasks spend without an approval, so they need one's token."""
-    return approver(request) if AUTH_REQUIRED else current_user(request)
+    agents: int = Field(project_file.AGENTS, ge=1, le=8)  # of an explore task
+    referee: bool = True  # of an explore task
 
 
 @app.post("/api/projects/{name}/tasks", status_code=201)
 def start_task(
     body: Task,
     name: str = Depends(known_project),
-    user: str = Depends(task_user),
+    user: str = Depends(project_user),
 ) -> dict:
-    """Start a task on the project's service, one at a time."""
+    """Start a task: explore (its agents and referee), a strategy review, or
+    the paper (write), on the project's service, one at a time, within a
+    user's cap; or formalize, which submits the project's results without a
+    run."""
+    if body.kind == "formalize":
+        started = formalize_project(name, user)
+        if not started:
+            raise HTTPException(409, "the project has no result to formalize")
+        return {"kind": "formalize", "started": started}
+    within_cap(user, body.max_usd, "a task's limit")
+    return begin_task(name, body)
+
+
+def formalize_project(name: str, user: str, argument: bool = False) -> list[str]:
+    """Start Formalize at the request of `user`, the owner or an approver
+    (autopilot.formalize); a refused submission returns its error."""
+    try:
+        submit = project_submit(project_file.load(name)["owner"], user)
+        return autopilot.formalize(name, submit, find_job, worker.cancel, argument)
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+
+
+def begin_task(name: str, body: Task) -> dict:
+    """Start a task of project_tasks.py in its own process."""
     project_service = project_file.load(name).get("service", "claude")
     # A paper's writer is Claude on every project.
-    service = "claude" if body.kind == "paper" else project_service
+    service = "claude" if body.kind == "write" else project_service
     require_sign_in({"orchestrator": {"provider": service}})
     task_id = project_file.new_task_id(name)
-    follow_ups = body.follow_ups if body.kind in ("research", "explore") else 0
+    follow_ups = body.follow_ups if body.kind == "explore" else 0
     task = body.model_dump() | {
         "id": task_id, "state": "running", "started": time.time(), "follow_ups": follow_ups,
     }
@@ -2142,6 +2697,42 @@ def task_environment(project: dict) -> dict:
     return {**os.environ, **project_file.task_environment(project)}
 
 
+@app.post("/api/projects/{name}/runs/{run_id}/{action}")
+def project_run_action(
+    action: Literal["cancel", "resume", "report"], run_id: str, body: Resumption = Resumption(),
+    name: str = Depends(known_project), user: str = Depends(project_user),
+) -> dict:
+    """Cancel, resume, or write the documents of a Formalize run of the
+    project, as its owner or an approver, by the rules of a run's own
+    actions (a person's cancel turns the project's gate on)."""
+    project = project_file.load(name)
+    job = find_job(run_id)
+    if (job is None or "home" in job
+            or run_id not in {m.get("run") for m in project["members"] + project.get("attempts", [])}):
+        raise HTTPException(404, f"no run {run_id} in project {name}")
+    if action == "cancel":
+        return cancel_run(job)
+    return resume_run(body, job, user) if action == "resume" else request_report(job, user)
+
+
+class Changes(BaseModel):
+    comment: str = Field(min_length=1, max_length=findings.MAX_BODY)  # it joins the ledger
+
+
+@app.post("/api/projects/{name}/approve")
+def approve(name: str = Depends(known_project), user: str = Depends(project_user)) -> dict:
+    """Approve what the project's gate holds (approve_project)."""
+    return approve_project(name, user)
+
+
+@app.post("/api/projects/{name}/request-changes")
+def request_changes(body: Changes, name: str = Depends(known_project),
+                    user: str = Depends(project_user)) -> dict:  # fmt: skip
+    """Return what the project's gate holds, with a comment
+    (request_project_changes)."""
+    return request_project_changes(name, user, body.comment.strip())
+
+
 class Autopilot(BaseModel):
     usd: float = Field(ge=0, le=MAX_AUTOPILOT_USD)  # 0 stops the autopilot
     round_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
@@ -2152,27 +2743,32 @@ class Autopilot(BaseModel):
 @app.put("/api/projects/{name}/autopilot")
 def set_autopilot(body: Autopilot, name: str = Depends(known_project),
                   user: str = Depends(task_user)) -> dict:  # fmt: skip
-    """Approve a budget within which the project starts its research rounds
+    """Approve a budget within which the project starts its rounds
     (orchestrator/autopilot.py), and start the first; running rounds finish."""
     project = project_file.load(name)
     require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
 
     def change(project: dict) -> None:
-        project.pop("autopilot", None)
+        # A budget approved again keeps counting what the autopilot spent,
+        # and one turned off leaves what it would start to an approver.
+        earlier = project.pop("autopilot", None) or {}
         if body.usd:
-            project["autopilot"] = body.model_dump() | {"since": time.time()}
+            project["autopilot"] = body.model_dump() | {
+                "since": earlier.get("since", time.time()), "spent": earlier.get("spent", 0), "by": user}
+        else:
+            project_file.stop_autopilot(project, "")
 
     project_file.update(name, change)
-    return {"started": autopilot.schedule(name, task_environment(project)) if body.usd else []}
+    return {"started": schedule(name) if body.usd else []}
 
 
 
 
 @app.get("/api/projects/{name}/blueprint")
-def project_blueprint(path: Path = Depends(project_path)) -> dict:
+def project_blueprint(folder: Path = Depends(project_path)) -> dict:
     """The project's results as a plan whose lemmas are its members."""
-    account = project_account(path)
-    project = project_file.load(path.stem, path.parent)
+    account = project_account(folder)
+    project = project_file.load(folder.name, folder.parent)
     members = [project_member(m, account) for m in project["members"]]
     known = {member["uuid"] for member in members}
     complete = all(member.get("statement") for member in members)
@@ -2203,10 +2799,10 @@ def project_blueprint(path: Path = Depends(project_path)) -> dict:
 
 
 @app.get("/api/projects/{name}/tasks/{task_id}/report")
-def project_report(task_id: str, path: Path = Depends(project_path)) -> FileResponse:
+def project_report(task_id: str, folder: Path = Depends(project_path)) -> FileResponse:
     if not TASK_ID.fullmatch(task_id):
         raise HTTPException(404, "no report")
-    report = task_file(path, task_id, "report.md")
+    report = task_file(folder, task_id, "report.md")
     if report is None:
         raise HTTPException(404, "no report")
     return FileResponse(report, media_type="text/plain; charset=utf-8")
@@ -2242,12 +2838,12 @@ def event_lines(event: dict) -> list[str]:
 
 
 @app.get("/api/projects/{name}/tasks/{task_id}/live")
-def project_task_live(task_id: str, path: Path = Depends(project_path)) -> dict:
+def project_task_live(task_id: str, project: Path = Depends(project_path)) -> dict:
     """What a task's sessions are doing: the last steps of each session (the
     task's own folder is its referee's), the end of an agent's memory, its
     report so far, and an explore task's shared ledger, whose sketches give
     each agent's direction."""
-    folder = path.with_suffix("") / "tasks" / task_id
+    folder = project / "tasks" / task_id
     if not TASK_ID.fullmatch(task_id) or not folder.is_dir():
         raise HTTPException(404, "no task")
 
@@ -2286,12 +2882,14 @@ def project_task_live(task_id: str, path: Path = Depends(project_path)) -> dict:
     return {"sessions": sessions, "ledger": ledger}
 
 
-def project_files(path: Path) -> dict[str, Path]:
+def project_files(folder: Path) -> dict[str, Path]:
     """The files of a project's export (export_project), by their place in
     it: build folders (.lake) and links are left out."""
-    project = project_file.load(path.stem, path.parent)
-    home = path.parents[2].resolve()
-    files = {"project.json": path}
+    project = project_file.load(folder.name, folder.parent)
+    home = folder.parents[2].resolve()
+    files = {"project.json": project_file.path(folder.name, folder.parent)}
+    if (folder / "ledger.jsonl").is_file():
+        files["ledger.jsonl"] = folder / "ledger.jsonl"
 
     # A user's server may link its files to the server account's, so only
     # files that resolve inside its state are taken.
@@ -2306,18 +2904,17 @@ def project_files(path: Path) -> dict[str, Path]:
             ):
                 files[f"{prefix}/{relative.as_posix()}"] = file
 
-    add(path.with_suffix("") / "tasks", "tasks")
+    add(folder / "tasks", "tasks")
     if project.get("source"):
-        add(Path(project["source"]), "source")
+        add(project_file.source_path(project, home), "source")
     if LIBRARY_NAME.match(project["library"]):
         library = home / "libraries" / project["library"]
         if library.is_dir():
             add(library, f"library/{project['library']}")
         elif library.is_file() and library.resolve().is_relative_to(home):
             files[f"library/{project['library']}"] = library
-    account = project_account(path)
-    members = [find_job(f"{account}:{m['run']}" if account else m["run"]) for m in project["members"] if m.get("run")]
-    for job in [job for job in members if job] + group_runs(project, account):
+    account = project_account(folder)
+    for job in recorded_jobs(project, account) + group_runs(project, account):
         result_dir = run_dir(job, RESULTS_DIR)
         for file in sorted(result_dir.rglob("*")) if result_dir.is_dir() else []:
             if file.is_file() and servable(job, file):
@@ -2327,11 +2924,11 @@ def project_files(path: Path) -> dict[str, Path]:
 
 
 @app.get("/api/projects/{name}/export")
-def export_project(path: Path = Depends(project_path)) -> FileResponse:
+def export_project(folder: Path = Depends(project_path)) -> FileResponse:
     """The project as a zip of one folder: project.json, its library, its
     tasks and source files, and the result folder of each of its runs
     (members and runs in its group), which import_project restores."""
-    return zip_response(path.stem, {}, project_files(path))
+    return zip_response(folder.name, {}, project_files(folder))
 
 
 def free_name(taken, base: str) -> str:
@@ -2353,7 +2950,7 @@ def restore_project(upload, user: str, page: str) -> str:
         try:
             with zipfile.ZipFile(upload) as archive:
                 unpack_files(archive, root)
-            project = json.loads((root / "project.json").read_text())
+            project = project_file.upgrade(json.loads((root / "project.json").read_text()))
         except Exception as error:
             raise HTTPException(400, f"unreadable project archive: {error}")
         # Names from the archive become paths, so they must be plain names.
@@ -2367,9 +2964,13 @@ def restore_project(upload, user: str, page: str) -> str:
             task for task in project.get("tasks", [])
             if TASK_ID.fullmatch(str(task.get("id", "")))
         ]
-        name = free_name(lambda n: (PROJECTS_DIR / f"{n}.json").exists(), project["name"])
-        titles = {project_file.load(p.stem)["title"] for p in PROJECTS_DIR.glob("*.json")}
-        title = free_name(lambda t: t in titles, project["title"])
+        name = free_name(lambda n: project_file.path(n).exists(), project["name"])
+        titles = {project_file.load(n)["title"] for n in project_file.names()}
+        # A title is a run group's: at most 80 characters, without edge spaces.
+        base = str(project.get("title", "")).strip()[:80].strip() or name
+        title = free_name(lambda t: t in titles, base)
+        if len(title) > 80:
+            title = free_name(lambda t: t in titles, base[:72].strip())
         folder = PROJECTS_DIR / name
         library = root / "library" / project["library"]
         if not library.exists():
@@ -2391,23 +2992,37 @@ def restore_project(upload, user: str, page: str) -> str:
                 ) + suffix
             LIBRARY_DIR.mkdir(parents=True, exist_ok=True)
             shutil.move(library, LIBRARY_DIR / project["library"])
-        for part in ("tasks", "source"):
-            if (root / part).is_dir():
+        for part in ("tasks", "source", "ledger.jsonl"):
+            if (root / part).exists():
                 folder.mkdir(parents=True, exist_ok=True)
                 shutil.move(root / part, folder / part)
-        project["source"] = str(folder / "source") if (folder / "source").is_dir() else ""
+        project["source"] = str((folder / "source").relative_to(HOME_DIR)) if (folder / "source").is_dir() else ""
         restored = {run.name: restore_folder(run, user, page, title) for run in runs}
         # A result whose run the archive lacks has none on this server.
+        # An imported project spends nothing on its own, and reports nothing
+        # of runs it did not start here.
         for member in project["members"]:
+            for key in ("launched", "reported", "autopilot"):
+                member.pop(key, None)
             if member.get("run") in restored:
                 member["run"] = restored[member["run"]]
             else:
                 member.pop("run", None)
+        # Earlier attempts name their runs as the members do.
+        if "attempts" in project:
+            project["attempts"] = [attempt | {"run": restored[attempt["run"]]}
+                                   for attempt in project["attempts"] if attempt.get("run") in restored]
         for task in project.get("tasks", []):
             if task.get("state") == "running":
                 task["state"] = "failed"
-        project |= {"name": name, "title": title}
-        project.pop("owner", None)
+        # Its gate is on, and it has no budget or run limit of its own.
+        settings = project["settings"]
+        settings["run"] = {k: v for k, v in settings["run"].items() if k not in ("max_hosted_usd", "max_hosted_calls")}
+        for key in ("task_usd", "gate_by"):
+            settings.pop(key, None)
+        project |= {"name": name, "title": title, "owner": user,
+                    "settings": settings | {"approval_gate": True}}
+        project.pop("autopilot", None)
         PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
         project_file.save(project)
     return name
@@ -2416,10 +3031,11 @@ def restore_project(upload, user: str, page: str) -> str:
 @app.post("/api/projects/import", status_code=201)
 async def import_project(
     request: Request,
-    user: str = Depends(current_user),
+    user: str = Depends(task_user),
     page: str = DEFAULT_PAGE,
 ) -> dict:
-    """Add a project from a zip of its export (the body)."""
+    """Add a project from a zip of its export (the body); it decides what
+    may run, so it needs an approver."""
     if page_of(page, user).own_runs and not PER_USER:
         raise HTTPException(404, "this page has no projects")
     with await stream_upload(request, "project archive") as upload:
@@ -2439,12 +3055,17 @@ def set_project_hidden(name: str, hidden: bool) -> dict:
 
 
 @app.post("/api/projects/{name}/hide")
-def hide_project(name: str, path: Path = Depends(project_path)) -> dict:
+def hide_project(name: str, folder: Path = Depends(project_path), user: str = Depends(task_user)) -> dict:
+    """Hide a project, which an approver does; one of this server stops its
+    autopilot, as any stop does (project.stop_autopilot)."""
+    pilot = project_file.load(name).get("autopilot") if ":" not in name else None
+    if pilot and not pilot.get("stopped"):
+        project_file.update(name, lambda p: project_file.stop_autopilot(p, "Paused when the project was hidden."))
     return set_project_hidden(name, True)
 
 
 @app.post("/api/projects/{name}/unhide")
-def unhide_project(name: str, path: Path = Depends(project_path)) -> dict:
+def unhide_project(name: str, folder: Path = Depends(project_path), user: str = Depends(task_user)) -> dict:
     return set_project_hidden(name, False)
 
 
@@ -2475,11 +3096,11 @@ def unhide_project(name: str, path: Path = Depends(project_path)) -> dict:
 
 
 @app.get("/api/projects/{name}/library")
-def project_library(path: Path = Depends(project_path)) -> FileResponse:
-    library = project_file.load(path.stem, path.parent)["library"]
+def project_library(folder: Path = Depends(project_path)) -> FileResponse:
+    library = project_file.load(folder.name, folder.parent)["library"]
     if not LIBRARY_NAME.match(library):
         raise HTTPException(404, "unknown library")
-    target = path.parents[2] / "libraries" / library
+    target = folder.parents[2] / "libraries" / library
     # A package is shown by its table of contents, one line per declaration.
     if target.is_dir():
         target = target / "views" / "toc.md"
@@ -2488,67 +3109,96 @@ def project_library(path: Path = Depends(project_path)) -> FileResponse:
 
 @app.get("/api/projects/{name}/source/{path:path}")
 def project_source(
-    path: str, project_file_path: Path = Depends(project_path)
+    path: str, folder: Path = Depends(project_path)
 ) -> FileResponse:
-    project = project_file.load(project_file_path.stem, project_file_path.parent)
-    if path not in source_files(project, project_file_path.parents[2]):
+    project = project_file.load(folder.name, folder.parent)
+    if path not in source_files(project, folder.parents[2]):
         raise HTTPException(404, "unknown file")
     pdf = path.endswith(".pdf")
     return FileResponse(
-        Path(project["source"]) / path,
+        project_file.source_path(project, folder.parents[2]) / path,
         media_type="application/pdf" if pdf else "text/plain; charset=utf-8",
     )
 
 
 @app.get("/api/projects/{name}/paper.{ext}")
 def project_paper(
-    ext: Literal["pdf", "tex"], path: Path = Depends(project_path)
+    ext: Literal["pdf", "tex"], folder: Path = Depends(project_path)
 ) -> FileResponse:
-    paper = path.parent / path.stem / f"{path.stem}_paper.{ext}"
+    paper = folder / f"{folder.name}_paper.{ext}"
     if not paper.exists():
         raise HTTPException(404, "no paper yet")
     text = "text/plain; charset=utf-8" if ext == "tex" else None
     return FileResponse(paper, media_type=text)
 
 
-@app.post("/api/projects/{name}/launch")
-def launch_project(
-    name: str = Depends(known_project),
-    user: str = Depends(current_user),
-    page: str = DEFAULT_PAGE,
-) -> dict:
-    """Queue the members without a run, each after the one before it."""
-    def start(project: dict) -> list[str]:
-        return project_file.launch(
-            project,
-            lambda body: submit(Submission(**body | {"page": page}), user),
-        )
+def project_submit(owner: str, decided_by: str):
+    """The submission of a project's Formalize runs, by the server on the
+    project's behalf and in its owner's name, without a page or capacity
+    check. A run is approved beforehand when the person who decided the
+    spending (`decided_by`: who approved, set the autopilot, or set the gate)
+    may approve runs, or is the owner and the run's limit is within a user's
+    (USER_TASK_USD); otherwise it awaits an approval."""
+    def submit(body: dict) -> dict:
+        source = body.pop("source_dir", "")
+        within = decided_by == owner and body["settings"]["max_hosted_usd"] <= USER_TASK_USD
+        approved = decided_by if decided_by and (may_approve(decided_by) or within) else ""
+        return queue_run(Submission(**body | {"page": "dev"}), owner, PAGES["dev"], approved, source)
 
-    return {"started": project_file.update(name, start)}
-
-
-@lru_cache(maxsize=32)
-def cached_metrics(result_dir: Path, stamp: tuple) -> dict:
-    """`run_metrics` of a run whose files have the times `stamp`: a large
-    trace takes seconds to parse."""
-    return blueprint.run_metrics(result_dir)
+    return submit
 
 
-@app.get("/api/runs/{run_id}/metrics")
-def get_metrics(job: dict = Depends(owned_job)) -> dict:
-    """Verification, size, effort and cost of a run."""
-    result_dir = run_dir(job, RESULTS_DIR)
-    names = ("trace.json", "benchmark.json")
-    paths = [result_dir / name for name in names]
-    paths += result_dir.glob("*_standalone.lean")
-    paths = [path for path in paths if path.exists()]
-    if not servable(job, result_dir / "summary.json") or not all(
-        servable(job, path) for path in paths
-    ):
-        raise HTTPException(404, "no summary")
-    return cached_metrics(
-        result_dir, tuple(gpu_usage.modified(path) for path in paths)
-    )
+def schedule(name: str) -> list[str]:
+    """Carry a project forward (autopilot.schedule). The runs it starts were
+    decided by whoever set the autopilot, if it is on, else the gate."""
+    if project_file.earlier(name):
+        return []
+    project = project_file.load(name)
+    pilot = project.get("autopilot") or {}
+    decided = pilot.get("by", "") if pilot and not pilot.get("stopped") else project["settings"].get("gate_by", "")
+    return autopilot.schedule(name, task_environment(project), project_submit(project["owner"], decided),
+                              find_job, worker.cancel)  # fmt: skip
+
+
+def advance_projects() -> None:
+    """Carry each project of this server forward after its runs or tasks
+    ended, as the job worker polls."""
+    for name in project_file.names():
+        try:
+            schedule(name)
+        except Exception:
+            logging.exception(f"project {name}: schedule failed")
+
+
+def waiting_run(name: str) -> dict | None:
+    """The run of a project's member stopped at the review of its plan."""
+    project = project_file.load(name)
+    jobs = [find_job(m["run"]) for m in project["members"] if m.get("run")]
+    return next((job for job in jobs if job and job["state"] == PLAN_REVIEW), None)
+
+
+def approve_project(name: str, user: str) -> dict:
+    """Approve what a project's gate holds: a complete argument, which starts
+    Formalize, or the plan of a run, which continues as its plan review's
+    approval continues it."""
+    job = waiting_run(name)
+    if job:
+        return plan_decision(job, "approve", "", user)
+    return {"started": formalize_project(name, user, argument=True)}
+
+
+def request_project_changes(name: str, user: str, comment: str) -> dict:
+    """Return what a project's gate holds with a comment: a complete argument
+    returns to exploring, the comment its main obstacle; the plan of a run is
+    revised with the comment, as its plan review's revision revises it."""
+    job = waiting_run(name)
+    if job:
+        return plan_decision(job, "revise", comment, user)
+    try:
+        project_file.request_changes(name, comment, find_job)
+    except ValueError as error:
+        raise HTTPException(409, str(error))
+    return {"name": name}
 
 
 # Tags of the Lean packages, which change rarely: (time read, tag sets).
@@ -2594,7 +3244,7 @@ def lean_releases(user: str = Depends(current_user)) -> dict:
 
 @app.post("/api/lean-releases/{release}/install")
 def install_lean_release(
-    release: str, user: str = Depends(current_user)
+    release: str, user: str = Depends(server_admin)
 ) -> dict:
     """Start the download of a Lean release with its matching packages."""
     if not releases.matching_tags(release, package_tags()):
@@ -2632,7 +3282,18 @@ def unhide_run(job: dict = Depends(own_job)) -> dict:
 
 @app.post("/api/runs/{run_id}/approve")
 def approve_run(run_id: str, user: str = Depends(approver)) -> dict:
+    job = store.get(run_id)
+    if job is None or job["state"] != "awaiting_approval":
+        raise HTTPException(409, "run is not awaiting approval")
+    before = job.get("options")
+    options = modernize(json.loads(before or "{}"))
+    pending = options.pop("pending_max_hosted_usd", None)
+    if pending is not None:
+        # The approval covers the limit a resumption asked for.
+        options["max_hosted_usd"] = pending
+        store.update(run_id, options=json.dumps(options))
     if not worker.approve(run_id, user):
+        store.update(run_id, options=before)
         raise HTTPException(409, "run is not awaiting approval")
     return describe(store.get(run_id))
 
@@ -2642,6 +3303,15 @@ def reject_run(run_id: str, user: str = Depends(approver)) -> dict:
     if not worker.reject(run_id, user):
         raise HTTPException(409, "run is not awaiting approval")
     return describe(store.get(run_id))
+
+
+@app.get("/api/runs/{run_id}/blueprint")
+def run_blueprint(job: dict = Depends(owned_job)) -> dict:
+    """A run's plan of lemmas: its blueprint, else the plan its summary
+    recorded; nothing is written. A run that has not ended has neither."""
+    result_dir = run_dir(job, RESULTS_DIR)
+    stored = read_json(result_dir / "blueprint" / "blueprint.json")
+    return stored or {"version": 1, "nodes": blueprint.nodes_from_summary(result_dir), "problems": ["no text"]}
 
 
 @app.get("/api/runs/{run_id}/files/{name}")
@@ -2928,40 +3598,3 @@ def export_run(job: dict = Depends(owned_job)) -> FileResponse:
         **entries,
     }
     return zip_response(run_id, entries, sources)
-
-
-@app.get("/api/runs/{run_id}/progress")
-async def progress(
-    request: Request, job: dict = Depends(owned_job)
-) -> StreamingResponse:
-    """Server-sent events: the run's progress log, line by line, then `end`.
-    Each line's id is its end offset, from which a reconnecting browser
-    continues (`Last-Event-ID`)."""
-    log_path = run_dir(job, LOGS_DIR) / "run.log"
-    resumed = request.headers.get("last-event-id", "")
-
-    async def events():
-        offset = int(resumed) if resumed.isdigit() else 0
-        while True:
-            if servable(job, log_path):
-                with open(log_path, "rb") as f:
-                    f.seek(offset)
-                    chunk = f.read()
-                # A line still being written is sent once it is complete.
-                complete = chunk[: chunk.rfind(b"\n") + 1]
-                for line in complete.splitlines(keepends=True):
-                    offset += len(line)
-                    text = line.decode(errors="replace").rstrip("\r\n")
-                    yield f"id: {offset}\ndata: {json.dumps(text)}\n\n"
-            # A user's store may be briefly unreadable; the stream waits.
-            state = (current_record(job) or {}).get("state")
-            if state in TERMINAL_STATES:
-                yield f"event: end\ndata: {json.dumps(state)}\n\n"
-                return
-            await asyncio.sleep(1)
-
-    return StreamingResponse(
-        events(),
-        media_type="text/event-stream",
-        headers={"Cache-Control": "no-cache"},
-    )

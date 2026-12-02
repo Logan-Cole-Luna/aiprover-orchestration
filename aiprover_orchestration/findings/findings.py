@@ -1,5 +1,5 @@
 """The `findings` command of an explore task's agents: post to and read the
-task's shared ledger. Run with `python3 -I`.
+project's ledger (orchestrator/ledger.py). Run with `python3 -I`.
 
     findings post --kind KIND --topic TOPIC [--status STATUS] --title TITLE
                   (--body TEXT | --body-file FILE) [--file PATH]...
@@ -16,7 +16,8 @@ a correction is a later entry that `supersedes` or `refutes` it. Each entry
 has an id, its agent (FINDINGS_AUTHOR), a time, a kind (KINDS), a topic, a
 slug such as `gap-b1/pencil-case` whose parts after a slash narrow it, a
 status (STATUSES; required for a result, whose allowed statuses are in
-RESULT_STATUSES), a title, a body, and the files it cites. Posts hold an
+RESULT_STATUSES), a title, a body, the files it cites, and the task that
+posted it (FINDINGS_TASK), if the task sets one. Posts hold an
 exclusive lock on the ledger, so that entries of agents posting at once
 neither interleave nor overwrite each other, and ids follow the order of the
 file.
@@ -64,9 +65,13 @@ import os
 import re
 import sys
 import time
+from contextlib import contextmanager
 from pathlib import Path
 
-KINDS = ("sketch", "claim", "positive", "negative", "counterexample", "note")
+KINDS = ("sketch", "claim", "positive", "negative", "counterexample", "note", "open", "failed")
+# The kinds agents post; the referee and the lifecycle state open statements
+# and failed lemmas (orchestrator/ledger.py).
+AGENT_KINDS = KINDS[:6]
 STATUSES = ("proved", "tested", "conjectured", "refuted", "pruned")
 RESULT_STATUSES = {
     "positive": ("proved", "tested", "conjectured"),
@@ -145,11 +150,12 @@ def store(shared: Path, path: Path) -> str:
 
 def post(shared: Path, agent: str, kind: str, topic: str, title: str, body: str,
          status: str = "", files=(), supersedes: int = 0, refutes: int = 0,
-         hours: float = LEASE_HOURS) -> dict:  # fmt: skip
+         hours: float = LEASE_HOURS, task: str = "") -> dict:  # fmt: skip
     """Append an entry to the ledger of `shared`, citing `files`, given as
-    (path, name) pairs; returns the entry, or raises Refused."""
-    if kind not in KINDS:
-        raise Refused(f"the kind is one of {', '.join(KINDS)}")
+    (path, name) pairs, and naming the `task` that posts it if given;
+    returns the entry, or raises Refused."""
+    if kind not in AGENT_KINDS:
+        raise Refused(f"the kind is one of {', '.join(AGENT_KINDS)}")
     if not TOPIC.fullmatch(topic) or len(topic) > MAX_TOPIC:
         raise Refused("the topic is a slug of lowercase letters, digits, '.', '_',"
                       f" and '-', in parts joined by '/', of at most {MAX_TOPIC}"
@@ -169,21 +175,16 @@ def post(shared: Path, agent: str, kind: str, topic: str, title: str, body: str,
     if not 0 < hours <= MAX_LEASE_HOURS:
         raise Refused(f"a lease lasts more than 0 and at most {MAX_LEASE_HOURS:g} hours")
     cited = [{"path": name, "ref": store(shared, path)} for path, name in files]
-    shared.mkdir(parents=True, exist_ok=True)
-    with open(shared / LEDGER, "a+") as file:
-        fcntl.flock(file, fcntl.LOCK_EX)
-        file.seek(0)
-        text = file.read()
-        ledger = parse(text)
+    with appending(shared) as (ledger, append):
         for reference in (supersedes, refutes):
             if reference and reference not in {e["id"] for e in ledger}:
                 raise Refused(f"there is no entry {reference}")
-        if text and not text.endswith("\n"):
-            file.write("\n")  # past a line torn by an interrupted write
         now = time.time()
         entry = {"id": max((e["id"] for e in ledger), default=0) + 1, "agent": agent, "time": round(now, 3),
                  "kind": kind, "topic": topic, "status": status, "title": title,
                  "body": body, "files": cited}  # fmt: skip
+        if task:
+            entry["task"] = task
         if supersedes:
             entry["supersedes"] = supersedes
         if refutes:
@@ -193,9 +194,28 @@ def post(shared: Path, agent: str, kind: str, topic: str, title: str, body: str,
         alert = addressees(ledger, entry)
         if alert is not None:
             entry["alert"] = alert
-        file.write(json.dumps(entry) + "\n")
-        file.flush()
+        append([entry])
     return entry
+
+
+@contextmanager
+def appending(shared: Path):
+    """The ledger of `shared` under its exclusive lock, and a function that
+    appends entries to it; every write to a ledger goes through here, so that
+    writers posting at once neither interleave nor overwrite each other."""
+    shared.mkdir(parents=True, exist_ok=True)
+    with open(shared / LEDGER, "a+") as file:
+        fcntl.flock(file, fcntl.LOCK_EX)
+        file.seek(0)
+        text = file.read()
+        if text and not text.endswith("\n"):
+            file.write("\n")  # past a line torn by an interrupted write
+
+        def append(items: list[dict]) -> None:
+            file.write("".join(json.dumps(item) + "\n" for item in items))
+            file.flush()
+
+        yield parse(text), append
 
 
 def entries(shared: Path) -> list[dict]:
@@ -331,7 +351,7 @@ def main(arguments: list[str]) -> str:
     parser = argparse.ArgumentParser(prog="findings")
     actions = parser.add_subparsers(dest="action", required=True)
     posting = actions.add_parser("post", help="add an entry to the ledger")
-    posting.add_argument("--kind", choices=KINDS, required=True)
+    posting.add_argument("--kind", choices=AGENT_KINDS, required=True)
     posting.add_argument("--topic", required=True)
     posting.add_argument("--status", choices=STATUSES, default="")
     posting.add_argument("--title", required=True)
@@ -363,6 +383,7 @@ def main(arguments: list[str]) -> str:
         sys.exit("findings: FINDINGS_DIR is not set; only an explore task has a ledger")
     shared = Path(os.environ["FINDINGS_DIR"])
     agent = os.environ.get("FINDINGS_AUTHOR", "unknown")
+    task = os.environ.get("FINDINGS_TASK", "")
     if options.action in ("post", "claim"):
         if os.environ.get("FINDINGS_READ_ONLY"):
             sys.exit("findings: this session reads the ledger only")
@@ -371,12 +392,12 @@ def main(arguments: list[str]) -> str:
                 entry = post(shared, agent, "claim", options.topic,
                              options.title or f"Claim on {options.topic}",
                              options.body or "Working on this topic.",
-                             hours=options.hours)  # fmt: skip
+                             hours=options.hours, task=task)  # fmt: skip
             else:
                 body = options.body or (options.body_file.read_text() if options.body_file else "")
                 entry = post(shared, agent, options.kind, options.topic, options.title,
                              body, options.status, cited_files(options.file),
-                             options.supersedes, options.refutes, options.hours)  # fmt: skip
+                             options.supersedes, options.refutes, options.hours, task)  # fmt: skip
         except (Refused, OSError) as error:
             sys.exit(f"findings: {error}")
         return f"posted {heading(entry)}" + "".join(

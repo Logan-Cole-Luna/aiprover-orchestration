@@ -197,7 +197,8 @@ def job(run_id: str, state: str) -> dict:
 SUBMIT = """
 import json, sys
 from fastapi.testclient import TestClient
-from aiprover_orchestration.server.app import app
+from aiprover_orchestration.server.app import accounts, app
+accounts.account = lambda *_: "tester"  # no model client is signed in
 response = TestClient(app).post("/api/runs", json=json.loads(sys.argv[1]))
 print(json.dumps([response.status_code, response.json()]))
 """

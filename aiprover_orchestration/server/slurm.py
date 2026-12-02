@@ -431,7 +431,6 @@ def job_main(spec_file: Path) -> int:
     config = json.loads(config_file.read_text()) if config_file else {}
     agents = list(config.get("agents", {}).values())
     environment = {
-        "AIPROVER_ORCHESTRATION_ROOT": str(ROOT),
         **os.environ,
         "PYTHONPATH": str(ROOT),
         **spec["environment"],

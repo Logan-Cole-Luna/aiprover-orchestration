@@ -58,6 +58,7 @@ from ..paths import (
 from ..lean import releases
 from ..orchestrator import libraries
 from ..orchestrator.config import current_names
+from ..orchestrator.project import PLAN_REVIEW
 from ..utils.sqlite import SqliteStore
 from ..utils.vocabulary import modernize
 from . import model_servers, models, slurm
@@ -105,7 +106,8 @@ OPEN_STATES = ("awaiting_approval", "queued", "running", "cancelling")
 # `after` names a run that must finish before this one starts (a run that
 # builds on a library entry the other adds). `aiprover_timeout` replaces the
 # wall clock of the run's AIProver sessions, in seconds; 0 removes it, so a
-# session ends only at its turn limit.
+# session ends only at its turn limit. `pending_max_hosted_usd` is a raised
+# limit that takes effect once an approver approves the run.
 SERVER_OPTIONS = (
     "after",
     "aiprover_timeout",
@@ -113,9 +115,8 @@ SERVER_OPTIONS = (
     "documents_only",
     "lean_release",
     "source_dir",
+    "pending_max_hosted_usd",
 )
-# The state of a run that stopped for a decision on its proof plan.
-PLAN_REVIEW = "plan_review"
 # A clock no session reaches: the harness scales its own time fences with it.
 NO_TIME_LIMIT = 30 * 24 * 3600
 
@@ -479,9 +480,10 @@ class Worker(threading.Thread):
     (model_servers.GPU_GROUPS) has its own model server and runs up to
     MAX_CONCURRENT_RUNS of its jobs at once."""
 
-    def __init__(self, store: JobStore):
+    def __init__(self, store: JobStore, on_step=lambda: None):
         super().__init__(name="job-worker", daemon=True)
         self.store = store
+        self.on_step = on_step  # called after each step
         # Run id -> its orchestrator process; None for a run adopted after a
         # server restart, which is followed by its pid.
         self.running: dict[str, subprocess.Popen | None] = {}
@@ -504,6 +506,11 @@ class Worker(threading.Thread):
             except Exception:
                 logger.exception(f"{job['run_id']}: recovery failed")
         while True:
+            # Projects advance even while the backend's step fails.
+            try:
+                self.on_step()
+            except Exception:
+                logger.exception("projects step failed")
             try:
                 self._step()
             except Exception:
@@ -1128,12 +1135,14 @@ class Worker(threading.Thread):
         logger.info(f"{run_id} approved by {approver}")
         return True
 
-    def resume(self, run_id: str) -> bool:
-        """Queue an ended run again; the worker continues it from its trace
-        (`--resume`). False if it has not ended."""
+    def resume(self, run_id: str, approval: bool = False) -> bool:
+        """Queue an ended run again, or with `approval` have it await an
+        approval first; the worker continues it from its trace (`--resume`).
+        False if it has not ended."""
+        queued = {"state": "awaiting_approval", "approved_by": None} if approval else {"state": "queued"}
         for state in ("cancelled", "finished", PLAN_REVIEW):
             if self.store.transition(
-                run_id, state, state="queued", status=None, ended=None, pid=None
+                run_id, state, **queued, status=None, ended=None, pid=None
             ):
                 logger.info(f"{run_id} queued to resume")
                 return True

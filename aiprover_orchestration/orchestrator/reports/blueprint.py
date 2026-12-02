@@ -2,8 +2,6 @@
 with its dependencies and status. `blueprint.json` feeds the server's page, and
 `content.tex` holds the same plan in the format of leanblueprint,
 https://github.com/PatrickMassot/leanblueprint.
-
-The size measures of a run (`run_metrics`) serve the page's Details tab.
 """
 
 import json
@@ -23,11 +21,8 @@ from ..structures import (
 )
 from .report import escape
 
-CHARACTERS_PER_TOKEN = 3.5
 # Lemmas of one run are proved concurrently.
 PLAN_LOCK = threading.Lock()
-# Who proved a lemma, by the `worker` of its step; any other is a prover.
-PROVERS = {"orchestrator": "Orchestrator", "manual": "Manual"}
 
 
 def parse_reply(reply: str, statements: dict[str, str]) -> dict[str, dict]:
@@ -136,58 +131,32 @@ def record_proved(directory: Path, statement: str) -> None:
             write_atomic(path, json.dumps(plan, ensure_ascii=False))
 
 
-def from_summary(result_dir: Path) -> None:
-    """Give a run without a blueprint one from its recorded plan, in Lean
-    statements only: an imported run may predate blueprints."""
+def nodes_from_summary(result_dir: Path) -> list[dict]:
+    """The plan a run recorded in its summary, in Lean statements only: its
+    lemmas, if any, and the theorem; empty if it recorded no plan."""
     summary = read_record(result_dir / "summary.json")
     sketch = summary.get("sketch") or {}
-    if (result_dir / "blueprint").exists() or not sketch.get("lemmas"):
-        return
+    if not sketch.get("lemmas") and not sketch.get("main_proof"):
+        return []
     fields = summary["formalization"]
     names = ("definitions", "preamble", "theorem_name", "signature")
     blank = {"helpers": "", "proof": "", "refutation": ""}
     plan = SimpleNamespace(
-        lemmas=[SimpleNamespace(**blank | lemma) for lemma in sketch["lemmas"]],
+        lemmas=[SimpleNamespace(**blank | lemma) for lemma in sketch.get("lemmas", [])],
         main_proof=sketch.get("main_proof", ""),
     )
-    nodes = plan_nodes(
+    return plan_nodes(
         Formalization(*map(fields.get, names)),
         plan,
         {},
         summary.get("status") in ("proved", "verified_in_lean"),
     )
-    write(result_dir / "blueprint", 1, nodes, ["no text"])
 
 
-def run_metrics(result_dir: Path) -> dict:
-    """The size of a run's proof and its measures, from its result files."""
-    summary = read_record(result_dir / "summary.json")
-    benchmark = read_record(result_dir / "benchmark.json")
-    trace = read_record(result_dir / "trace.json")
-    steps = trace.get("steps", [])
-    lemmas = {}
-    for step in steps:
-        if step.get("event") == "lemma_proved":
-            text = f"{step.get('helpers') or ''}\n{step.get('proof') or ''}"
-            lemmas[step["lemma"]] = {
-                "lines": sum(bool(line.strip()) for line in text.splitlines()),
-                "characters": len(text),
-                "prover": PROVERS.get(step.get("worker"), "AIProver"),
-            }
-    files = sorted(result_dir.glob("*_standalone.lean"))
-    source = files[0].read_text() if files else ""
-    proof = (trace.get("problem") or {}).get("informal_proof", "")
-    return {
-        "checks": summary.get("checks", {}),
-        "review": (summary.get("review") or {}).get("verdict"),
-        "size": {
-            "characters": len(source),
-            "lines": sum(bool(line.strip()) for line in source.splitlines()),
-            "tokens": round(len(source) / CHARACTERS_PER_TOKEN),
-            "informal_characters": len(proof),
-            "expansion": round(len(source) / len(proof), 1) if proof else None,
-        },
-        "escalations": sum(s.get("event") == "lemma_escalation" for s in steps),
-        "benchmark": benchmark,
-        "lemmas": lemmas,
-    }
+def from_summary(result_dir: Path) -> None:
+    """Give a run without a blueprint one from its recorded plan: an imported
+    run may predate blueprints."""
+    if not (result_dir / "blueprint").exists():
+        nodes = nodes_from_summary(result_dir)
+        if nodes:
+            write(result_dir / "blueprint", 1, nodes, ["no text"])

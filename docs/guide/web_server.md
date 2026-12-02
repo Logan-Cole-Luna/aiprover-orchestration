@@ -6,194 +6,210 @@ aiprover/nix/tools/bin/python3 -m uvicorn aiprover_orchestration.server.app:app 
 
 Open http://127.0.0.1:8443/dev, or install the service with
 `scripts/systemd/install aiprover_query_server`; `systemctl --user restart
-aiprover_query_server` loads a code change, and runs in progress continue. The
-page's Guide explains it to readers new to Lean; `node
-scripts/export_guide.js` writes the guide as a standalone local page,
+aiprover_query_server` loads a code change, and runs in progress continue.
+The landing page at `/` introduces the system with an interactive diagram of
+how a project works and links to the pages below, and the title of every page
+leads back to it. The page at `/dev` and `/user` is the page of projects
+described below, where a single problem is created as a project with one
+goal. The Guide at `/guide` explains projects and their runs to readers new
+to Lean; `node scripts/export_guide.js` writes it as a standalone local page,
 `docs/user_guide.html`, which is not tracked.
 
 ## Runs
 
-The Submit page takes an informal statement and proof, a Lean statement, or a
-problem of a dataset in `data/`, and a model for each role. Its Task switch
-chooses between formalizing the given proof and proving the theorem: a run in
-the second mode withholds any given proof, keeps a Lean statement exactly as
-given, and drafts its own proof before decomposing it. Its "Orchestrator
-settings" set escalations, retries, attempts, session limits, the hosted-model
-budget, and optional stages such as arXiv search and review of the proof plan.
-A run follows a library, takes a name that becomes its id, may wait for
-another run to end, and chooses a Lean release; one not installed is
-downloaded with its matching Mathlib, REPL, and CSLib.
+A run proves one result of a project in Lean; Formalize starts it with the
+models, GPU group, Lean release, and run settings of the project, the last of
+which set escalations, retries, attempts, session limits, the hosted-model
+limit, and optional stages such as arXiv search. A Lean release that is not
+installed is downloaded with its matching Mathlib, REPL, and CSLib. In mode
+prove, a run withholds any given proof, keeps a Lean statement exactly as
+given, and drafts its own proof before decomposing it.
 
-Each run shows its progress, its blueprint (the lemmas as a dependency graph,
-with the statement, proof idea, and Lean statement of each), a replay of every
-stage, job, and session, its files, and its details (cost, GPU time, and
-verification).
-
-A cancelled or unproved run can be resumed from its trace, and the page asks
-for a higher limit if the run reached its hosted-model budget. With "Require
-review of the proof plan before proving", a run stops after its sketch and
-presents the plan as a blueprint, which the reviewer approves, approves with
-comments, returns for revision, or rejects. Generate documents writes the
-report, the informal proof, and the blueprint of a proved run that lacks them.
-Import run adds a run started elsewhere from a zip of its `results/<run_id>/`
-folder or of its export, and the export downloads a run as one zip. The README
-of a verified run's export names the standalone file's SHA-256, its import,
-the command that checks it, and the axioms of its principal theorem.
+Each run appears among the tasks of its project as a Formalize task, which
+shows the lemmas of its plan proved and planned, a summary of its outcome and
+of the time of each stage, and its files: the walkthrough `trace.html`, which
+follows the run chapter by chapter and leads to its replay of every stage,
+job, and session, the report, the informal proof, and the standalone Lean
+file. The task card cancels a run that is queued, running, or waiting, resumes
+a stopped run from its trace at its approved limit or a limit entered beside
+the button, and writes the documents of a proved run that lacks them. A resume
+by a user who is no administrator with a limit above the approved one, above
+20 USD, or without a limit waits for an administrator's approval. A run that
+belongs to no project, such as one imported from elsewhere with Import a run
+from a zip of its `results/<run_id>/` folder or of its export, appears as a
+project with one goal whose side panel resumes the run from its trace, with a
+higher hosted-model limit, another orchestrator model, or another GPU group,
+cancels it, writes the documents of a proved run that lacks them, and exports
+it as one zip. The README of a verified run's export names the standalone
+file's SHA-256, its import, the command that checks it, and the axioms of its
+principal theorem.
 
 ## Projects
 
-The Projects tab holds the results of one subject as a chain on a shared
-library. A project starts from a goal and optional source files, and further
-papers or notes may be added to its source at any time; planning, research,
-and the orchestrator of each of its runs read them as unverified reference
-material. A single run takes reference files in the same way, which its
-orchestrator reads. Each uploaded PDF receives a text version beside it, which
-sessions can search, whereas formulas are read from the PDF itself.
+A project is the unit of work on the page. It holds a goal, a mode, its
+settings, one append-only ledger, and a sequence of tasks, and a single
+problem is a project with one goal. A run that belongs to no project is shown
+as such a project, with one Formalize task, without any change to its records.
+The mode is `prove` or `autoformalize`, the same values as a run's mode: in
+mode prove, Explore tasks work out the argument before it is formalized,
+whereas in mode autoformalize the informal proof is given, Explore is skipped,
+and the project starts at Formalize. The project list shows each project's
+phase (exploring, approval, formalizing, writing, or done), its activity
+(running or idle), its spending, and its last activity, and lists first the
+projects that wait for an approval. Running now lists the tasks and runs in
+progress across all projects, and the System view holds the server's
+accounts, model servers, Lean versions, and libraries. The page reads the
+server again every ten seconds while it is in view.
 
-Plan a solution seeks an argument for the goal or for its negation: several
-agents explore at the same time with experiments, SAT search, the literature,
-and Lean, sharing their findings in a ledger, and a referee writes the
-blueprint of the argument they find, or of what they establish, which remains
-editable until it starts. Research has one session answer a question, with the
-same tools, and a second session referee the answer; the report adds open
-lemmas, together with claims that lack a Lean proof. The referee judges the
-strategy as well as the steps: a report answers the question only by a chain
-of proved results that ends in the goal or its negation and rests on no open
-statement, so that a reduction or a conditional result is a checkpoint whose
-premise stays open. A report that does not answer it names its main obstacles,
-the open statements on which every route found so far depends, and up to the
-chosen number of follow-up tasks continue on them within the task's limit. The
-referee maintains these lists: it receives the active claims, each with an id,
-and the open statements, cites one it still relies on by its id instead of
-restating it, and retires one that it refutes, replaces by a sharper one, or
-proves, with the reason. Retired items remain visible with that reason. Prove
-in Lean adds a claim to the project as a result to prove, and the claim then
-shows the state of that result, from not started to proved, or false when the
-run disproves it. Launch then proves the results in order, each by its own run
-on the shared library, and Paper writes them up as one article.
+New project creates a project from the fields below. Administrators create
+projects on `/dev`, and users on a server of their own (a per-user server,
+below), within a limit per task of at most 20 USD and without an autopilot
+budget. The user page of a shared server holds no projects, and its New
+project link explains where projects are made. The owner of a project and the
+administrators act on it, starting its tasks, deciding at its gate, and
+changing its settings, results, and runs, whereas other users only read it.
 
-A project chooses its approach when it is created, and its settings may change
-it. A project that proves follows the order of a single run: the goal is first
-proved informally, and the results around it are formalized afterwards, so
-that compute goes to the open part of the problem first. Its page leads with
-the state of that proof by the latest refereed round: a short status written
-by the referee, the main obstacles, each of which a further round may take up,
-and the routes toward the goal and toward its negation, each as a chain of
-reductions ending in its open premise. A table lists the rounds with their
-cost, their main obstacles, and the number of results each established, and
-these findings are listed once each with their evidence, Lean-checked or on
-paper. A round adds no result to formalize; the blueprint of a complete
-argument, once a round finds one, replaces the unstarted results, and until
-then they are formalized only on an explicit request. The rounds of a plan
-share its limit equally, and the follow-ups end early when a round leaves the
-main obstacles unchanged and establishes nothing. The referee rechecks Lean
-proofs and the steps on which its verdict rests, whereas an experiment on
-which no conclusion depends remains the evidence of its author. A project that
-formalizes divides the goal into results in one research session and
-formalizes them as they are planned. Of the agents of a plan, the first
-attempts a proof of the goal and the second a refutation, whereas the others
-choose their directions from the ledger. A run of a project reads the
-project's folder, its source files and research, so that it may reuse the Lean
-proofs of the reports. The results table also lists every other run whose
-group is the project's title, newest first, with its files and the reason a
-failed run stopped; research, open lemmas, claims, and the shared files open
-on a click. Research is listed as a timeline, newest first, with the last
-message of each session and a link to its report. Watch live opens a running
-task in a window that refreshes every five seconds: the direction of each
-agent, which is its latest sketch, the last steps of each session (its
-messages, tool calls, and their results), the end of its memory, its report so
-far, and the shared ledger of an explore task, each entry with its full text
-and files. The autopilot of a project starts research rounds without a person
-choosing each one, within a budget that the owner approves once. Each round
-claims one open statement, so that rounds running at once work on different
-statements, and the statement is chosen by an upper confidence bound: its rank
-in the latest referee's priority list and main obstacles, or among the open
-statements when the referee named neither, plus an exploration term that
-favors statements attempted less often. A strategy review that the project
-flags runs before any further round. The autopilot stops when its budget is
-committed, when a round returns a complete argument, which a person then
-reviews before formalization, or after a chosen number of rounds that
-establish nothing; a task started by hand holds the project while it runs.
-Continue from this starts a research task whose session first reads the
-earlier task's report, or learns that the task failed. Open lemmas and claims
-list first those that the latest report named, and the earlier ones below.
+| Field | Meaning |
+| --- | --- |
+| Mode | Prove (find a proof) or autoformalize (formalize a given proof) |
+| Goal | A statement, a Lean statement with an optional informal statement, a dataset problem, or several results proved in dependency order on one library |
+| Informal proof | The argument that Formalize follows, in mode autoformalize; a dataset problem uses its own |
+| Library | A library in `libraries/`, or a new empty file |
+| Models | A default model for every role, overrides per role (including the explorer and the referee of Explore and Review sessions), and the prover: the default model with Lean tools, or AIProver |
+| Explore | The number of agents of an Explore task (1 to 8) and whether a referee judges each round |
+| Approval gate | Whether the project waits for an approval at its gate; on by default in mode prove |
+| Budget | The autopilot's budget, the limit of each task, and the number of tasks at a time |
+| Start now | Starts the first Explore task, the autopilot, or, in mode autoformalize, Formalize; without it the project is created idle and spends nothing |
 
-Each project shows its title and a summary line, and opens on a click, as a
-run does. The eye icon of a project or of an ended run hides it from the list
-without changing it, and Show hidden lists it again.
+The tasks of a project are of four kinds. An Explore task puts one to eight
+agents on one question, each in its own sandbox with Python, SAT search,
+`lean-check`, and the literature, and an optional referee judges the round.
+Of several agents, the first attempts a proof and the second a refutation,
+whereas the others choose their directions from the ledger; after all agents
+end, each reconciles its report with the entries posted after its last read,
+and the referee then reads a digest of the round's entries and every report.
+One agent with a referee answers a single question, and one agent without a
+referee is an investigation. A Formalize task submits the run pipeline for
+each result without a run, each after the one before it on the project's
+library. A Review task judges the strategy of the project, and a Write task
+writes the project's paper.
 
-The settings icon of a project opens, in a window over the page, the
-configuration step of the run form for the project: its task, the models of
-every role, the GPU group, the Lean version, the budget, and every run
-setting. They are checked as a run submission's are and apply to the results
-the project starts afterwards, while started results keep their own. A result
-may also carry a Lean statement, kept exactly as given when the task is to
-prove a theorem.
+The ledger, `data/projects/<name>/ledger.jsonl`, is one append-only log per
+project in the entry format of the `findings` command, each entry with the
+task or run that wrote it. The agents of an Explore task post to it through
+that command, with the project's folder as their shared folder, so that a
+later round sees what earlier rounds found. The referee's report adds named
+entries to the same log: open statements, claims numbered C1, C2, and so on,
+results with their evidence (Lean-checked or on paper), and a ranking with
+the outcome of the round, its main obstacles, and its priority. A correction
+is a later entry: a retirement refutes or supersedes the entry it retires,
+with the reason (refuted, superseded, or proved). The project's open
+statements and claims, and the findings, main obstacles, and priority of each
+task, are derived from the ledger, and the latest ranking holds. The Ledger
+tab lists the entries by section, with retired entries on request, and the
+Proof draft tab shows the project's proof document.
 
-A project's export is one zip of its library, research, source files, and the
-result folders of its runs, and Import a project restores it under a free
-name, with its runs as imported runs in its group. A library already present
-with the same content is kept, and a different one of the same name is
-imported under a new name.
+Each project has one approval gate, which its settings may turn off. In mode
+prove the gate holds a complete argument, as judged by the referee, before
+Formalize starts, and the runs that Formalize then submits proceed without a
+review of their plans. In mode autoformalize, which has no argument to
+approve, the gate is the review of each run's proof plan. Approve starts
+Formalize, or continues the run whose plan waits. Request changes with a
+comment returns an argument to exploring, the comment becoming an open
+statement that the next round takes up first; at a plan, it returns the plan
+for revision with the comment, and the run continues from its trace.
 
-A result of a project may carry extra definitions, which follow the project's
-library in its run and join the library together with the result once it is
-proved, so that later results build on both. They are compiled after the
-library when the result is saved.
+Formalize takes the project's proof document, the checked argument, as the
+informal proof of a result that has none of its own, and runs a result without
+proof text in mode prove. When a run ends, its outcome joins the ledger. A
+proof becomes a Lean-checked result, which retires an open statement of the
+same name; a disproof becomes a refutation. The unproved lemmas of a failed
+run become failed entries and, in mode prove, open statements that the latest
+ranking places first, so that the project returns to exploring; in mode
+autoformalize the project stays at Formalize. The runs chained after a run
+that ended unproved are cancelled, and their results return to the unstarted
+state. A run cancelled by a person posts nothing, and a run an approver
+rejects releases its result with a note in the ledger; either stops the
+autopilot and turns the project's approval gate on. A resumed run is reported
+again when it ends. A result proved by a run that ended before its outcome was recorded
+counts as established on the page. The Results card of a project states its
+results with the state of each run, and the results without a run may be
+edited until Formalize starts them; fields that the editor does not show are
+kept.
 
-A library file given with a run is compiled when the run is submitted, under
-the import the run will use, and a library that does not compile is refused
-with Lean's error.
-
-An explore task, started from the command line ([command
-line](command_line.md)), puts several sessions on one question at once, three
-unless the task names another number, each with an equal share of the task's
-limit and with the tools of research. No session assigns the others their
-directions; they coordinate through a ledger shared by the task,
-`shared/ledger.jsonl` of its folder, to which they post with the command
-`findings`. The ledger is an append-only log of typed entries: sketches of a
-direction with the criteria of its success and of a dead end, claims, results
-(positive, negative, or a counterexample), and notes, each with a topic, a
-status among proved, tested, conjectured, refuted, and pruned, and files
-copied into the shared folder under the hash of their content. An entry is
-never changed; a later entry supersedes or refutes it. Sessions do not read
-the log whole. A digest computed from it, bounded in length however long the
-log grows, gives the counts of entries, the open alerts, the topics held, and
-the latest results of each topic, and each session reads the entries posted
-since its last check through a cursor kept in its folder. A sketch or a claim
-leases its topic for a few hours, until its holder posts a result on it; a
-refutation, or a negative result on a held topic, alerts the holders and the
-authors of the entries it concerns, and an alert is listed first wherever a
-session reads. Each session also keeps a memory file of its plan, its
-progress, and what it has read. After all sessions end, a referee reads the
-digest and the reports, and the entries it needs, and writes the task's
-report, which the project absorbs as it absorbs a research report; the task
-records the sessions that ended with an error and those whose first entry was
-not a sketch.
-
-After each research, explore, or review task, and before the task counts as
+After each refereed Explore or Review task, and before the task counts as
 done, a curator session rewrites the project's proof document,
 `data/projects/<name>/proof.md`, from its previous version and the task's
 refereed report. The document states the whole proof tree, each case with its
-status (open, closed on paper, or formalized), its evidence (proved, tested,
-or conjectured), its dependencies, and the task that settled it, followed by
-the inherited claims and the excluded directions; it is kept below 40,000
-characters, and research and explore sessions read it before the earlier
-reports. The claims and open lemmas of the project remain the record that
-referees maintain; the document is their readable summary. Each such task also
-records its metrics: the open lemmas it opened and closed and the claims and
-open lemmas its referee refuted; the context of later sessions adds the
-branching factor (opened over the larger of one and closed) and the cost per
-closed case. When two tasks in a row have each opened open lemmas, at least as
-many as they closed, the project is due for a strategy review: its page says
-so, the autopilot runs a review before any further round, and the context of
-every later session says that the next task should review the strategy. A
-review task, started from the command line, is one session and its referee:
-the session reads the proof document, the ledger, and the metrics, and judges
-the viability of the route, the step most likely to break it with the cheapest
-decisive test, the families of cases that general lemmas would close,
-alternative strategies, and a ranked plan with costs and a stopping criterion.
-A completed review clears the flag.
+status, its evidence, its dependencies, and the task that settled it; it is
+kept below 40,000 characters, and later sessions read it first. Each such
+task also records how it changed the open statements: those it opened and
+closed, and the claims and open statements its referee refuted. When two tasks
+in a row have each opened at least as many open statements as they closed,
+the project is due for a strategy review, which its page shows and which the
+autopilot runs before any further round.
+
+The autopilot carries a project forward within a budget that an administrator
+sets once. Each Explore round claims one open statement, so that rounds
+running at once work on different statements, chosen by an upper confidence
+bound: its rank in the latest ranking's priority and main obstacles, or among
+the open statements when the ranking names neither, plus an exploration term
+that favors statements attempted less often. A strategy review that the
+project is due for runs before any further round, and the write-up starts once
+every result is proved; a failed write-up is not restarted. In mode
+autoformalize, the autopilot starts Formalize on results without a run, each
+run limited to one round's budget. Nothing starts while the project waits at
+its gate. With the gate off, Formalize starts on a complete argument without a
+person, each run limited to the project's limit of a task. The autopilot stops
+when the project is done, when its budget covers no further round, or after a
+chosen number of rounds that establish nothing, and hiding a project, which
+requires an administrator, pauses it; whenever the autopilot stops, the
+project's approval gate turns on. A task started by hand holds the project
+while it runs. The server submits these runs on the project's behalf,
+in its owner's name, since an administrator decided the spending when setting
+the budget or the gate.
+
+A project's settings set the approval gate, the agents and referee of Explore,
+the limit of a task, the models of the roles and sessions, and the GPU group,
+Lean version, and run settings of the runs it starts afterwards, while started
+results keep their own; only its owner or an administrator changes them. A
+result may carry a Lean statement, kept exactly as given, and extra
+definitions, which follow the project's library in its run and join the
+library with the result once it is proved; they are compiled after the library
+when the result is saved. Source material, a paper or a zip of its files, may
+be added at any time; every session and run of the project reads it as
+unverified reference material, and each uploaded PDF receives a text version
+beside it.
+
+A project's export is one zip of its library, ledger, tasks, source files,
+and the result folders of its runs. Import a project restores it under a free
+name and the importer's ownership, with its runs as imported runs and its
+autopilot off. A library already present with the same content is kept, and
+a different one of the same name is imported under a new name.
+
+A project is stored as `data/projects/<name>/project.json` beside its ledger,
+tasks, and proof document. A home that holds projects of the earlier layout,
+`data/projects/<name>.json`, is migrated once, while none of its project
+tasks runs; until then, the page and the server read those projects without
+changing them. The operator migrates the home of the shared server with the
+first command below, from the root of the checkout. A per-user home,
+`users/<account>`, belongs to its account and is migrated by that account
+with the second command, or within the environment of its own server:
+
+```bash
+aiprover/nix/tools/bin/python3 -m aiprover_orchestration.orchestrator.project migrate
+AIPROVER_ORCHESTRATION_HOME=users/<account> aiprover/nix/tools/bin/python3 -m aiprover_orchestration.orchestrator.project migrate
+```
+
+The command writes each project's ledger and `project.json`, keeps the
+earlier file as `<name>.json.bak`, and refuses a project whose task still
+runs; a second invocation changes nothing. A migrated project of mode prove
+has its approval gate on, one of mode autoformalize takes the gate from its
+earlier plan review, and an earlier autopilot remains stopped until an
+administrator turns it on again. Deleting `project.json` and `ledger.jsonl`
+from `data/projects/<name>/` and renaming `<name>.json.bak` to `<name>.json`
+undoes the migration of a project and discards the changes made to it since
+([release notes](release_notes.md)).
 
 ## Libraries
 
@@ -235,7 +251,7 @@ run only through Lean, and each call is recorded in the run's
 
 Where Singular is installed (the Nix profile includes it; elsewhere, the
 variable `SINGULAR` names the executable, or `Singular` is found on the search
-path), agents with tools and research sessions may also run `singular`, which
+path), agents with tools and Explore sessions may also run `singular`, which
 computes Gröbner bases and ideal membership certificates under the sandbox; a
 certificate enters a proof only through `linear_combination`, and each call is
 recorded in `singular.jsonl`. Three more commands decide whether a polynomial
@@ -254,7 +270,7 @@ the executable unless `julia` is on the search path. `ff-points`, which needs
 no program beyond Python, counts the points of a system over a finite field,
 exactly in small dimension and otherwise by sampling with an estimate, and is
 available wherever SAT search is. None of their answers enters a proof except
-through Lean. Research sessions and investigations run their Python scripts
+through Lean. Explore sessions and investigations run their Python scripts
 sandboxed with the server's interpreter, which in the Nix profile includes
 numpy, scipy, and sympy.
 

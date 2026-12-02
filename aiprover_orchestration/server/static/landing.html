@@ -1,0 +1,262 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIProver Orchestration</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Fira+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/static/palette.css">
+<link rel="stylesheet" href="/static/unified_app.css">
+<script src="/static/theme.js"></script>
+<style>
+/* The landing page: an introduction, the entry points, and a diagram of how a
+   project works, whose parts open a description in the panel beside it. */
+.lede { max-width: 720px; margin: 10px 0 0; color: var(--muted); font-size: 1.05rem; }
+.entries { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin: 26px 0 8px; }
+@media (max-width: 760px) { .entries { grid-template-columns: minmax(0, 1fr); } }
+.entry { display: grid; gap: 4px; align-content: start; padding: 14px 16px; color: var(--ink);
+         background: var(--surface); border: 1px solid var(--line); border-top: 3px solid var(--accent); }
+.entry b { font-size: 1.08rem; color: var(--accent); }
+.entry span { color: var(--muted); font-size: .92rem; }
+a.entry:hover { text-decoration: none; border-color: var(--accent); }
+.entry .more { font-size: .88rem; }
+
+.board { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 14px; align-items: start; margin-top: 10px; }
+@media (max-width: 920px) { .board { grid-template-columns: minmax(0, 1fr); } }
+.figure { min-width: 0; background: var(--surface); border: 1px solid var(--line); }
+.scroll { overflow-x: auto; }
+.figure svg { display: block; width: 100%; height: auto; }
+.figure .bar { display: flex; flex-wrap: wrap; gap: 6px 12px; align-items: center; padding: 10px 12px;
+               border-bottom: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.caption { padding: 10px 12px; border-top: 1px solid var(--line); font-size: .9rem; color: var(--muted); }
+.swipe { display: none; }
+@media (max-width: 700px) { .swipe { display: inline; } .figure svg { min-width: 820px; } }
+.panel { min-width: 0; padding: 14px 16px; background: var(--surface); border: 1px solid var(--line); border-left: 3px solid var(--accent); }
+.panel .kind { font-size: .8rem; letter-spacing: .06em; text-transform: uppercase; color: var(--muted); }
+.panel h3 { margin: 2px 0 6px; font-size: 1.2rem; }
+.panel p { margin: 0 0 8px; font-size: .95rem; }
+
+svg text { font-family: var(--font-ui); fill: var(--ink); }
+svg .t { font-size: 16px; font-weight: 600; }
+svg .s { font-size: 13.5px; fill: var(--muted); }
+svg .xs { font-size: 12px; fill: var(--muted); }
+svg .node { cursor: pointer; }
+svg .node:focus { outline: none; }
+svg .node > rect, svg .node > path.shape { fill: var(--surface); stroke: var(--line); stroke-width: 1.3; }
+svg .node.stage > rect { fill: var(--surface-2); stroke: var(--ink); stroke-dasharray: 5 3; stroke-width: 1.2; }
+svg .node.box > rect { stroke: var(--ink); stroke-width: 1.5; }
+svg .node:hover > rect, svg .node:hover > path.shape { stroke: var(--accent); stroke-width: 2; }
+svg .node:focus-visible > rect, svg .node:focus-visible > path.shape,
+svg .node.sel > rect, svg .node.sel > path.shape { stroke: var(--accent); stroke-width: 2.8; stroke-dasharray: none; }
+svg .tile { fill: var(--accent-soft); stroke: var(--accent); stroke-dasharray: 3 2; }
+svg .tiletxt { font-size: 11px; font-weight: 600; fill: var(--accent); }
+svg .unit { fill: var(--surface); stroke: var(--ink); stroke-width: 1.1; }
+svg .step { fill: var(--surface); stroke: var(--line); }
+svg path.e { fill: none; stroke: var(--ink); stroke-width: 1.5; }
+svg .e.dash { stroke-dasharray: 5 3.5; }
+svg .e.acc { stroke: var(--accent); stroke-width: 2.2; }
+svg .e.bad { stroke: var(--fail); stroke-dasharray: 5 3.5; }
+svg .flow { fill: var(--line); }
+svg .ink { fill: var(--ink); } svg .acc { fill: var(--accent); } svg .bad { fill: var(--fail); }
+svg .deco { pointer-events: none; }
+svg .chip > rect { fill: var(--surface); stroke: var(--line); }
+svg .dot-ok { fill: var(--ok); } svg .dot-bad { fill: var(--fail); } svg .dot-warn { fill: var(--warn); }
+svg .dot-open { fill: var(--surface); stroke: var(--muted); stroke-width: 1.4; }
+/* The mode switch dims the part that mode autoformalize skips and shows its path. */
+svg .prove-only { transition: opacity 160ms; }
+svg.auto .prove-only { opacity: .3; }
+svg .bypass { display: none; }
+svg.auto .bypass { display: inline; }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="mast">
+  <a href="/" class="brand">AIProver Orchestration</a>
+  <nav class="mast-nav" aria-label="Pages">
+    <a href="/user" data-projects="">Projects</a>
+    <a href="/guide">Guide</a>
+  </nav>
+  <div class="mast-tools"><select id="theme" aria-label="Color theme"></select></div>
+</header>
+<main class="wrap">
+  <h1>Orchestrated formal proving in Lean</h1>
+  <p class="lede">A theorem is submitted in mathematical language, optionally with an informal proof.
+    The orchestration formalizes the statement in Lean, decomposes the proof into lemmas, and proves
+    each lemma with a prover, such as
+    <a href="https://jprithwish.github.io/AIProver/" target="_blank" rel="noopener">AIProver</a>;
+    Lean then verifies the complete proof.</p>
+
+  <nav class="entries" aria-label="Entry points">
+    <div class="entry">
+      <a href="/user" data-projects=""><b>Projects</b></a>
+      <span>The projects of the server, each working toward one goal.</span>
+      <a class="more" href="/dev">Administrator page</a>
+    </div>
+    <a class="entry" href="/user#new" data-projects="#new"><b>New project</b>
+      <span>A single problem, or several related results, as the goal of a project.</span></a>
+    <a class="entry" href="/guide"><b>Guide</b>
+      <span>How a project proceeds, and how its results are read.</span></a>
+  </nav>
+  <p class="note">Lean verifies each proof against its formal statement, but it cannot establish that
+    the formal statement expresses the intended theorem. The orchestration assesses this
+    correspondence; consequently, the formal statement should be read before a result is relied
+    upon.</p>
+
+  <h2 id="h-diagram">How a project works (diagram)</h2>
+  <div class="board">
+    <figure class="figure" aria-labelledby="h-diagram" style="margin:0">
+      <div class="bar">
+        <span>Illustration only, highlighting the path of</span>
+        <div class="seg" role="group" aria-label="Path shown in the diagram">
+          <button type="button" data-mode="prove" aria-pressed="true">Mode prove</button>
+          <button type="button" data-mode="auto" aria-pressed="false">Mode autoformalize</button>
+        </div>
+      </div>
+      <div class="scroll"><svg id="dia" viewBox="0 22 1000 374" role="group" aria-label="Diagram of a project's stages; each part opens its description"></svg></div>
+      <figcaption class="caption"><span id="cap"></span> <span class="swipe">The diagram scrolls sideways.</span></figcaption>
+    </figure>
+    <aside class="panel" id="panel" aria-live="polite"></aside>
+  </div>
+</main>
+<script>
+"use strict";
+const $ = (id) => document.getElementById(id);
+
+// Plain descriptions of the parts of the diagram.
+const PARTS = {
+  goal: ["Input", "Goal", "The theorem a project works toward, in natural language or in Lean, with or without a proof. Several related results may share one project and are then proved in order, each building on the earlier ones."],
+  explore: ["Stage", "Explore", "Several agents work on the argument in parallel, testing ideas by computation, including small Lean checks, and by searches of the literature, and they record what they find in the ledger. A referee then checks the claims and either accepts the argument as complete or names what is missing; rounds repeat until the argument is complete or the budget is spent."],
+  gate: ["Optional stop", "Approval gate", "When the gate is on, the project waits for a person's approval. In mode prove, the refereed argument waits before any Lean work starts; in mode autoformalize, the plan of each run waits for review before its lemmas are proved."],
+  formalize: ["Stage", "Formalize", "The argument becomes a Lean proof. The statement is written in Lean when the goal gives none, the proof is split into lemmas, each lemma is proved, and the pieces are assembled and checked by Lean. A final review compares the Lean statement with the goal. A lemma that resists proof returns to the ledger as an open question."],
+  write: ["Task", "Write", "Writes the paper of the project from its proof draft and its verified results, and checks it against the Lean statements."],
+  review: ["Task", "Review", "A strategy review reads the ledger and the recent tasks and reorders the priorities of the project, which then guide the next tasks."],
+  draft: ["Record", "Proof draft", "The current best informal argument, assembled from the checked entries of the ledger, each step citing the entry it rests on. Formalize starts from it, and Write turns it into a report or a paper."],
+  ledger: ["Record", "Project ledger", "One shared record per project, to which every task adds and which no task rewrites. Later tasks read it, so that work is not repeated and refuted claims are not tried again."],
+  autopilot: ["Optional", "Autopilot", "Within a budget that an administrator approves, the autopilot chooses the next task and what it works on from the ledger. Without it, a person starts each task."],
+};
+const ENTRIES = [
+  ["claim", "warn", "A statement an agent asserts, with its support. The referee may confirm it, and a counterexample refutes it."],
+  ["open statement", "open", "A statement the argument needs that nobody has settled yet, such as a lemma that resisted proof."],
+  ["counterexample", "bad", "An instance that defeats a claim, with the computation that exhibits it."],
+  ["refutation", "bad", "A proof that a claim is false, checked in Lean where possible."],
+  ["result", "ok", "A statement that has been established and checked, on which later tasks and the proof draft build."],
+];
+
+function node(id, x, y, w, h, title, sub = "", cls = "") {
+  const lines = sub.split("|").filter(Boolean)
+    .map((l, i) => `<text class="s" x="${x + 12}" y="${y + 40 + i * 15}">${l}</text>`).join("");
+  return `<g class="node ${cls}" data-id="${id}" tabindex="0" role="button" aria-label="${PARTS[id][1]}">`
+    + `<rect x="${x}" y="${y}" width="${w}" height="${h}" rx="8"/>`
+    + `<text class="t" x="${x + 12}" y="${y + 22}">${title}</text>${lines}</g>`;
+}
+const edge = (d, cls = "", mark = "ink", both = false) =>
+  `<path class="e ${cls} deco" d="${d}" marker-end="url(#m-${mark})"${both ? ` marker-start="url(#m-${mark})"` : ""}/>`;
+const label = (x, y, s, cls = "xs", anchor = "start") => `<text class="${cls} deco" x="${x}" y="${y}" text-anchor="${anchor}">${s}</text>`;
+const flow = (x0, x1, y) => `<polygon class="flow deco" points="${x0},${y - 7} ${x1 - 13},${y - 7} ${x1 - 13},${y - 13} ${x1},${y} ${x1 - 13},${y + 13} ${x1 - 13},${y + 7} ${x0},${y + 7}"/>`;
+function dot(kind, x, y) {
+  return `<circle class="dot-${kind}" cx="${x}" cy="${y}" r="${kind === "open" ? 4.5 : 5}"/>`;
+}
+
+function diagram() {
+  const o = [`<defs>${["ink", "acc", "bad"].map((k) =>
+    `<marker id="m-${k}" viewBox="0 0 10 10" refX="8.5" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path class="${k}" d="M0,0 L10,5 L0,10 Z"/></marker>`).join("")}</defs>`];
+  o.push(node("goal", 20, 60, 100, 70, "Goal", "one theorem|or several", "box"));
+  o.push(node("autopilot", 20, 300, 110, 80, "Autopilot", "next task|within budget", "box"));
+  o.push(edge("M70,300 V256 H148", "dash"), label(76, 282, "starts"));
+
+  // Explore with its agents and referee, and the approval gate: the part that mode autoformalize skips.
+  o.push(`<g class="prove-only">`);
+  o.push(node("explore", 150, 60, 220, 190, "Explore", "", "stage"));
+  o.push(label(358, 82, "agents in parallel", "xs", "end"));
+  for (let i = 0; i < 3; i++) {
+    const x = 185 + i * 52;
+    o.push(`<rect class="tile deco" x="${x}" y="96" width="46" height="46" rx="5"/>`, label(x + 23, 124, `A${i + 1}`, "tiletxt", "middle"));
+  }
+  o.push(label(260, 164, "computation and literature", "xs", "middle"));
+  o.push(`<g class="deco"><rect class="unit" x="162" y="182" width="196" height="54" rx="7"/>`
+    + `<text class="t" x="174" y="203" style="font-size:14px">Referee</text>`
+    + `<text class="xs" x="174" y="222">checks the claims each round</text></g>`);
+  o.push(edge("M162,209 C138,209 138,119 181,119"));
+  o.push(edge("M120,95 H148"), edge("M230,250 V298"), label(236, 282, "records"));
+  o.push(edge("M326,298 V252", "acc"), label(332, 282, "earlier findings", "xs acc"));
+  o.push(`<g class="node" data-id="gate" tabindex="0" role="button" aria-label="Approval gate">`
+    + `<path class="shape" d="M435,122 L463,150 L435,178 L407,150 Z"/>`
+    + `<circle class="deco" cx="435" cy="144" r="4.5" fill="none" stroke="var(--ink)" stroke-width="1.4"/>`
+    + `<path class="deco" d="M426,160 Q426,151 435,151 Q444,151 444,160" fill="none" stroke="var(--ink)" stroke-width="1.4"/></g>`);
+  o.push(edge("M370,150 H405"), edge("M465,150 H498"));
+  o.push(label(435, 198, "approval", "s", "middle"), label(435, 213, "optional", "xs", "middle"));
+  o.push(`</g>`);
+  o.push(`<g class="bypass">${edge("M70,60 V36 H605 V58", "acc")}${label(338, 31, "the proof is given: the project starts at Formalize", "xs acc", "middle")}</g>`);
+
+  o.push(node("formalize", 500, 60, 210, 190, "Formalize", "", "stage"));
+  ["statement in Lean, if needed", "proof split into lemmas", "each lemma proved", "lemmas assembled", "checked by Lean, reviewed"]
+    .forEach((s, i) => o.push(`<g class="deco"><rect class="step" x="512" y="${92 + i * 28}" width="186" height="20" rx="4"/>`
+      + `<text class="xs" x="520" y="${106 + i * 28}" style="fill:var(--ink)">${i + 1}. ${s}</text></g>`));
+  o.push(flow(712, 758, 105));
+  o.push(edge("M600,250 V298", "bad"), label(606, 282, "unproved lemma", "xs bad"));
+
+  o.push(node("write", 760, 60, 210, 90, "Write", "the paper of the project", "box"));
+  o.push(node("review", 760, 180, 210, 70, "Review", "strategy and priorities", "box"));
+  o.push(node("draft", 760, 300, 210, 80, "Proof draft", "checked entries, in order", "box"));
+
+  // The ledger band with its kinds of entries.
+  o.push(node("ledger", 150, 300, 560, 80, "Project ledger", "", "stage"));
+  o.push(label(698, 321, "append-only", "xs", "end"));
+  for (const [name, kind] of ENTRIES) {
+    o.push(`<g class="node chip" data-id="ledger" data-entry="${name}" tabindex="0" role="button" aria-label="Ledger entry: ${name}">`
+      + `<rect y="336" height="30" rx="15"/>${dot(kind, 0, 351)}<text class="xs" y="355" style="fill:var(--ink)">${name}</text></g>`);
+  }
+  o.push(edge("M150,340 H132"));
+  o.push(edge("M760,215 H736 V320 H712", "", "ink", true));
+  o.push(edge("M710,368 H758"));
+  o.push(edge("M970,340 H986 V105 H972", "dash"));
+  return o.join("");
+}
+
+const CAPTIONS = {
+  prove: "Mode prove: Explore works out the argument, which a referee checks, and after the optional approval Formalize turns it into a Lean proof.",
+  auto: "Mode autoformalize: the proof is given, so Explore and the gate before Formalize are skipped; the optional approval applies to each run's plan instead.",
+};
+function setMode(mode) {
+  $("dia").classList.toggle("auto", mode === "auto");
+  for (const b of document.querySelectorAll("[data-mode]")) b.setAttribute("aria-pressed", String(b.dataset.mode === mode));
+  $("cap").textContent = CAPTIONS[mode];
+}
+
+function show(target) {
+  const [kind, title, text] = PARTS[target.dataset.id];
+  const entry = ENTRIES.find((e) => e[0] === target.dataset.entry);
+  $("panel").innerHTML = `<div class="kind">${kind}</div><h3>${title}</h3><p>${text}</p>`
+    + (entry ? `<p>Selected entry, ${entry[0]}. ${entry[2]}</p>` : "");
+  for (const g of $("dia").querySelectorAll(".node")) g.classList.toggle("sel", g === target);
+}
+
+$("dia").innerHTML = diagram();
+// The ledger's chips are laid out in a row once their font has loaded and
+// their text can be measured.
+document.fonts.ready.then(() => {
+  let x = 162;
+  for (const chip of $("dia").querySelectorAll(".chip")) {
+    const width = chip.querySelector("text").getComputedTextLength() + 32;
+    chip.querySelector("rect").setAttribute("x", x);
+    chip.querySelector("rect").setAttribute("width", width);
+    chip.children[1].setAttribute("transform", `translate(${x + 13})`);
+    chip.querySelector("text").setAttribute("x", x + 23);
+    x += width + 5;
+  }
+});
+$("dia").addEventListener("click", (ev) => { const g = ev.target.closest(".node"); if (g) show(g); });
+$("dia").addEventListener("keydown", (ev) => {
+  const g = ev.target.closest(".node");
+  if (g && (ev.key === "Enter" || ev.key === " ")) { ev.preventDefault(); show(g); }
+});
+for (const b of document.querySelectorAll("[data-mode]")) b.onclick = () => setMode(b.dataset.mode);
+setMode("prove");
+show($("dia").querySelector('[data-id="explore"]'));
+</script>
+</body>
+</html>

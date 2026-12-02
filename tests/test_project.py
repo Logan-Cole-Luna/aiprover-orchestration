@@ -1,6 +1,7 @@
 """The paper contract of a project (project.py)."""
 
 import json
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -93,16 +94,20 @@ class ReportAbsorptionTest(unittest.TestCase):
                 config = Path(folder) / "config.json"
                 config.write_text(json.dumps({"agents": {"orchestrator": {"tools": True}}}))
                 project = {"name": "demo", "library": "demo.lean", "source": "/src",
-                           "settings": {"aiprover_attempts_per_lemma": 3},
+                           "settings": {"approval_gate": False, "run": {"aiprover_attempts_per_lemma": 3}},
                            "tasks": [], "open": [], "reviews": [{"claim": "C"}],
                            "members": [{"uuid": "done", "run": "r0"},
                                        {"uuid": "row_1"},
                                        {"uuid": "new", "statement": "S", "proof": "P"}]}
                 project_file.save(project)
-                project_file.launch(project, lambda body: project_file.run_member(
-                    body, project, config, Path("data.jsonl")))
+                arguments = ["project", "run", "demo", "--config", str(config), "--dataset", "data.jsonl"]
+                with mock.patch.object(sys, "argv", arguments):
+                    project_file.main()
                 commands = [call.args[0] for call in run.call_args_list]
                 self.assertEqual(len(commands), 2)
+                # Each run has the limit of a task and no plan review.
+                self.assertEqual(commands[0][commands[0].index("--max-hosted-usd") + 1], "20")
+                self.assertNotIn("--sketch-approval", commands[0])
                 self.assertIn("--problem-uuid", commands[0])
                 self.assertIn("libraries/demo.lean", commands[0])
                 self.assertIn("--aiprover-attempts-per-lemma", commands[0])
@@ -133,7 +138,7 @@ class AutopilotTest(unittest.TestCase):
                 mock.patch.object(autopilot, "spawn", side_effect=lambda *_: 1), \
                 mock.patch.object(autopilot.time, "sleep"):
             project_file.save(project)
-            started = autopilot.schedule("p", {})
+            started = autopilot.schedule("p", {}, None, lambda run: None, None)
             tasks = project_file.load("p")["tasks"][1:]
         # Two rounds fit in $50; the referee's first priority goes first,
         # and the retired statement is never claimed.
@@ -144,9 +149,10 @@ class AutopilotTest(unittest.TestCase):
     def test_it_stops_after_idle_rounds(self):
         from aiprover_orchestration.orchestrator import autopilot
 
-        idle = [{"id": str(i), "autopilot": True, "started": 1, "state": "done",
+        idle = [{"id": str(i), "kind": "explore", "autopilot": True, "started": 1, "state": "done",
                  "outcome": "open", "cost_usd": 5, "max_usd": 20} for i in range(3)]
-        project = {"tasks": idle, "autopilot": {"idle": 3, "since": 0}}
+        project = {"tasks": idle, "autopilot": {"idle": 3, "since": 0, "round_usd": 20},
+                   "mode": "prove", "settings": {"approval_gate": True}, "members": []}
         self.assertIn("established nothing", autopilot.stop_reason(project))
         idle[1]["findings"] = [{"name": "L"}]
         self.assertEqual(autopilot.stop_reason(project), "")

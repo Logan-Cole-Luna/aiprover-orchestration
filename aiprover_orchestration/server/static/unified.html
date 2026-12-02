@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AIProver Orchestration</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Fira+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/static/palette.css">
+<link rel="stylesheet" href="/static/unified_app.css">
+<script src="/static/theme.js"></script>
+</head>
+<body>
+<header class="mast">
+  <a href="/" class="brand">AIProver Orchestration</a>
+  <nav class="mast-nav" aria-label="Sections">
+    <a href="#projects" data-nav="projects">Projects</a>
+    <a href="#running" data-nav="running">Running now <span id="running-count" class="count-badge hidden"></span></a>
+    <a href="#system" data-nav="system">System</a>
+    <a href="#projects/approval" id="approval-count" class="approval-badge hidden" title="Projects waiting for your approval"></a>
+  </nav>
+  <div class="mast-tools">
+    <span id="page-note" class="mast-note"></span>
+    <button type="button" id="signout" class="link mast-link hidden">Sign out</button>
+    <a class="mast-link" href="/guide">Guide</a>
+    <select id="theme" aria-label="Color theme"></select>
+  </div>
+</header>
+<main class="wrap">
+  <form id="signin" class="form hidden" novalidate><h1>Sign in</h1>
+    <label for="token">Access token</label><input id="token" type="password" autocomplete="current-password">
+    <div class="row" style="margin-top:8px"><button type="submit" class="primary">Sign in</button></div>
+    <p class="error" id="signin-error"></p></form>
+  <div id="view-projects" class="hidden"></div>
+  <div id="view-project" class="hidden"></div>
+  <div id="view-running" class="hidden"></div>
+  <div id="view-system" class="hidden"></div>
+  <div id="view-new" class="hidden"></div>
+</main>
+<script src="/static/unified_graph.js"></script>
+<script src="/static/unified_app.js"></script>
+</body>
+</html>

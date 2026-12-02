@@ -149,7 +149,7 @@ class InvestigationTest(unittest.TestCase):
             report = project_tasks.session({}, Path(folder), "prompt", 5.0, spent)
         self.assertEqual((report, spent), ("Found so far.", [5.0]))
 
-    def test_a_research_task_has_every_tool_and_records_its_outcome(self):
+    def test_a_review_has_every_tool_and_records_its_outcome(self):
         calls, prompts_seen = [], []
 
         def session(project, folder, prompt, limit, spent):
@@ -163,14 +163,26 @@ class InvestigationTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder, mock.patch.object(
             project_tasks, "session", session
         ):
-            absorbed = project_tasks.research(project, project["tasks"][0], Path(folder), [])
+            absorbed = project_tasks.review(project, project["tasks"][0], Path(folder), [])
         absorbed(project)
         self.assertTrue(all(c["paper_search"] and c["sat_search"] for c in calls))
+        # The draft is the explorer's session, the referee's its own.
+        self.assertEqual([c["role"] for c in calls], ["explorer", "referee"])
         self.assertEqual(project["tasks"][0]["outcome"], "open")
         # The referee is told where the draft's files and the earlier reports lie.
         self.assertIn("`draft/`", prompts_seen[1])
         self.assertIn(str(Path(folder).parent), prompts_seen[1])
         self.assertEqual(project["open"], [{"lemma": "step_two", "reason": "unproved", "task": "t1"}])
+
+    def test_sessions_use_the_models_of_their_roles(self):
+        sessions = {"explorer": {"provider": "codex", "model": "gpt-x"},
+                    "referee": {"provider": "claude", "model": "claude-y"}}  # fmt: skip
+        project = {"service": "claude", "settings": {"sessions": sessions}}
+        self.assertEqual(project_tasks.session_model(project | {"role": "explorer"}), ("codex", "gpt-x"))
+        self.assertEqual(project_tasks.session_model(project | {"role": "referee"}), ("claude", "claude-y"))
+        # Without a model of its role, a session takes the service's.
+        self.assertEqual(project_tasks.session_model(project), ("claude", project_tasks.MODEL))
+        self.assertIn("claude-y", project_tasks.claude_command({}, 1.0, "claude-y"))
 
     def test_optional_tools_follow_the_project_and_the_site(self):
         names = lambda project: [name for name, *_ in project_tasks.optional_tools(project)]

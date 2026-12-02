@@ -78,16 +78,19 @@ follows from its memory and processors; `AIPROVER_MAX_HOSTED`,
 `AIPROVER_LEAN_MB` override it. `QUERY_SERVER_MAX_RUNS` (default 2) bounds
 the runs in progress per GPU group.
 
-The web server has two pages: `/user`, where `/` leads, offers the persistent
-group and the runs submitted from it; `/dev` offers every GPU group, model,
-and dataset. Without authentication the server answers only requests from
-its own machine under an IP address or a single-label host name such as
-`localhost`; further names that it answers are listed in
-`QUERY_SERVER_HOSTS`, and requests that another site's page sends are
-refused. With `QUERY_SERVER_AUTH=on`, every request carries a token of
+The web server shows a landing page at `/`, the page of projects at `/user`,
+which offers the persistent group, and at `/dev`, which offers every GPU
+group, model, and dataset, and the Guide at `/guide`. Without authentication
+the server answers only requests from its own machine under an IP address or a
+single-label host name such as `localhost`; further names that it answers are
+listed in `QUERY_SERVER_HOSTS`, and requests that another site's page sends
+are refused. With `QUERY_SERVER_AUTH=on`, every request carries a token of
 `configs/server/tokens.json` (`configs/server/tokens.example.json`), runs
 await approval, and only the users listed in `QUERY_SERVER_ADMINS` open
-`/dev`, approve runs, sign in, and add model servers.
+`/dev`, approve runs, start project tasks, decide a project's approval gate,
+sign in, and add model servers. The runs that a project's autopilot or its
+lifecycle starts are submitted by the server on the project's behalf, since an
+administrator approved their spending with the budget or the gate.
 
 ## Credentials
 

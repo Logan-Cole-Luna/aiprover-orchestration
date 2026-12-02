@@ -84,6 +84,9 @@ and need well over 112 GB of GPU memory. Hosted roles are billed by their
 provider, either through the subscription of the logged-in client or per
 token with an API key; `max_hosted_usd` bounds the spending of a run (50 USD
 in the provided configurations), and `aiprover.json` uses no hosted model.
+The tasks of a project spend beyond this bound, each task and each Formalize
+run within its own limit (20 USD by default) and the autopilot within a
+budget that an administrator approves.
 After setup, `setup.md` describes a first run on the bundled examples.
 
 ## 2. Web server
@@ -92,30 +95,42 @@ After setup, `setup.md` describes a first run on the bundled examples.
 aiprover/nix/tools/bin/python3 -m uvicorn aiprover_orchestration.server.app:app --port 8443
 ```
 
-Open http://127.0.0.1:8443/dev ([web server guide](docs/guide/web_server.md)). The page submits an informal statement and
-proof, a Lean statement, or a dataset problem; chooses a model per role and
-whether to formalize the given proof or prove the theorem; and sets the
-orchestrator's settings. Runs show their progress, blueprint (Figure 2),
-replay (Figure 3), Lean files, and reports, and can be resumed. The Guide tab
-explains the page to readers new to Lean.
+Open http://127.0.0.1:8443/dev ([web server guide](docs/guide/web_server.md)).
+The page lists projects, each with its stage, its tasks, its ledger, and its
+approval gate (Figure 2), and a single problem is a project with one goal,
+created with New project from an informal statement and proof, a Lean
+statement, or a dataset problem. The Guide at `/guide` explains projects and
+their runs to readers new to Lean. Each run that Formalize starts shows its
+lemmas, a walkthrough, a replay (Figure 3), its Lean files, and its reports.
 
-![Blueprint of a proved run](aiprover_orchestration/server/static/guide/white/blueprint.png)
+![Page of a project](aiprover_orchestration/server/static/guide/white/project.png)
 
-*Figure 2. Blueprint of a proved run: its lemmas as a dependency graph, with
-the statement, proof idea, and Lean statement of the selected one.*
+*Figure 2. The page of a project of mode prove: its stages, its status, and
+its tasks, after one Explore round, the approval of its argument, and one
+Formalize run.*
 
 ![Replay of a run](aiprover_orchestration/server/static/guide/white/replay.png)
 
 *Figure 3. Replay of a run: every stage, job, and session, with its events.*
 
-A project proves the results of one subject as a chain on a shared library
-(Figure 4). Research sessions plan the chain and report open lemmas and
-claims, each result is then proved by its own run, and the results are
-finally written up as a paper.
+A project pursues one goal on a shared library (Figure 4). In mode prove,
+Explore tasks, in which agents share the project's ledger and a referee
+judges each round, work out the argument; after an approval, Formalize proves
+its results by runs in dependency order, and a Write task writes the paper.
+In mode autoformalize, the proof is given and the project starts at
+Formalize. An autopilot may carry the project forward within an approved
+budget. A deployment upgrading from the previous release migrates its
+projects once, as the [release notes](docs/guide/release_notes.md) describe.
 
 ![Project overview](docs/figures/project_overview.png)
 
-*Figure 4. A project: plan and research, prove the chain, write the paper.*
+*Figure 4. A project. Explore rounds of agents and a referee write to the
+project's ledger; an optional approval gate holds the argument; Formalize
+proves the results by runs in dependency order on one library and posts the
+unproved lemmas of a failed run to the ledger, as open statements in mode
+prove and as failed entries in mode autoformalize; and Write produces the
+paper. The autopilot starts each task within an approved
+budget, and a project of mode autoformalize starts at Formalize.*
 
 On a shared host, each user runs a server of their own:
 `ssh -t -L PORT:SOCKET <user>@<host> <checkout>/scripts/user/aiprover-server serve`
@@ -160,6 +175,10 @@ Open the repository and ask, for example,
 flowchart LR
     M[Mathematician] --> S[Web server<br/>server/]
     M --> CLI[Command line<br/>orchestrator/run.py]
+    S --> PR[Projects<br/>orchestrator/project.py]
+    PR -->|Explore, Review, Write| T[Project tasks<br/>orchestrator/project_tasks.py]
+    T --> L[Ledger<br/>data/projects/name/]
+    PR -->|Formalize| O
     S --> O[Orchestrator<br/>orchestrator/]
     CLI --> O
     O -->|orchestrator, checker,<br/>reviewer, writer| C[Model APIs<br/>agents/]
@@ -176,7 +195,7 @@ flowchart LR
 | `scripts/`                | systemd units, per-user server, guide export               |
 | `orchestration_plugin/`   | the Claude Code skill                                      |
 | `vendor/AIProver/`               | AIProver harness and prover (submodule)                    |
-| `data/`, `results/`     | problem datasets; run records                              |
+| `data/`, `results/`     | problem datasets and projects; run records                 |
 | `examples/`               | records of the bundled example runs                        |
 
 ## 6. Configuration

@@ -71,17 +71,38 @@ of Mathlib; the server sets it for a library that imports Std without Mathlib.
 
 ## Projects
 
-A project is a file `data/projects/<name>.json` (format in
-`orchestrator/project.py`) with a library in `libraries/`.
+A project is the folder `data/projects/<name>/`, which holds `project.json`
+(format in `orchestrator/project.py`), the ledger `ledger.jsonl`
+(`orchestrator/ledger.py`), the tasks, and the proof document, with a library
+in `libraries/` ([web server](web_server.md) describes the model).
 
 ```bash
 P="$PY -m aiprover_orchestration.orchestrator.project"
-$P run <name> --config configs/orchestrator/default.json    # prove its results in order
-$P task <name> research "Which lemmas does the main theorem need?"
-$P task <name> explore "<question>" --agents 4 --max-usd 100  # agents sharing a ledger
+$P run <name> --config configs/orchestrator/default.json      # formalize its results in order
+$P task <name> explore "<question>" --agents 4 --max-usd 100  # agents sharing the project's ledger
+$P task <name> explore "<question>" --agents 1 --no-referee   # an investigation of one agent
 $P task <name> review --max-usd 20                           # review the strategy
-$P task <name> paper                                          # write the paper
+$P task <name> write                                          # write the paper
+$P migrate [NAME...]                                          # move projects to the current layout
 ```
+
+The command `run` formalizes the results without a server, one run after
+another in the foreground, and its runs have no plan review, which the
+command line cannot decide. Likewise, the command line approves no argument:
+a project of mode prove that waits at its approval gate is approved on the
+page, whereas `run` starts Formalize without consulting the gate.
+
+A home that holds projects of the earlier layout, `data/projects/<name>.json`,
+runs `migrate` once, while no project task runs; until then, those projects
+are read-only. The operator migrates the shared home; a per-user home,
+`users/<account>`, belongs to its account, which migrates it with
+`AIPROVER_ORCHESTRATION_HOME=users/<account> $P migrate` from the root of the
+checkout, or within the environment of its own server, while none of its
+project tasks runs. The command keeps each earlier file as `<name>.json.bak` and
+refuses a project whose task still runs, and a second invocation changes
+nothing. Deleting `project.json` and `ledger.jsonl` from
+`data/projects/<name>/` and renaming `<name>.json.bak` to `<name>.json`
+undoes the migration of a project and discards the changes made to it since.
 
 ## Other tools
 

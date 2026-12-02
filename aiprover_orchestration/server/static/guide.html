@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>User guide · AIProver Orchestration</title>
+<link rel="icon" type="image/svg+xml" href="/static/favicon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Literata:ital,opsz,wght@0,7..72,400;0,7..72,600;1,7..72,400&family=Fira+Mono:wght@400;500&display=swap">
+<link rel="stylesheet" href="/static/vendor/katex/katex.min.css">
+<link rel="stylesheet" href="/static/palette.css">
+<link rel="stylesheet" href="/static/unified_app.css">
+<link rel="stylesheet" href="/static/guide.css">
+<script src="/static/theme.js"></script>
+<script defer src="/static/vendor/katex/katex.min.js"></script>
+<script defer src="/static/vendor/katex/auto-render.min.js"></script>
+<script defer src="/static/guide.js"></script>
+</head>
+<body>
+<header class="mast">
+  <a href="/" class="brand">AIProver Orchestration</a>
+  <nav class="mast-nav" aria-label="Pages">
+    <a href="/user" data-projects="">Projects</a>
+    <a href="/guide" aria-current="page">Guide</a>
+  </nav>
+  <div class="mast-tools"><select id="theme" aria-label="Color theme"></select></div>
+</header>
+<main class="wrap reader">
+  <article class="guide" id="guide-text"></article>
+  <nav class="toc" aria-label="Contents"><h3>Contents</h3><ol id="guide-contents"></ol></nav>
+</main>
+<script>
+// The guide (guide.js) with its table of contents and its formulas; after
+// the deferred scripts, so that KaTeX is present.
+document.addEventListener("DOMContentLoaded", () => {
+  const text = document.getElementById("guide-text");
+  text.innerHTML = GUIDE_HTML;
+  document.getElementById("guide-contents").innerHTML = [...text.querySelectorAll("h2")].map(({id, firstChild, lastChild}) =>
+    `<li><a href="#${id}">${firstChild.textContent}. ${lastChild.textContent}</a></li>`).join("");
+  window.renderMathInElement?.(text, {delimiters: [{left: "$", right: "$", display: false}], throwOnError: false});
+  setTheme(document.documentElement.dataset.theme);
+  // A section named in the address is reached once the images above it have their height.
+  if (location.hash) Promise.allSettled([...text.querySelectorAll("img")].map(image => image.decode()))
+    .then(() => document.getElementById(location.hash.slice(1))?.scrollIntoView());
+});
+</script>
+</body>
+</html>

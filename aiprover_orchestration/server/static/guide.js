@@ -1,184 +1,126 @@
-// The user guide of the query server, written for mathematicians new to Lean.
+// The user guide of the server, written for mathematicians new to Lean. The
+// page /guide renders it, and scripts/export_guide.js writes it as a
+// standalone page.
 const plain = caption => caption.replace(/<[^>]+>/g, "");
-const diagramFigure = (content, number, caption) => `<figure>${content}<figcaption><b>Figure ${number}.</b> ${caption}</figcaption></figure>`;
-const figure = (file, number, caption) => diagramFigure(`<img data-themed-image="${file}" alt="${plain(caption)}">`, number, caption);
-
-// The two diagrams are drawn here so that they follow the page's theme.
-const box = (x, y, width, height, kind, title, ...lines) => {
-  const top = y + height / 2 - (lines.length * 16 - 6) / 2;
-  return `<rect class="${kind}" x="${x}" y="${y}" width="${width}" height="${height}" rx="6"/>
-    <text class="head" x="${x + width / 2}" y="${top}">${title}</text>`
-    + lines.map((line, i) => `<text x="${x + width / 2}" y="${top + 18 + i * 16}">${line}</text>`).join("");
-};
-const arrow = (d, kind = "") => `<path class="${kind}" d="${d}" marker-end="url(#arrowhead)"/>`;
-const gate = (x, label) => `<rect class="gate" x="${x}" y="0" width="86" height="25" rx="4"/><text class="gate-text" x="${x + 43}" y="17">${label}</text>`;
-const label = (x, y, text) => `<text x="${x}" y="${y}">${text}</text>`;
-const diagram = (height, title, body) => `<svg class="diagram" viewBox="0 0 900 ${height}" role="img" aria-label="${title}">
-  <defs><marker id="arrowhead" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M0 0 10 5 0 10z"/></marker></defs>${body}</svg>`;
-const sessions = [0, 1].flatMap(row => [0, 1, 2, 3, 4, 5].map(column =>
-  `<rect class="session ${[0, 5, 10].includes(row * 6 + column) ? "done" : ""}" x="${477 + column * 34}" y="${82 + row * 33}" width="25" height="23" rx="3"/>`)).join("");
-const ARCHITECTURE = diagram(170, "System architecture",
-  box(0, 50, 143, 72, "", "Informal problem")
-  + arrow("M144 86H182")
-  + box(183, 50, 215, 72, "orchestrator", "Orchestrator", "plans and assembles")
-  + label(425, 62, "lemmas") + arrow("M399 72H452") + arrow("M452 100H399") + label(425, 122, "proofs")
-  + `<rect class="prover" x="453" y="8" width="237" height="156" rx="6"/><text class="head" x="571" y="46">AIProver provers</text>` + sessions
-  + arrow("M691 86H729")
-  + box(730, 50, 170, 72, "proved", "Verified proof"));
-const stages = [["Formalize", ""], ["Blind audit", ""], ["Sketch", ""], ["Prove", "prover"], ["Assemble", ""], ["Review", ""], ["Report", ""]];
-const PIPELINE = diagram(190, "Stages of a run",
-  stages.map(([title, kind], i) => box(i * 128 + 4, 40, 108, 56, kind, title)).join("")
-  + [0, 1, 2, 3, 4, 5].map(i => arrow(`M${i * 128 + 113} 68H${i * 128 + 131}`)).join("")
-  + gate(143, "FAITHFUL") + gate(527, "0 sorry") + gate(655, "FAITHFUL")
-  + arrow("M186 97V122H58V98", "loop") + label(122, 138, "revise")
-  + arrow("M442 97V122H314V98", "loop") + label(378, 138, "replan")
-  + arrow("M698 97V160H314V98", "loop") + label(506, 176, "replan"));
-const PROJECT = diagram(210, "Blueprint of an example project",
-  box(0, 8, 200, 58, "proved", "Bezout", "2 of 2 lemmas")
-  + box(0, 142, 200, 58, "proved", "PrimeFactorization", "3 of 3 lemmas")
-  + box(330, 8, 200, 58, "proved", "EuclidLemma", "1 of 1 lemmas")
-  + box(660, 75, 240, 58, "", "UniqueFactorization", "Interrupted at 4 of 7")
-  + arrow("M201 37H329") + arrow("M531 37H600V90H659") + arrow("M201 171H600V118H659"));
+const captioned = (content, number, caption) => `<figure>${content}<figcaption><b>Figure ${number}.</b> ${caption}</figcaption></figure>`;
+// A screenshot, in the version of the current theme.
+const figure = (file, number, caption) => captioned(`<img data-themed-image="${file}" alt="${plain(caption)}">`, number, caption);
+// A figure with one version for every theme.
+const image = (file, number, caption) => captioned(`<img src="/static/guide/${file}" alt="${plain(caption)}">`, number, caption);
 const GUIDE_HTML = `
 <h1>User guide</h1>
 <p class="lede">This system formalizes mathematical results stated in natural language and verifies their proofs in the Lean 4 proof assistant. Its use requires no programming experience and no prior knowledge of Lean.</p>
 
 <h2 id="guide-overview"><span>1</span>Overview</h2>
-<p>A user supplies a statement and, optionally, an informal proof. A group of AI agents then proceeds through the following stages.</p>
+<p>All work is organized in projects. A project pursues one goal: a theorem, given in natural language or in Lean, or several related results that are proved in dependency order on one shared Lean library, so that each may use those before it. A single problem is a project with one goal. The landing page at <a href="/"><code>/</code></a> introduces the system, and the page of projects holds the projects: at <a href="/dev"><code>/dev</code></a> for administrators, and at <code>/user</code> on a server of one's own, which each user of a shared host may run.</p>
+<p>Each project has one of two modes. In mode <b>prove</b>, no proof is given: Explore tasks first work out an argument, which a referee judges, and Formalize then turns the argument into Lean proofs. In mode <b>autoformalize</b>, the informal proof is given, and the project starts at Formalize. A project then passes through up to four stages, Explore, Approve, Formalize, and Write, which Figure 1 shows.</p>
+${image("project_overview_wide.png", 1, "A project. Explore rounds of agents and a referee write to the project's ledger; an optional approval gate holds the argument; Formalize proves the results by runs in dependency order on one library and posts the unproved lemmas of a failed run to the ledger, as open statements in mode prove; and Write produces the paper. The autopilot starts each task within an approved budget, and a project of mode autoformalize starts at Formalize.")}
+<p>Formalize proves each result of a project by a <b>run</b>, which proceeds through the following stages.</p>
 <ol>
-<li><b>Formalization.</b> The orchestrator translates the statement into Lean. A faithfulness checker, which does not see the source text, reconstructs the statement from the translation, and the two are compared.</li>
-<li><b>Planning.</b> The orchestrator decomposes the proof into a sequence of lemmas.</li>
-<li><b>Proof.</b> Provers address the lemmas in parallel. A lemma that resists repeated attempts returns to the orchestrator, which may prove it, divide it, or revise the plan.</li>
-<li><b>Assembly.</b> The lemmas are combined into a single proof, which Lean verifies in full.</li>
-<li><b>Review and reporting.</b> An independent reviewer compares the verified proof with the source statement, and the system then prepares a report in mathematical language.</li>
+<li>The orchestrator translates the statement into Lean. A faithfulness checker, which does not see the source text, reconstructs the statement from the translation, and the two are compared.</li>
+<li>The orchestrator decomposes the proof into a sequence of lemmas. In mode prove, it may first investigate the problem and draft a proof of its own.</li>
+<li>Provers address the lemmas in parallel. A lemma that resists repeated attempts returns to the orchestrator, which may prove it, divide it, or revise the plan.</li>
+<li>The lemmas are combined into a single proof, which Lean verifies in full.</li>
+<li>An independent reviewer compares the verified proof with the source statement, and the system then prepares a report in mathematical language.</li>
 </ol>
-${diagramFigure(ARCHITECTURE, 1, "System architecture. The orchestrator assigns lemmas to a pool of provers. Green squares denote successful sessions.")}
-<p>Figure 2 presents these stages in order. Each green label denotes a check that must pass before the run proceeds, and each dashed arrow denotes the stage to which a failed check returns.</p>
-${diagramFigure(PIPELINE, 2, "Stages of a run. A report is produced only after the proof passes Lean and both faithfulness checks.")}
+<p>Figure 2 presents these stages. The prover is a role: it is filled by AIProver, a model trained to prove Lean lemmas, or by a general model with Lean tools, as the settings of the project choose.</p>
+${image("orchestration_overview.png", 2, "Stages of a run. Stage A checks and plans the statement, optionally investigates it, and drafts and sketches a proof; Stage B proves the lemmas, escalating stuck ones to the orchestrator; Stage C assembles, checks, reviews, and reports the result. The figure shows the AIProver prover in Stage B, whose place a general model with Lean tools may take. The exploration at the bottom is the Explore task of a project (Section 4).")}
 <p class="callout"><b>Scope of verification.</b> Lean establishes that the proof is correct for the formal statement. It cannot establish that the formal statement expresses the intended theorem; the agents assess this correspondence, and their assessment may be mistaken. Consequently, the formal statement in the report should be read directly before a result is relied upon.</p>
 
-<h2 id="guide-submission"><span>2</span>Submitting a problem</h2>
-<p>The home page leads to each section and shows the run that most needs attention. The <b>Runs</b> page lists all runs, with the most recent first. Figure 3 identifies its principal elements.</p>
-${figure("runs.png", 3, "The Runs page.<br><b>1</b> Submit a problem.<br><b>2</b> Filter runs by outcome.<br><b>3</b> Search by name.<br><b>4</b> Name of a run, which opens its record.<br><b>5</b> Result of the run.")}
-<h3>Step 1: Problem</h3>
-<p>Select <b>Submit a problem</b>, then enter the statement and, where available, an informal proof. LaTeX notation is accepted, as Figure 4 illustrates. The run name is optional and serves to identify the run later.</p>
-<div class="example"><p><b>Run name:</b> sum_of_odd_numbers</p>
-<p><b>Statement:</b> For every positive integer $n$, the sum of the first $n$ odd positive integers equals $n^2$; that is, $\\sum_{k=1}^{n} (2k-1) = n^2$.</p>
-<p><b>Informal proof:</b> By induction on $n$. For $n=1$ both sides equal 1. If the claim holds for $n$, adding $2(n+1)-1 = 2n+1$ to both sides gives $n^2 + 2n + 1 = (n+1)^2$.</p></div>
-${figure("submit.png", 4, "The first step of a submission, completed with the example above.")}
-<p>The optional <b>Group</b> field associates related problems. A user may select an existing group, create a new group, or leave the field empty. Groups are specific to each server. On the main page, <b>Sort by</b> arranges runs by date or by group, and any date or group may be collapsed by selecting its heading.</p>
-<h3>Step 2: Library, models, and settings</h3>
-<p>The default values are suitable for most runs, and these steps may therefore be left unchanged. In prove mode, the setting <b>Investigation before the draft in prove mode</b> sets a spending limit for an investigation: a sandboxed session that explores the problem with Python, Lean, and, when the run has them, SAT search and the literature before the proof is drafted. Its report guides the draft, and a complete proof or refutation that it finds goes directly to the final checks and the review.</p>
-<h3>Step 3: Review</h3>
-<p>The final step summarizes the submission, as Figure 5 shows. After <b>Submit</b> is selected, the run enters the queue and continues independently of the page.</p>
-${figure("review.png", 5, "The review step, which precedes submission.")}
+<h2 id="guide-creating"><span>2</span>Creating a project</h2>
+<p><b>New project</b>, on the page of projects, opens the form of Figure 3. Nothing starts until <b>Create the project</b> is selected, and without <b>Start now</b> the project is created idle and spends nothing. Projects are created by administrators on <code>/dev</code>, and by users on a server of their own. A user's project runs within a limit per task of at most 20 USD and without an autopilot budget, which only an administrator approves. The user page of a shared server holds no projects; its <b>New project</b> link explains where projects are made.</p>
+<p>The owner of a project and the administrators act on it: they start its tasks, decide at its gate, change its settings and results, and act on its runs. Other users may read it.</p>
+${figure("new_project.png", 3, "The New project form, here empty, with the mode, the goal, the library, the models, and how the project runs.")}
+<h3>Mode</h3>
+<p><b>Prove</b> suits a statement whose proof is unknown, or known only in outline: Explore works out the argument before any Lean work starts. <b>Autoformalize</b> suits a statement with a complete informal proof, which the form then asks for, and which Formalize follows directly.</p>
+<h3>Goal</h3>
+<p>The goal takes one of four kinds. A <b>Statement</b> is a theorem in natural language, with its setting and definitions; LaTeX notation is accepted. A <b>Lean statement</b> is kept exactly as given and may carry an informal statement beside it. A <b>Dataset problem</b> is a problem of a dataset of the server, with its own statement and proof. <b>Several results</b> lists results to be proved in dependency order, each with its statement, an informal proof where one exists, and the earlier results it uses. The <b>Library</b> field chooses a library of verified Lean results to build on, or a new empty one, which grows as the results of the project are proved.</p>
+<h3>Models</h3>
+<p>A default model fills every role, and <b>Advanced</b> chooses a different model per role, including the explorer and the referee of Explore. The <b>Prover</b> field fills the prover role with the default model and its Lean tools, or with AIProver.</p>
+<h3>How it runs</h3>
+<p><b>Explore agents</b> sets the number of agents of an Explore task, from one to eight, and <b>Referee</b> whether a referee judges each round and decides when the argument is complete. <b>Ask for approval before Formalize</b> turns the approval gate on, which is the default in mode prove (Section 5). <b>Autopilot</b> lets the project start its next task within the budget below it (Section 7), and <b>Per task</b> limits the spending of each task, and of each run that Formalize starts, in US dollars of hosted-model use.</p>
 
-<h2 id="guide-formulation"><span>3</span>Formulating a statement</h2>
+<h2 id="guide-following"><span>3</span>Following a project</h2>
+<p>The page of projects lists each project with its stage, what is happening now, its spending, and its last activity, as Figure 4 shows; projects that wait for an approval come first. The filters select running projects, those that need an approval, and those that are done, and the search box narrows the list by title or goal. <b>Running now</b> lists the tasks and runs in progress across all projects, and the <b>System</b> view, which administrators alone see, holds the server's accounts, model servers, Lean versions, and libraries.</p>
+${figure("projects.png", 4, "The page of projects, narrowed by a search to two projects, each at the stage Write and idle.")}
+<p>Selecting a project opens its page, which Figure 5 shows. A stepper marks the stages that the project has completed, skipped, or reached. Below it, a status card states the stage in words and what is running, and offers <b>Start a task</b>, or <b>Review and approve</b> while the project waits at its gate. The <b>Tasks</b> tab lists every task, newest first, each with its status, its cost, and, for an Explore round, what it changed in the ledger: open statements added, closed, and refuted, and findings established. Opening a task shows its report or the files of its run. The tab also shows the results of the project, which may be edited until Formalize starts them, and its <b>Plan</b>: the results and how they depend on each other. The remaining tabs show the ledger (Section 4), the proof draft, and the settings, in which the models, the agents of Explore, the gate, and the limit of a task apply to the tasks started afterwards. The side panel holds the autopilot, the export and the library of the project, a summary of its ledger, and its spending.</p>
+${figure("project.png", 5, "The page of a project of mode prove after one Explore round, the approval of its argument, and one Formalize run.")}
+
+<h2 id="guide-explore"><span>4</span>Explore and the ledger</h2>
+<p>An Explore task puts one to eight agents on one question, each in its own sandbox with Python, SAT search, small Lean checks, and the literature. Of several agents, the first attempts a proof and the second a refutation, whereas the others choose their directions from the ledger. When all agents have ended, each reconciles its report with the entries posted since its last reading, and a referee then reads the round and judges it: it states open statements and claims, records results with their evidence, retires refuted entries, and ranks the main obstacles. After each refereed round, a curator rewrites the project's proof document, shown in the <b>Proof draft</b> tab, which states the whole argument with the status of each case.</p>
+<p>Each project keeps one append-only ledger, to which its tasks and runs post what they establish, leave open, or refute. Its entries are open statements, claims, established results (checked in Lean or on paper), counterexamples, refutations, and failed lemmas, each naming the task or run that wrote it. No entry is edited: a correction is a later entry that retires an earlier one, with its reason. The <b>Ledger</b> tab, shown in Figure 6, lists the entries by kind and may be narrowed by kind, by task, or by a search. Later tasks read the ledger, so that work is not repeated and refuted claims are not attempted again.</p>
+${figure("ledger.png", 6, "The ledger of the project of Figure 5: the goal as an open statement, and the results that the Explore round and the Formalize run established.")}
+<p class="callout"><b>Claims are not proofs.</b> A claim is relied upon without a Lean proof, and an open statement is never assumed. Every result of the project must still pass Lean.</p>
+
+<h2 id="guide-gate"><span>5</span>The approval gate</h2>
+<p>Each project has one approval gate, which its settings may turn off. In mode prove, the gate holds the argument, once the referee judges it complete, before Formalize starts; the status card then reads <b>Waiting for approval</b>, and the approval card lists the results that Formalize would prove. <b>Approve</b> starts Formalize, whereas <b>Request changes</b> with a comment returns the project to exploring, and the comment becomes an open statement that the next round takes up first. In mode autoformalize, which has no argument to approve, the gate is the review of each run's proof plan: the plan, which <b>Read the plan</b> opens, is approved, approved with guidance, returned for revision with a comment, or rejected, and the run holds no computing resources while it waits.</p>
+<p>Only the owner of the project or an administrator decides at the gate. A run that a person cancels turns the gate on again, so that Formalize does not start it anew without an approval.</p>
+
+<h2 id="guide-formalize"><span>6</span>Formalize and its runs</h2>
+<p>Formalize proves the results of the project, each by its own run, one after another on the project's library. A result without a proof of its own takes the proof draft as its informal proof. When a run ends, its outcome joins the ledger: a proof becomes an established result checked in Lean, and a disproof a refutation. The unproved lemmas of a failed run become failed entries and, in mode prove, open statements that the next Explore round takes up first; in mode autoformalize, the project remains at Formalize.</p>
+<h3>Formulating a statement</h3>
 <p>The agents interpret a statement literally. Consequently, an omission that a colleague would resolve from context may lead to an unintended formalization.</p>
 <table class="compare"><tr><th>Ambiguous</th><th>Precise</th></tr>
 <tr><td>Let $G$ be a group. Then $G$ has a normal subgroup of index 2.</td><td>Let $G$ be a finite group of order $2m$ with $m$ odd. Then $G$ has a normal subgroup of index 2.</td></tr>
 <tr><td>Let $f$ be continuous. Then $f$ attains its maximum.</td><td>Let $f : [0,1] \\to \\mathbb{R}$ be continuous. Then there is $x \\in [0,1]$ with $f(y) \\le f(x)$ for all $y \\in [0,1]$.</td></tr></table>
-<ul>
-<li><b>State every hypothesis,</b> including those conventional in the field.</li>
-<li><b>Define specialized terms and notation.</b> Standard objects require no definition, whereas a notion introduced in a particular paper does.</li>
-<li><b>Provide a proof where one exists,</b> even in outline, since it guides the plan.</li>
-<li><b>Identify cited results</b> and state their sources.</li>
-</ul>
-
-<h2 id="guide-monitoring"><span>4</span>Monitoring a run</h2>
-<p>A run typically requires several hours, and difficult problems may require days. The page need not remain open.</p>
-<p>Selecting the name of a run opens its record. The <b>Progress</b> tab, shown in Figure 6, lists the steps of the run in chronological order.</p>
-${figure("progress.png", 6, "An open run.<br><b>1</b> Tabs of the record.<br><b>2</b> Progress log, here from the final lemma through assembly, review, and reporting.")}
-
-<h2 id="guide-results"><span>5</span>Interpreting results</h2>
+<p>A statement should therefore state every hypothesis, including those conventional in the field, and define the terms and notation that a particular paper introduces, whereas standard objects require no definition. A proof, even in outline, guides the plan and should accompany the statement where one exists, and cited results should be identified with their sources.</p>
+<h3>Monitoring a run</h3>
+<p>A run typically requires several hours, and difficult problems may require days; the page need not remain open. Each run appears among the tasks of its project as a Formalize task. Opening it, as in Figure 7, shows how many lemmas of its plan are proved, the files of the run, and a summary of its outcome and of the time spent in each stage. The task card also offers <b>Cancel</b> while the run is queued, running, or waiting, <b>Resume</b> once it has stopped, and <b>Write the documents</b> for a proved run that lacks them (Section 8).</p>
+${figure("formalize.png", 7, "The Formalize task of a project of mode autoformalize, opened: its lemmas, its files, and the summary of its run.")}
+<p>The link <b>Replay</b> opens the replay of the run, described below, which links to its walkthrough (<code>trace.html</code>), shown in Figure 8. The walkthrough follows the pipeline chapter by chapter, from the problem and its formalization through the blind audit, the proof sketch, the parallel proving, and the verification, to a log of every step. Every step it cites opens the complete record of that step: the exact prompt, the model's reply, the Lean source, and the compiler's output.</p>
+${figure("walkthrough.png", 8, "The walkthrough of the run of Figure 7, at its overview: the outcome, the time, the model calls, the Lean checks, the hosted-model cost, and the time per stage.")}
+<h3>Interpreting results</h3>
 <p>Each run concludes with one of the following results.</p>
 <table class="compare"><tr><th>Result</th><th>Meaning</th></tr>
 <tr><td class="good">∎ Proved</td><td>Lean has verified a complete proof of the formal statement.</td></tr>
 <tr><td class="good">¬ Disproved</td><td>Lean has verified a proof of the negation. The hypotheses should be examined, since an omitted hypothesis can produce this result.</td></tr>
 <tr><td class="warn">○ Lemmas unproved</td><td>Some lemmas of the plan remain without proofs.</td></tr>
 <tr><td class="bad">× Failed</td><td>The run ended before reaching a proof.</td></tr>
-<tr><td class="quiet">/ Cancelled</td><td>The run was stopped by a user.</td></tr></table>
-<p>The <b>Files</b> tab, shown in Figure 7, describes each output of the run. The informal proof is the recommended starting point, and the report is the appropriate place to compare the formal statement with the intended theorem.</p>
-${figure("files.png", 7, "The Files tab of a proved run.")}
-<p>Figure 8 reproduces the first page of each document for one proved run. The informal proof states the theorem and every lemma in natural language, whereas the report sets each statement and proof beside its Lean code. Figure 9 compares the two treatments of a single lemma.</p>
+<tr><td class="quiet">/ Cancelled</td><td>The run was stopped by a person.</td></tr></table>
+<p>A proved run offers its documents among its files: the informal proof (<code>informal.pdf</code>), the report (<code>report.pdf</code>), and the standalone Lean file (<code>standalone.lean</code>). The informal proof is the recommended starting point, and the report is the appropriate place to compare the formal statement with the intended theorem. Figure 9 reproduces the first page of each document for one proved run. The informal proof states the theorem and every lemma in natural language, whereas the report sets each statement and proof beside its Lean code. Figure 10 compares the two treatments of a single lemma. The walkthrough records the dates of the run and the models that it used, which should accompany any citation of the result.</p>
 <figure><div class="pages">
 <a href="/static/guide/sample/informal_proof.pdf" target="_blank"><img src="/static/guide/sample/informal_proof.png" alt="First page of an informal proof"></a>
 <a href="/static/guide/sample/report.pdf" target="_blank"><img src="/static/guide/sample/report.png" alt="First page of a report"></a>
-</div><figcaption><b>Figure 8.</b> First pages of the <a href="/static/guide/sample/informal_proof.pdf" target="_blank">informal proof</a> (left) and the <a href="/static/guide/sample/report.pdf" target="_blank">report</a> (right) of OpenAI math problem 011, a conditional form of a conjecture of Erdős on large totient fibers. The remaining figures of this section and the next follow the same run. <span class="screen-only">Select a page to open the complete document.</span></figcaption></figure>
-<figure><div class="pages"><img src="/static/guide/sample/lemma_informal.png" alt="A lemma as it appears in the informal proof"><img src="/static/guide/sample/lemma_report.png" alt="The same lemma as it appears in the report"></div><figcaption><b>Figure 9.</b> One lemma in both documents: the informal proof (left) and the report (right), where the Lean proof follows the statement.</figcaption></figure>
-<p>The <b>Details</b> tab records the dates of the run and the models that it used. This information should accompany any citation of the result.</p>
-
-<h2 id="guide-lean"><span>6</span>The Lean file</h2>
+</div><figcaption><b>Figure 9.</b> First pages of the <a href="/static/guide/sample/informal_proof.pdf" target="_blank">informal proof</a> (left) and the <a href="/static/guide/sample/report.pdf" target="_blank">report</a> (right) of benchmark problem 011, a conditional form of a conjecture of Erdős on large totient fibers. The remaining figures of this section follow the same run. <span class="screen-only">Select a page to open the complete document.</span></figcaption></figure>
+<figure><div class="pages"><img src="/static/guide/sample/lemma_informal.png" alt="A lemma as it appears in the informal proof"><img src="/static/guide/sample/lemma_report.png" alt="The same lemma as it appears in the report"></div><figcaption><b>Figure 10.</b> One lemma in both documents: the informal proof (left) and the report (right), where the Lean proof follows the statement.</figcaption></figure>
+<h3>The Lean file</h3>
 <p>The Lean file contains the complete formal proof and can be checked independently by anyone with Lean. It is intended for a proof assistant rather than for a reader: the file of this run has 1,135 lines, and Lean has already verified each of its proofs. Consequently, a reader need only examine the final theorem and the definitions on which it depends.</p>
 <pre class="box"><code>theorem solution
     (hH : SmoothShiftedPrimesHypothesis) (ε : ℝ) (hε : 0 &lt; ε) :
     Set.Infinite {n : ℕ | 0 &lt; n ∧ ((totientFiberCard n : ℕ) : ℝ) &gt; (n : ℝ) ^ (1 - ε)}</code></pre>
 <p>This statement asserts that for every $\\varepsilon &gt; 0$ there are infinitely many positive integers $n$ with $g(n) &gt; n^{1-\\varepsilon}$, where $g(n)$ counts the solutions $m$ of $\\varphi(m) = n$. The assumption <code>hH</code> illustrates why the statement merits attention: the hypothesis on smooth shifted primes is assumed rather than proved, and the theorem is therefore conditional on it. A proved run contains no <code>sorry</code>, and the report lists the axioms on which the proof relies.</p>
+<h3>The replay</h3>
+<p>The replay, which <b>Replay</b> opens from the Formalize task of a run, presents the history of a run as a tree, read from top to bottom: the statement, its formalization, the plan, the lemmas, and the verified proof. As Figure 11 shows, it opens on the completed tree, and selecting any node displays the full record of that step.</p>
+${figure("replay.png", 11, "The replay of the run of Figure 9.<br><b>1</b> Completed tree.<br><b>2</b> <b>Successful only</b> omits failed attempts.<br><b>3</b> <b>Play</b> reconstructs the tree step by step.<br><b>4</b> Description of the current step.")}
+<h3>Plans and blueprints</h3>
+<p>A blueprint presents a proof plan as a graph of statements, in which each statement depends on those it uses. At the level of a project, the <b>Plan</b> entry of the Tasks tab shows the results either as such a graph, with an arrow from each statement to one that uses it, or as a table; a switch chooses between them. At the level of a run, <b>Blueprint</b> on its Formalize task draws its lemmas in the same way; the replay shows how each lemma was proved. Selecting a node highlights the statements it uses and those that use it and shows its text, proof idea, and Lean statement; for a result of a project, its lemmas and replay open from there. The graph may be dragged and zoomed, and <b>Fit the whole graph</b> shows all of it. A plan is regarded as sound when each open lemma is plausible and its dependencies are appropriate, irrespective of how many lemmas have yet been proved. A run imported from elsewhere may show Lean statements alone, since its natural-language text was not recorded.</p>
 
-<h2 id="guide-replay"><span>7</span>The replay</h2>
-<p>The replay presents the history of a run as a tree, read from top to bottom: the statement, its formalization, the plan, the lemmas, and the verified proof. As Figure 10 shows, it opens on the completed tree. The <b>Replay</b> tab of a run shows it within the record; <b>Open page</b> opens it on a page of its own, and <b>Full screen</b> enlarges it to the whole screen, and <b>Exit full screen</b> returns it to the record.</p>
-${figure("replay.png", 10, "The replay.<br><b>1</b> Completed tree.<br><b>2</b> <b>Successful only</b> omits failed attempts.<br><b>3</b> <b>Play</b> reconstructs the tree step by step.<br><b>4</b> Description of the current step.")}
-<p>Selecting any node displays the full record of that step.</p>
+<h2 id="guide-tasks"><span>7</span>Review, Write, and the autopilot</h2>
+<p>A Review task judges the strategy of the project from its ledger and recent tasks, and reorders its priorities. A project is due for a review when two rounds in a row have opened at least as many open statements as they closed. A Write task writes the paper of the project from its verified results, checking it against the Lean statements. <b>Start a task</b> starts any of the four kinds by hand, with a question for Explore and Review, the agents and referee of Explore, and the limit of the task.</p>
+<p>An autopilot may carry a project forward within a budget that an administrator approves; it is turned on in the side panel of the project, with the budget and the limit per task. It starts each Explore round on the open statement that the latest ranking places first, while favoring statements attempted less often, runs a strategy review when one is due, starts Formalize in mode autoformalize, and starts the write-up once every result is proved. Nothing starts while the project waits at its gate, and hiding a project pauses its autopilot, which also stops when the project is done or after a chosen number of rounds that establish nothing.</p>
+<p>A paper or notes may be attached to a project as source material, as one file or as a zip of its files; LaTeX and other text files serve best. Every session and run of the project reads them as unverified reference material, and none of them enters a proof except through Lean. <b>Export</b> downloads a project as one zip of its library, ledger, tasks, source files, and runs, and <b>Import a project</b> restores such a zip with its approval gate on and without a budget, so that an imported project spends nothing until an administrator decides.</p>
 
-<h2 id="guide-blueprint"><span>8</span>Blueprints</h2>
-<p>A blueprint presents a proof plan as a graph of statements, in which an arrow leads from each result to the results that use it. The <b>Blueprint</b> tab of a run shows the lemmas of its plan and marks each as planned, proved, or refuted. Selecting a lemma displays its statement in mathematical language, the idea of its proof, its Lean statement, and the lemmas that depend on it. <b>Outline</b> lists the same lemmas as text, and the blueprint can be downloaded in the LaTeX format of the leanblueprint package. <b>Full screen</b> enlarges the blueprint to the whole screen, which suits a large plan; <b>Exit full screen</b> or the Escape key returns it to the page.</p>
-${figure("blueprint.png", 11, "The Blueprint tab of the run of Figure 6, with <code>exists_good_n_large</code> selected. The graph highlights the lemma, the three lemmas it uses, and the lemma that uses it; the panel gives its statement, proof idea, and Lean statement.")}
-<p>A blueprint is updated as lemmas are proved. A plan is regarded as sound when each open lemma is plausible and its dependencies are appropriate, irrespective of how many lemmas have yet been proved.</p>
-<p>The setting <b>Require review of the proof plan before proving</b> pauses a run before proving commences, so that a reader may approve the plan, approve it with comments, request a revision, or reject it. The run holds no computing resources during this pause.</p>
-<p>A run imported from elsewhere may show Lean statements alone, since its natural-language text was not recorded.</p>
+<h2 id="guide-incomplete"><span>8</span>Incomplete runs</h2>
+<p>An unfinished run retains its proved lemmas, and the appropriate response depends on the lemmas that remain unproved, which the walkthrough and the ledger identify. A lemma that appears to be false suggests that the statement requires an additional hypothesis, and a corrected result should be added to the project. A plan that appears unsuitable suggests a more detailed informal proof, or, in mode prove, a further Explore round, which the unproved lemmas, now open statements, direct. A plan that appears sound suggests that the run should continue.</p>
+<p><b>Resume</b>, on the task card of a Formalize run, continues the run from the point at which it stopped, with its approved hosted-model limit or with a limit entered beside the button; <b>Cancel</b> stops a run that is queued, running, or waiting. A run that appears as a project of its own, such as an imported run, offers the same actions in its side panel, where a resume may also choose another orchestrator model or another GPU group. A run that stopped at its spending limit resumes only with a higher limit. A resume by a user other than an administrator with a limit above the approved one, above 20 USD, or without a limit waits for an administrator, who approves or rejects the run. In mode autoformalize, <b>Start a task</b> also starts Formalize again on the results without a run.</p>
 
-<h2 id="guide-projects"><span>9</span>Projects</h2>
-<p>A run addresses one result. A project addresses a body of connected results: the results are proved in dependency order on one shared Lean library, so that each may use those before it. A single theorem belongs in a run; a paper, or a theorem that requires several substantial preliminaries, belongs in a project.</p>
-<p>Figure 12 shows the page of a project, with each of its controls numbered.</p>
-${figure("projects.png", 12, "The page of a project, here the example project on unique factorization that this section follows."+ "<br><b>1</b> <b>Start a project</b> opens a new project."+ "<br><b>2</b> <b>Formalization</b>: the results in dependency order, with status, lemmas, and cost; selecting one opens its run."+ "<br><b>3</b> <b>Add theorem to prove</b> adds a theorem for the project to prove."+ "<br><b>4</b> <b>Plan a solution</b> starts an exploration of the goal, whose agents share a ledger and propose a blueprint."+ "<br><b>5</b> <b>Research</b> puts a question to the project's model about a stalled result."+ "<br><b>6</b> <b>Write paper</b> composes one article from the verified results."+ "<br><b>7</b> <b>Blueprint</b> shows the results as a graph."+ "<br><b>8</b> The Lean library and source files that the results share.")}
-<h3>Starting a project</h3>
-<p>Select <b>Submit a problem</b>, then <b>Project</b> in place of <b>Single problem</b>. Enter a title, the goal, and the Lean version, GPU group, and prover that its runs will use. The orchestrator may be Claude or Codex, and the prover may be AIProver, Claude, Codex, or a server of your own. The project receives a new, empty library.</p>
-<h3>Signing in</h3>
-<p>A submission that uses Claude or Codex without a login opens that service's sign-in, which links to its own site. Claude shows a code to paste back into this page, and Codex shows a code here to enter on OpenAI's site. The login stays in your own account on that machine, and this page does not keep a sign-in code.</p>
-<h3>Your own model server</h3>
-<p><b>Model servers</b>, on the Submit page, adds any server with an OpenAI-compatible API. Enter its address and its kind: <b>AIProver</b> runs the AIProver harness on the server, and <b>General model</b> treats it as a chat model for any role. The server is checked before it is added, and it must answer from the machine that runs this page. Choose group <code>cpu</code> for a run that needs no shared model server.</p>
-<h3>Source files</h3>
-<p>A paper or notes may be attached as one file or as a zip of its files. LaTeX and other text files serve best, PDF files are harder to search, and office documents should first be converted to PDF or text. A short table of contents helps a large collection. An upload may hold up to 256 MB.</p>
-<p>Source files are unverified reference material. <b>Plan a solution</b> and <b>Research</b> read them, and the orchestrator of each run may open them. The provers do not receive them, and <b>Write paper</b> uses only verified results. The orchestrator decides whether to read a file, so text that a run must use belongs in the goal or in the statement of a result. Uploaded files neither create results nor add to the library, and a Lean file among them cannot be imported by a run. Each file may be read from the project's <b>Shared by the results</b> section.</p>
-<p>As an example, consider a project with the goal of proving that every integer greater than 1 factors uniquely into primes. The sections below follow this project.</p>
-<h3>Planning the results</h3>
-<p><b>Plan a solution</b> opens the question of an exploration, with its spending limit and follow-up rounds; nothing starts until <b>Start</b> is selected. Several agents then work on the goal at once, each in its own sandbox with Python, SAT search, and the literature, and they share an append-only ledger of sketches, claims, and results instead of a coordinator. A referee reads the ledger and the agents' reports and writes the task's report, whose blueprint divides the goal into results, using the source if one is attached. The example might receive four results: Bezout's identity, Euclid's lemma, the existence of a prime factorization, and uniqueness. <b>Background</b> marks an established result on which the others build, and <b>main</b> marks a contribution of the project.</p>
-<p>Nothing runs until <b>Start remaining results</b> is selected. Until then, each result may be selected and its name, statement, informal proof, and dependencies edited; it may also be moved or removed. <b>Add theorem to prove</b> adds one by hand: its statement, an informal proof if one exists, and the earlier theorems it depends on. The dependency order deserves particular care, since it reflects the model's reading of the source.</p>
-<h3>Following the project</h3>
-<p>The table lists each result with its status, lemmas, and cost. Selecting a result opens the record of its run in place, with the tabs of Section 4. The <b>Blueprint</b> button shows the project as a graph of its results, as Figure 13 shows. Each result that has a run offers its own blueprint of lemmas, so that the project may be read at either level.</p>
-${diagramFigure(PROJECT, 13, "Blueprint of the example project. Green results are proved. A result may use those from which an arrow leads to it.")}
-<p><b>Shared by the results</b> lists what the runs have in common: the Lean library, which grows as each result is verified, and the source files.</p>
-<h3>Research on open lemmas</h3>
-<p>When a result stalls, <b>Research</b> puts a question to the project's model within a spending limit, and a second session referees the answer. The report may add <b>open lemmas</b>, which remain unproved, and <b>claims</b>, on which the project relies without a Lean proof. To use a report, select <b>Resume</b> on the stalled run and choose the report under <b>Project research</b>; the run then replans with the findings and retains its proved lemmas.</p>
-<p class="callout"><b>Reports are not proofs.</b> A research report guides the plan, and every result must still pass Lean. An open lemma is never assumed.</p>
-<h3>Reviewing claims</h3>
-<p>Each claim shows whether it has been attempted in Lean. <b>Prove in Lean</b> adds the claim to the project as a result, and is the only choice that settles it.</p>
-<p>Figure 14 shows these sections for the example project.</p>
-${figure("claims.png", 14, "Open lemmas and claims of the example project." + "<br><b>1</b> <b>Open lemmas</b>: statements that remain unproved, each with its reason; a run never assumes one." + "<br><b>2</b> <b>Claims in the research reports</b>: statements on which the project relies without a Lean proof." + "<br><b>3</b> The state of the claim in Lean." + "<br><b>4</b> <b>Prove in Lean</b> adds the claim to the project as a result, the only choice that settles it.")}
-<h3>Writing the paper</h3>
-<p>Once each result has its documents, which <b>Generate documents</b> on a run produces, <b>Write paper</b> composes one article from them and checks it against the Lean statements. Before any result has a run, <b>Write paper</b> instead writes a proposal from the latest blueprint for the expert's feedback: the question, the approach, the main statements with proof ideas, the roadmap, and the decisions left to the author. Nothing in it is machine-verified.</p>
-
-<h2 id="guide-incomplete"><span>10</span>Incomplete runs</h2>
-<p>An unfinished run retains its proved lemmas. <b>Resume</b>, at the right of the record's tabs, continues the run from the point at which it stopped. The replay identifies the lemmas that remain unproved, and the appropriate response depends on their content.</p>
-<ul>
-<li><b>A lemma appears to be false.</b> The statement may require an additional hypothesis; a corrected statement should be submitted as a new run.</li>
-<li><b>The plan appears unsuitable.</b> A new run with a more detailed informal proof may succeed.</li>
-<li><b>The plan appears sound.</b> The run should be resumed.</li>
-</ul>
-<p>The <b>Unfinished</b> tab of the main page collects these runs.</p>
-
-<h2 id="guide-glossary"><span>11</span>Glossary</h2>
+<h2 id="guide-glossary"><span>9</span>Glossary</h2>
 <dl class="terms"><dt>Lean</dt><dd>A language and proof assistant in which mathematics is written so that a computer can verify it.</dd>
 <dt>Mathlib</dt><dd>The shared library of formalized mathematics on which these proofs build.</dd>
 <dt>Formal statement</dt><dd>A theorem as written in Lean.</dd>
 <dt>Formalization</dt><dd>The translation of mathematics into Lean.</dd>
-<dt>Orchestrator</dt><dd>The agent that formalizes the problem, plans the proof, and resolves difficulties.</dd>
+<dt>Project</dt><dd>A goal pursued by Explore, Formalize, Review, and Write tasks on one shared library, in mode prove or autoformalize; a single problem is a project with one goal.</dd>
+<dt>Explore</dt><dd>A task in which agents work on one question and a referee judges the round.</dd>
+<dt>Formalize</dt><dd>The task that proves the results of a project, each by its own run, in dependency order.</dd>
+<dt>Run</dt><dd>The proof of one result in Lean, which Formalize starts: formalization, plan, proof of the lemmas, assembly, and review.</dd>
+<dt>Approval gate</dt><dd>The optional stop of a project at which its owner or an administrator approves its argument, or, in mode autoformalize, the plan of each run.</dd>
+<dt>Ledger</dt><dd>The append-only record of a project, to which its tasks and runs post what they establish, leave open, or refute.</dd>
+<dt>Claim</dt><dd>A statement on which a project relies without a Lean proof.</dd>
+<dt>Open statement</dt><dd>A statement that a project needs and that remains unsettled; it is recorded with its reason and never assumed.</dd>
+<dt>Autopilot</dt><dd>The optional mechanism that starts the next task of a project within an approved budget.</dd>
+<dt>Orchestrator</dt><dd>The agent of a run that formalizes the problem, plans the proof, and resolves difficulties.</dd>
 <dt>Faithfulness checker</dt><dd>The agent that checks a formalization without access to the source text.</dd>
-<dt>Prover</dt><dd>A model, AIProver, that proves individual lemmas.</dd>
+<dt>Prover</dt><dd>The role that proves individual lemmas, filled by AIProver or by a general model with Lean tools.</dd>
 <dt>Sorry</dt><dd>Lean's placeholder for a missing proof. A proved run contains none.</dd>
 <dt>Escalation</dt><dd>The return of a lemma from the provers to the orchestrator after repeated failure.</dd>
-<dt>Blueprint</dt><dd>A proof plan shown as a graph of statements and their dependencies.</dd>
-<dt>Project</dt><dd>Connected results proved in dependency order on one shared library.</dd>
-<dt>Theorem to prove</dt><dd>One result of a project, proved by its own run.</dd>
-<dt>Claim</dt><dd>A statement on which a project relies without a Lean proof.</dd>
-<dt>Open lemma</dt><dd>A statement that a project needs and that remains unproved; it is recorded with its reason and never assumed.</dd></dl>`;
+<dt>Blueprint</dt><dd>A proof plan shown as a graph of statements and their dependencies.</dd></dl>`;

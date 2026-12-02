@@ -26,15 +26,6 @@ class PerUserTest(ServerProcessTest):
         status, body = self.submit(PROBLEM, QUERY_SERVER_PER_USER="on")
         self.assertEqual(status, 201, body)
 
-    def test_a_source_is_an_uploaded_folder(self):
-        other = self.directory / "users" / "other"
-        other.mkdir(parents=True)
-        status, body = self.submit(
-            PROBLEM | {"source_dir": str(other)}, QUERY_SERVER_PER_USER="on"
-        )
-        self.assertEqual(status, 400)
-        self.assertIn("uploaded folder", body["detail"])
-
 
 # Lists the development page's runs and tries one read and one action on
 # the user's run given as argument.

@@ -369,26 +369,25 @@ login nodes.
 ssh -L 8443:127.0.0.1:8443 USER@LOGIN_NODE_NAME
 ```
 
-The page is then at `http://127.0.0.1:8443/dev`. It is the same on a computer
-that is already on the cluster network, with the name of the login node in
-place of `127.0.0.1`.
+The page of projects is then at `http://127.0.0.1:8443/dev`. It is the same on a computer that is already on the cluster network, with the name
+of the login node in place of `127.0.0.1`.
 
-### Submitting a run
+### Starting a run
 
-The Submit page takes an informal statement and proof, a Lean statement, or a
-problem of a dataset in `data/`. The same page sets the following, each of
-which corresponds to an option of the batch command.
+New project on the page takes an informal statement and proof, a Lean
+statement, or a problem of a dataset in `data/`, and Formalize starts a run
+for each result of the project. The project sets the following for its runs,
+each of which corresponds to an option of the batch command.
 
-| Setting on the page | Batch option |
+| Setting of a project | Batch option |
 |---|---|
 | The model of each role | `--config`, the `agents` of a run configuration |
 | The GPU group | `--group` |
 | The Lean release | `--lean-release` |
 | The library | `--library` |
-| The Orchestrator settings (attempts, session slots, budgets, optional stages) | The scalar options of the run configuration |
-| A name for the run | `--run-id` |
+| The run settings (attempts, session slots, budgets, optional stages) | The scalar options of the run configuration |
 
-After the run is submitted, the worker takes the following steps without
+After Formalize starts the run, the worker takes the following steps without
 further input.
 
 1. It starts the model server job of the chosen group, if none is running, with the checkpoint that the run needs. A server job that holds another checkpoint is replaced when no other run needs it.

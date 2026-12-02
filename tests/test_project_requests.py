@@ -1,5 +1,5 @@
 """Requests of the query server on a project: creating it, editing the plan
-of its results, and launching it."""
+of its results, and formalizing it."""
 
 from tests.support import ServerProcessTest
 
@@ -10,8 +10,8 @@ from aiprover_orchestration.orchestrator import project
 from aiprover_orchestration.server.app import app, store
 client = TestClient(app)
 from aiprover_orchestration.server.model_servers import PERSISTENT_GROUP
-persistent = {"provider": "aiprover", "model": PERSISTENT_GROUP}
-new = {"title": "A: Test", "gpu_group": PERSISTENT_GROUP, "subagent": persistent}
+new = {"title": "A: Test", "gpu_group": PERSISTENT_GROUP, "goal": {"kind": "statement", "statement": "S."},
+       "models": {"prover": {"backend": "aiprover", "model": PERSISTENT_GROUP}}, "start": False}
 page = "?page=dev"
 replies = [client.post("/api/projects" + page, json=new).status_code,
            client.post("/api/projects" + page, json=new).status_code]
@@ -20,7 +20,7 @@ one = {"uuid": "one", "statement": "S"}
 replies.append(client.put(path + "/members" + page, json=[one, one]).status_code)
 replies.append(client.put(path + "/members", json=[one]).status_code)
 replies.append(client.put(path + "/members" + page, json=[one]).status_code)
-replies.append(client.post(path + "/launch" + page).json())
+replies.append(client.post(path + "/tasks" + page, json={"kind": "formalize"}).json())
 replies.append(
     client.put(path + "/members" + page, json=[{"uuid": "two"}]).status_code
 )
@@ -40,7 +40,7 @@ class ProjectRequestTest(ServerProcessTest):
     def test_a_project_from_creation_to_launch(self):
         replies, run, project = self.run_python(FLOW)
         self.assertEqual(replies, [
-            201, 400, 400, 404, 200, {"started": ["one"]}, 200,
+            201, 400, 400, 404, 200, {"kind": "formalize", "started": ["one"]}, 200,
             201, 400,
         ])
         self.assertEqual(run["owner"], "guest")

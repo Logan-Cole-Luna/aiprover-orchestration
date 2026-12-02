@@ -1,17 +1,22 @@
 """Tasks of a project on its service, Claude or Codex, each in a process that
 outlives the server.
 
-A research task is a session that writes a report and a second that
-referees it; asking for a blueprint is a research task whose question says so.
-An explore task has several sessions work on one question at once, each
-choosing its direction from what the others post to a shared ledger, and a
-referee that reads a digest of the ledger and their reports. The referee's
-report supplies the project's open lemmas, its claims to review, and its
-proposed blueprint. A review task is a session that reviews the project's
-strategy, and its referee. A paper task writes the project's paper. Each task
-lies in data/projects/<name>/tasks/<id>/.
+An explore task has one or more agents work on one question at once, each
+choosing its direction from what the others post to the project's ledger
+(ledger.py) with the `findings` command, and, unless the task leaves it out,
+a referee that reads a digest of the task's entries and the agents'
+reports. One agent with a referee was a research task, which earlier records
+and requests name; one agent without a referee is an investigation. Asking
+for a blueprint is an explore task whose question says so. The referee's
+report supplies the project's open statements, claims, retirements, main
+obstacles, results, and proposed blueprint, which join the ledger (`absorb`).
+A review task is a session that reviews the project's strategy, and its
+referee. A write task writes the project's paper. The sessions of Explore
+and Review use the project's models of the explorer and the referee if it
+names them (`session_model`). Each task lies in
+data/projects/<name>/tasks/<id>/.
 
-After each research, explore, or review task a curator session rewrites the
+After each refereed explore or review task a curator session rewrites the
 project's proof document, data/projects/<name>/proof.md, the readable summary
 of the whole proof tree, and the task records its convergence metrics: the
 open lemmas it opened and closed and the statements its referee refuted,
@@ -52,13 +57,14 @@ from ..agents.common import (
 from ..agents.session_tools import TURN_LIMIT
 from ..cas import site_commands
 from ..findings.findings import digest, entries
+from . import ledger as project_ledger
+from .ledger import TASK_VIEWS
 from ..utils.processes import run_group
 from ..paths import LIBRARIES_DIR
 from ..limits import TOOL_TIMEOUT_ENV
 from . import prompts
-from .autopilot import schedule
-from .project import (HOSTED_MODELS, PAPER_MODELS, PROJECTS_DIR, load, new_task_id, paper, proving,
-                      replace_unstarted, strategy_flag, task_dir, task_state, update)
+from .project import (AGENTS, HOSTED_MODELS, PAPER_MODELS, PROJECTS_DIR, load, new_task_id, paper, source_path,
+                      replace_unstarted, strategy_flag, task_dir, task_state, update, with_ledger)
 from .structures import extract_named, extract_tag
 
 THEOREM_NAME = re.compile(r"[A-Za-z0-9_-]{1,80}")
@@ -77,8 +83,6 @@ PERMISSIONS = (
 SESSION_BIN = Path(__file__).resolve().parent / "bin"
 # A final message this long is taken for the report itself.
 REPORT_CHARS = 2000
-# The agents of an explore task unless it names their number.
-AGENTS = 3
 # Directions given to the first agents of an explore task, so that both sides
 # of the question are attempted; the others choose their own.
 DIRECTIONS = (
@@ -101,7 +105,7 @@ DIGEST_CHARS = 20_000
 # spend this share of its task's limit.
 MAX_PROOF_CHARS = 40_000
 CURATOR_SHARE = 0.1
-CURATED = ("research", "explore", "review")
+CURATED = ("explore", "review")
 # Every session writes its report as it goes, so that a session that ends
 # early, at a limit or by an error, leaves what it found.
 REPORT_NOTE = """
@@ -127,7 +131,7 @@ def readable_files(project: dict) -> list[Path]:
     """What a session reads, which keeps projects' material apart."""
     readable = [PROJECTS_DIR / project["name"]] if "name" in project else []
     if project.get("source"):
-        readable.append(Path(project["source"]))
+        readable.append(source_path(project))
     return readable
 
 
@@ -159,9 +163,10 @@ def session_environment(project: dict, folder: Path) -> dict[str, str]:
         own = str(folder / f"{name.replace('-', '_')}.jsonl")
         logs[variable] = own if name == "paper-search" else os.environ.get(variable, own)
     if project.get("findings"):
-        # An explore task's agents post to its shared folder under their
-        # folders' names.
-        logs |= {"FINDINGS_DIR": project["findings"], "FINDINGS_AUTHOR": folder.name}
+        # An explore task's agents post to the project's ledger under their
+        # folders' names, with the task's id.
+        logs |= {"FINDINGS_DIR": project["findings"], "FINDINGS_AUTHOR": folder.name,
+                 "FINDINGS_TASK": project.get("findings_task", "")}  # fmt: skip
     if project.get("findings_read_only"):
         logs["FINDINGS_READ_ONLY"] = "1"
     bins = [SESSION_BIN, LEAN_CHECK_BIN, *(path for _, path, _, _ in tools)]
@@ -179,14 +184,25 @@ def session_environment(project: dict, folder: Path) -> dict[str, str]:
     }
 
 
-def claude_command(project: dict, limit: float) -> list[str]:
+def session_model(project: dict) -> tuple[str, str]:
+    """The service and model of a session: the project's model of the
+    session's role (`role`, explorer or referee; settings `sessions`) when it
+    is a Claude or Codex model, else the model of the project's service."""
+    choice = project.get("settings", {}).get("sessions", {}).get(project.get("role", ""), {})
+    if choice.get("provider") in ("claude", "codex"):
+        return choice["provider"], choice["model"]
+    service = project.get("service", "claude")
+    return service, DEFAULT_CODEX_MODEL if service == "codex" else MODEL
+
+
+def claude_command(project: dict, limit: float, model: str = MODEL) -> list[str]:
     """A session that reads only this project's files."""
     readable = readable_files(project)
     reads = [f"{rule}(/{path}/**)" for path in readable
              for rule in ("Read", "Glob", "Grep")]
     reads.append(f"Read(/{LIBRARIES_DIR / project.get('library', '')})")
     reads += [f"Bash({name}:*)" for name, *_ in optional_tools(project)]
-    return ["claude", "-p", "--model", MODEL, "--effort", "high",
+    return ["claude", "-p", "--model", model, "--effort", "high",
             "--tools", TOOLS, "--setting-sources", "", "--strict-mcp-config",
             "--no-session-persistence", "--permission-mode", "dontAsk",
             "--max-budget-usd", str(limit), "--add-dir", *map(str, readable),
@@ -215,10 +231,11 @@ def session(
     reports tokens, so its limit is on turns and its cost is converted."""
     folder.mkdir(parents=True, exist_ok=True)
     make_lean_project(folder)
-    codex = project.get("service") == "codex"
+    service, model = session_model(project)
+    codex = service == "codex"
     command = (
         codex_command(
-            DEFAULT_CODEX_MODEL,
+            model,
             "high",
             folder,
             True,
@@ -228,7 +245,7 @@ def session(
             max_turns=round(limit * TURNS_PER_USD),
         )
         if codex
-        else claude_command(project, limit)
+        else claude_command(project, limit, model)
     )
     # A session refused on the account's usage limit starts again once the
     # limit resets, as a run's calls do (agents/pool.py). Every attempt's
@@ -353,7 +370,7 @@ def paths(project: dict) -> dict[str, str]:
     proof = proof_path(project)
     return {
         "context": context(project),
-        "source": project.get("source") or "(none)",
+        "source": source_path(project) or "(none)",
         "library": str(LIBRARIES_DIR / project["library"]),
         "proof_note": (
             f"The project's proof document, `{proof}`, summarizes the whole "
@@ -438,20 +455,9 @@ def curate(project: dict, task: dict, folder: Path, spent: list) -> None:
 RETIRE_REASONS = ("refuted", "superseded", "proved")
 
 
-def number_claims(project: dict) -> None:
-    """Give each claim without one an id, C1, C2, ..., in order."""
-    taken = [int(r["id"][1:]) for r in project["reviews"] if r.get("id", "")[1:].isdigit()]
-    count = max(taken, default=0)
-    for review in project["reviews"]:
-        if not review.get("id"):
-            count += 1
-            review["id"] = f"C{count}"
-
-
 def ledger_items(project: dict) -> dict[str, dict]:
     """The claims and open statements by id (a claim's id, an open
-    statement's name)."""
-    number_claims(project)
+    statement's name), views of the project's ledger."""
     return {r["id"]: r for r in project["reviews"]} | {o["lemma"]: o for o in project["open"]}
 
 
@@ -469,36 +475,46 @@ def ledger(project: dict) -> str:
 
 def absorb(
     project: dict, report: str, replace: bool = False, task_id: str = "",
-    theorems: bool = True,
+    theorems: bool = True, summary: dict | None = None,
 ) -> None:
-    """Add what a report found to the project. Each open statement and claim
-    the report names, restates (`<same id>`) or leaves open again records
-    `task_id`, the last task that named it, and is active again; one it
-    retires (`<retire id reason>`) keeps the reason. Repeats are not added.
-    Without `theorems`, the report's theorems stay findings of its task."""
-    tag = {"task": task_id} if task_id else {}
+    """Add what a report found to the project's ledger, as entries of
+    `task_id`. A new open statement is stated, and a new claim under the next
+    id C1, C2, ...; one the report names again, restates (`<same id>`), or
+    leaves open again is stated again if it was retired. One it retires
+    (`<retire id reason>`) is retired with the reason. With `summary`
+    (summary_fields), the round's results with their evidence and its ranking
+    (outcome, main obstacles, priority) join too. Without `theorems`, the
+    report's theorems stay findings of its task."""
+    with_ledger(project, PROJECTS_DIR / project.get("name", ""))
     items = ledger_items(project)
+    claims = {review["claim"]: review["id"] for review in project["reviews"]}
 
-    def named(item: dict) -> None:
-        item.update(tag)
-        item.pop("retired", None)
+    def state(key: str, text: str, kind: str = "open") -> None:
+        if kind == "open":
+            project_ledger.add(project, "open", key, text, task_id)
+        else:
+            project_ledger.append(project, project_ledger.claim(key, text, task_id, round(time.time(), 3)))
+
+    def again(key: str) -> None:
+        item = items[key]
+        if item.get("retired"):
+            state(key, item["reason"]) if "lemma" in item else state(key, item["claim"], "positive")
 
     for lemma, reason in extract_named(report, "open").items():
         if lemma in items and "lemma" in items[lemma]:
-            named(items[lemma])
+            again(lemma)
         else:
-            project["open"].append({"lemma": lemma, "reason": reason.strip()} | tag)
-    claims = {review["claim"]: review for review in project["reviews"]}
+            state(lemma, reason.strip())
     found = re.findall(r"<claim>\s*(.*?)\s*</claim>", report, flags=re.S)
     for claim in dict.fromkeys(found):
         if claim in claims:
-            named(claims[claim])
+            again(claims[claim])
         else:
-            project["reviews"].append({"claim": claim} | tag)
-    number_claims(project)
+            claims[claim] = project_ledger.next_claim(claims.values())
+            state(claims[claim], claim, "positive")
     for key in re.findall(r'<same\s+id="([^"]+)"\s*/?>', report):
         if key in items:
-            named(items[key])
+            again(key)
     retired = re.findall(
         rf'<retire\s+id="([^"]+)"\s+reason="({"|".join(RETIRE_REASONS)})"\s*>(.*?)</retire>',
         report,
@@ -506,7 +522,13 @@ def absorb(
     )
     for key, reason, note in retired:
         if key in items:
-            items[key]["retired"] = {"reason": reason, "note": note.strip(), "by": task_id}
+            project_ledger.retire(project, key, reason, note.strip(), task_id)
+    for result in (summary or {}).get("findings", []):
+        project_ledger.add(project, "positive", result["name"], result["statement"], task_id,
+                           status="proved", evidence=result["evidence"], role=result["role"])  # fmt: skip
+    if summary and (summary["outcome"] or summary["cruxes"] or summary["priority"]):
+        project_ledger.rank(project, task_id, summary["outcome"], summary["cruxes"], summary["priority"])
+    project_ledger.refresh(project)
     if not theorems:
         return
     # With `replace`, the report's theorems replace the unstarted ones, so
@@ -538,7 +560,7 @@ def absorb(
 
 
 def continuation(project: dict, task: dict) -> str:
-    """Where the research task that `task` continues left off, if it names
+    """Where the explore task that `task` continues left off, if it names
     one: its outcome, and its report to read first."""
     earlier = next(
         (other for other in project["tasks"] if other["id"] == task.get("after")),
@@ -556,7 +578,7 @@ def continuation(project: dict, task: dict) -> str:
         if report.exists()
         else " It wrote no report, so cite nothing from it."
     )
-    return f"This task continues research task {earlier['id']}, which {outcome}.{where}\n\n"
+    return f"This task continues task {earlier['id']}, which {outcome}.{where}\n\n"
 
 
 def outcome(report: str) -> str:
@@ -596,7 +618,7 @@ def referee(
     """The referee of a draft whose files lie in `files` of `folder`; what
     survives joins the project, and `fields` join the task."""
     report = session(
-        project,
+        project | {"role": "referee"},
         folder,
         prompts.RESEARCH_CRITIC_TEMPLATE.format(
             **paths(project), question=continuation(project, task) + task["question"],
@@ -612,51 +634,42 @@ def referee(
     def absorbed(current: dict) -> None:
         # A project that proves formalizes nothing before a complete
         # argument; the argument's blueprint then replaces the unstarted
-        # results.
+        # results, and without one the goal itself is formalized.
         argued = summary["outcome"] == "argument"
-        theorems = not proving(current) or argued
-        absorb(current, report, replace or (proving(current) and argued), task["id"], theorems)
+        theorems = not current.get("mode") == "prove" or argued
+        absorb(current, report, replace or (current.get("mode") == "prove" and argued), task["id"], theorems,
+               summary)  # fmt: skip
+        # A project that is done stays done.
+        if (current.get("mode") == "prove" and argued and current.get("phase") != "done"
+                and all(m.get("run") for m in current["members"])):  # fmt: skip
+            current["members"].append({"uuid": f"goal_{task['id']}", "role": "main",
+                                       "statement": current.get("goal") or current["title"],
+                                       "formal_statement": current.get("formal_statement", "")})  # fmt: skip
         record = next(t for t in current["tasks"] if t["id"] == task["id"])
-        record.update(**summary, **fields)
+        record.update({k: v for k, v in summary.items() if k not in TASK_VIEWS}, **fields)
 
     return absorbed
 
 
-def research(project: dict, task: dict, folder: Path, spent: list,
-             template: str = prompts.RESEARCH_TEMPLATE):  # fmt: skip
-    """A research task: the investigation's method with every tool, then a
-    referee; what survives joins the project."""
-    question = continuation(project, task) + task["question"]
-    filled = paths(project) | {"question": question}
-    project = {**project, "paper_search": True, "sat_search": True}
-    draft = session(
-        project,
-        folder / "draft",
-        template.format(**filled, tasks=folder.parent, ledger=ledger(project)),
-        task["max_usd"] / 2,
-        spent,
-    )
-    return referee(project, task, folder, spent, task["max_usd"] / 2, draft, "`draft/`")
-
-
 def explore(project: dict, task: dict, folder: Path, spent: list):
-    """An explore task: agents at once on one question, with the tools of
-    research. The first agents attempt a proof and a refutation (DIRECTIONS);
-    the others choose their directions by what has been posted. Each posts its
-    sketch to the shared ledger first and then its findings. A failed agent leaves its report, if any, and its entries. Once
-    all agents end, each reconciles its report with the entries posted after
-    its last read, in a short second session (RECONCILE_SHARE of its limit),
-    since an agent that ends early never sees the others' last findings. A
-    referee then reads the ledger's digest and every report, and the entries
-    it needs through `findings`, which it may not post to. The task's limit is
-    split evenly between the agents and the referee, and the task records the
-    agents that ended with an error and those whose first entry was not a
-    sketch."""
-    count = task.get("agents", AGENTS)
-    shared = folder / "shared"
-    shared.mkdir(parents=True, exist_ok=True)
+    """An explore task: `agents` agents at once on one question, with the
+    tools of the investigation, posting to the project's ledger with the task's id. Of
+    several agents, the first attempt a proof and a refutation (DIRECTIONS)
+    and the others choose their directions by what has been posted. Each
+    posts its sketch first and then its findings. A failed agent leaves its
+    report, if any, and its entries. Once all agents end, each of several
+    reconciles its report with the entries posted after its last read, in a
+    short second session (RECONCILE_SHARE of its limit), since an agent that
+    ends early never sees the others' last findings. A referee, unless the
+    task has none (`referee`), then reads the digest of the task's entries and
+    every report, and the entries it needs through `findings`, which it may
+    not post to. The task's limit is split evenly between the agents and the
+    referee, and the task records the agents that ended with an error and
+    those whose first entry was not a sketch."""
+    count, refereed = task.get("agents", AGENTS), task.get("referee", True)
+    shared = PROJECTS_DIR / project["name"]
     names = [f"agent_{k}" for k in range(1, count + 1)]
-    limit = task["max_usd"] / (count + 1)
+    limit = task["max_usd"] / (count + refereed)
     project = {**project, "paper_search": True, "sat_search": True}
     filled = paths(project) | {"question": continuation(project, task) + task["question"],
                                "agents": count, "shared": shared,
@@ -665,13 +678,13 @@ def explore(project: dict, task: dict, folder: Path, spent: list):
 
     def question(name: str) -> str:
         k = names.index(name)
-        return filled["question"] + (f"\n\n{DIRECTIONS[k]}" if k < len(DIRECTIONS) else "")
+        return filled["question"] + (f"\n\n{DIRECTIONS[k]}" if 1 < count and k < len(DIRECTIONS) else "")
 
     def agent(name: str, template: str, share: float) -> None:
         # The session appends its cost to `spent` itself; list.append is atomic.
         try:
             reports[name] = session(
-                {**project, "findings": str(shared)},
+                {**project, "findings": str(shared), "findings_task": task["id"], "role": "explorer"},
                 folder / name,
                 template.format(**filled | {"question": question(name)}, agent=name),
                 limit * share,
@@ -685,30 +698,49 @@ def explore(project: dict, task: dict, folder: Path, spent: list):
 
     rounds = [(prompts.EXPLORE_TEMPLATE, 1 - RECONCILE_SHARE),
               (prompts.EXPLORE_RECONCILE_TEMPLATE, RECONCILE_SHARE)]  # fmt: skip
-    for template, share in rounds:
+    for template, share in rounds if count > 1 else [(prompts.EXPLORE_TEMPLATE, 1)]:
         threads = [threading.Thread(target=agent, args=(name, template, share)) for name in names]
         for thread in threads:
             thread.start()
         for thread in threads:
             thread.join()
-    ledger = entries(shared)
+    ledger = [entry for entry in entries(shared) if entry.get("task") == task["id"]]
     first = {}
     for entry in ledger:
         first.setdefault(entry["agent"], entry["kind"])
-    unsketched = [name for name in names if first.get(name) != "sketch"]
+    fields = {"agent_errors": failed,
+              "missing_sketch": [name for name in names if first.get(name) != "sketch"]}  # fmt: skip
+    if not refereed:
+        # The agents' reports are the task's, as a referee's would be: one
+        # agent's as it is, several under the name of each.
+        texts = [reports[name].strip() for name in names if name in reports]
+        if texts:
+            report = texts[0] if count == 1 else "\n\n".join(
+                f"## Report of {name}\n\n{reports[name].strip()}" for name in names if name in reports)
+            (folder / "report.md").write_text(report + "\n")
+        return lambda current: next(t for t in current["tasks"] if t["id"] == task["id"]).update(fields)
     draft = explore_draft(names, reports, failed, digest(ledger, time.time(), DIGEST_CHARS))
-    files = ", ".join(f"`{name}/`" for name in names) + ", and the shared folder `shared/`"
+    files = ", ".join(f"`{name}/`" for name in names) + f", and the project's ledger in `{shared}`"
     reader = {**project, "findings": str(shared), "findings_read_only": True}
-    return referee(reader, task, folder, spent, limit, draft, files,
-                   agent_errors=failed, missing_sketch=unsketched)  # fmt: skip
+    return referee(reader, task, folder, spent, limit, draft, files, **fields)
 
 
 def review(project: dict, task: dict, folder: Path, spent: list):
-    """A strategy review: one session that judges the project's route from
-    its proof document, ledger, and convergence metrics, and proposes a
-    ranked plan, then a referee; what survives joins the project."""
+    """A strategy review: one session with every tool of Explore (the
+    explorer's model) that judges the project's route from its proof
+    document, ledger, and convergence metrics, and proposes a ranked plan,
+    then a referee; what survives joins the project."""
     task = {**task, "question": task["question"] or "Review the strategy of the project."}
-    return research(project, task, folder, spent, prompts.REVIEW_TEMPLATE)
+    filled = paths(project) | {"question": continuation(project, task) + task["question"]}
+    project = {**project, "paper_search": True, "sat_search": True}
+    draft = session(
+        project | {"role": "explorer"},
+        folder / "draft",
+        prompts.REVIEW_TEMPLATE.format(**filled, tasks=folder.parent, ledger=ledger(project)),
+        task["max_usd"] / 2,
+        spent,
+    )
+    return referee(project, task, folder, spent, task["max_usd"] / 2, draft, "`draft/`")
 
 
 def explore_draft(names: list[str], reports: dict, failed: dict, summary: str) -> str:
@@ -722,7 +754,8 @@ def explore_draft(names: list[str], reports: dict, failed: dict, summary: str) -
         "Below are the ledger's digest and each agent's report. Read the "
         "entries you need with `findings read <id>`, `findings list --topic "
         "<prefix>`, or `findings since 0 --topic <prefix>`; you cannot post. "
-        "Their cited files lie in `shared/files/`.",
+        "The ledger is the project's, so it also holds earlier tasks' entries, "
+        "and their cited files lie in its folder's `files/`.",
         f"## Digest of the ledger\n\n{summary}",
     ]
     for name in names:
@@ -754,13 +787,13 @@ def explore_draft(names: list[str], reports: dict, failed: dict, summary: str) -
 
 
 def write_paper(project: dict, task: dict, folder: Path, spent: list):
-    record = paper(project, PAPER_MODELS)
+    record = paper(project, PAPER_MODELS, task["max_usd"])
     spent.append(record["cost_usd"])
     if not record["compiled"]:
         raise RuntimeError(f"the paper did not compile: {record['problems']}")
 
 
-KINDS = {"research": research, "explore": explore, "review": review, "paper": write_paper}
+KINDS = {"explore": explore, "review": review, "write": write_paper}
 
 
 def finish(name: str, task_id: str, absorbed=None, **fields) -> dict:
@@ -784,7 +817,7 @@ def run(name: str, task_id: str) -> None:
     project = update(name, lambda current: current)
     task = next(t for t in project["tasks"] if t["id"] == task_id)
     spent, folder = [], task_dir(name, task_id)
-    curated = task["kind"] in CURATED
+    curated = task["kind"] in CURATED and task.get("referee", True)
     # A curated task's sessions leave the curator its share of the limit.
     sessions = {**task, "max_usd": task["max_usd"] * (1 - CURATOR_SHARE)} if curated else task
     try:
@@ -848,15 +881,12 @@ def follow_up(name: str, task_id: str) -> str | None:
 
 def main() -> None:
     """Run a task, then its follow-ups on the cruxes, one after another in
-    this process, whose id each records; then the rounds the project's
-    autopilot allows."""
+    this process, whose id each records. The server's worker then starts
+    what the project's autopilot allows (autopilot.schedule)."""
     name, task_id = sys.argv[1:3]
-    try:
-        while task_id:
-            run(name, task_id)
-            task_id = follow_up(name, task_id)
-    finally:
-        schedule(name)
+    while task_id:
+        run(name, task_id)
+        task_id = follow_up(name, task_id)
 
 
 if __name__ == "__main__":

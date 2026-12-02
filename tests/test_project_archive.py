@@ -22,7 +22,10 @@ for path in sys.argv[1:]:
         name = reply.json()["name"]
         exported = client.get(f"/api/projects/{name}/export?page=dev")
         names = sorted(zipfile.ZipFile(io.BytesIO(exported.content)).namelist())
-print(json.dumps({"statuses": statuses, "exported": names}))
+        from aiprover_orchestration.orchestrator import project
+        imported = project.load(name)
+print(json.dumps({"statuses": statuses, "exported": names, "settings": imported["settings"],
+                  "autopilot": imported.get("autopilot")}))
 """
 
 
@@ -38,8 +41,11 @@ class ProjectArchiveTest(ServerProcessTest):
         return str(path)
 
     def test_round_trip_and_refused_names(self):
-        project = {"name": "demo", "title": "Demo", "library": "demo.lean",
-                   "members": [], "tasks": []}
+        # An archive whose gate is off, with budgets and run limits.
+        project = {"name": "demo", "title": "Demo", "library": "demo.lean", "members": [], "tasks": [],
+                   "phase": "exploring", "mode": "prove", "autopilot": {"usd": 50, "round_usd": 20, "since": 0},
+                   "settings": {"approval_gate": False, "task_usd": 90, "explore": {"agents": 3, "referee": True},
+                                "run": {"max_hosted_usd": 500, "max_hosted_calls": 9, "approaches": 2}}}
         archives = [
             self.archive("good", project),
             self.archive("escape", project, {"demo/../../outside.txt": "x"}),
@@ -51,3 +57,9 @@ class ProjectArchiveTest(ServerProcessTest):
         self.assertIn("demo/project.json", reply["exported"])
         self.assertIn("demo/library/demo.lean", reply["exported"])
         self.assertFalse((self.directory.parent / "outside.txt").exists())
+        # An imported project spends nothing on its own: its gate is on, and
+        # it keeps no budget, run limit, or autopilot.
+        self.assertTrue(reply["settings"]["approval_gate"])
+        self.assertNotIn("task_usd", reply["settings"])
+        self.assertEqual(reply["settings"]["run"], {"approaches": 2})
+        self.assertIsNone(reply["autopilot"])
