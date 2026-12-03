@@ -261,7 +261,8 @@ others = [call("get", "/api/projects/own", headers=other)] + [
         ("post", "/api/projects/own/request-changes", {"comment": "c"}),
         ("post", "/api/projects/own/approve", None),
         ("put", "/api/projects/own/autopilot", {"usd": 10}),
-        ("post", "/api/projects/own/hide", None))]
+        ("post", "/api/projects/own/hide", None),
+        ("post", "/api/projects/own/source?file=a.txt", None))]
 run = server.store.get(client.post("/api/projects/own/approve", headers=user).json()["started"][0])
 out["own"] = own + [run["state"]]
 out["others"] = others
@@ -286,6 +287,17 @@ project.update("p", lambda p: p["autopilot"].update(since=5, spent=20))
 client.put("/api/projects/p/autopilot" + page, json={"usd": 60})
 pilot = project.load("p")["autopilot"]
 out["again"] = [pilot["usd"], pilot["since"], pilot["spent"]]
+put = lambda path, body: client.put(path + page, json=body).status_code
+# A limit of 0 is refused, and a budget needs a limit per task; no limit is null.
+out["limits"] = [put("/api/projects/p/autopilot", {"usd": 0}),
+                 put("/api/projects/p/autopilot", {"usd": 50, "round_usd": None}),
+                 put("/api/projects/p/settings", {"task_usd": 0}),
+                 put("/api/projects/p/settings", {"task_usd": None}), project.load("p")["settings"]["task_usd"],
+                 put("/api/projects/p/autopilot", {"usd": None, "round_usd": None}), project.load("p")["autopilot"]["usd"]]
+client.delete("/api/projects/p/autopilot" + page)
+stopped = project.load("p")
+out["stopped"] = ["autopilot" not in stopped, stopped["settings"]["approval_gate"]]
+client.put("/api/projects/p/autopilot" + page, json={"usd": 60})
 post("/api/projects/p/hide")
 current = project.load("p")
 out["hidden"] = [bool(current["autopilot"]["stopped"]), current["settings"]["approval_gate"],
@@ -340,6 +352,9 @@ class ProjectApiTest(ServerProcessTest):
     def test_an_autopilot_keeps_counting_and_stops_when_hidden(self):
         out = self.run_python(AUTOPILOT)
         self.assertEqual(out["again"], [60, 5, 20])
+        self.assertEqual(out["limits"], [422, 422, 422, 200, None, 200, None])
+        # The autopilot stops by its own request.
+        self.assertEqual(out["stopped"], [True, True])
         # Hidden, its autopilot stops and nothing starts without an approver.
         self.assertEqual(out["hidden"], [True, True, False])
 
@@ -401,5 +416,5 @@ class ProjectApiTest(ServerProcessTest):
         # the gate, whose run is queued at once.
         self.assertEqual(out["own"], [201, 200, 200, "queued"])
         # Another user reads the project but changes nothing.
-        self.assertEqual(out["others"], [200] + [403] * 7)
+        self.assertEqual(out["others"], [200] + [403] * 8)
         self.assertEqual(out["run"], [403, 404, 200, 409, 200, "queued"])

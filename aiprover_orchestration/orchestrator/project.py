@@ -67,9 +67,11 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
+from functools import cache
 from pathlib import Path
 
 from ..agents import AgentPool, build_agent, role_spec
+from ..agents.base import CHAT_TIMEOUT
 from ..paths import CONFIG_DIR, DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
 from ..utils.files import read_record, write_atomic
 from . import ledger, prompts
@@ -86,23 +88,23 @@ from .reports.report import (
 )
 
 PROJECTS_DIR = HOME_DIR / "data" / "projects"
-# The paper's writer and reviewer where the project selects no model for them.
+# The paper's writer and reviewer where the project selects no model for them
+# and has no orchestrator choice to follow.
 PAPER_AGENT = {
     "backend": "claude",
     "effort": "high",
-    "timeout": 2400,
+    "timeout": CHAT_TIMEOUT,
     "max_output_tokens": 128000,
     "tools": False,
 }
-# Project sessions run on the hosted client of configs/orchestrator/claude.json,
-# whose models of the roles are the ones a project uses.
-HOSTED_MODELS = {
-    role: agent["model"]
-    for role, agent in json.loads(
-        (CONFIG_DIR / "orchestrator" / "claude.json").read_text()
-    )["agents"].items()
-}
-PAPER_MODELS = {role: HOSTED_MODELS[role] for role in ("writer", "reviewer")}
+
+
+@cache
+def hosted_models() -> dict[str, str]:
+    """The models of the roles in configs/orchestrator/claude.json, the hosted
+    client that project sessions run on, read when first needed."""
+    config = json.loads((CONFIG_DIR / "orchestrator" / "claude.json").read_text())
+    return {role: agent["model"] for role, agent in config["agents"].items()}
 
 
 # The agents of an explore task unless it names their number.
@@ -304,7 +306,7 @@ def run_statuses(project: dict, jobs) -> list[str]:
     return [task_status(job) for job in found if job]
 
 
-def launch(project: dict, submit, cancel, limit: float, counted: bool = False) -> list[str]:
+def launch(project: dict, submit, cancel, limit: float | None, counted: bool = False) -> list[str]:
     """Start Formalize: submit the members without a run, each after the one
     before it, on the project's library; returns the new run ids. A member
     without a proof of its own takes the project's proof document, the
@@ -351,7 +353,7 @@ def launch(project: dict, submit, cancel, limit: float, counted: bool = False) -
             "settings": project["settings"]["run"] | {
                 "mode": "prove" if prove else "autoformalize",
                 "sketch_approval": project["settings"]["approval_gate"] and project.get("mode") != "prove",
-                "max_hosted_usd": math.ceil(limit)},
+                "max_hosted_usd": math.ceil(limit or 0)},  # 0: no limit
             **project.get("selection", {}),
         }
         run = submit(body)["run_id"]
@@ -382,7 +384,7 @@ def unstart(project: dict, member: dict) -> None:
     autopilot started stays counted against its budget, at the round's limit."""
     pilot = project.get("autopilot")
     if pilot and member.get("autopilot") and member.get("launched", 0) >= pilot["since"]:
-        pilot["spent"] = pilot.get("spent", 0) + pilot["round_usd"]
+        pilot["spent"] = pilot.get("spent", 0) + (pilot["round_usd"] or 0)
     for key in ("run", "launched", "autopilot", "reported"):
         member.pop(key, None)
 
@@ -814,16 +816,18 @@ def blueprint_report(project: dict) -> str:
 
 def paper_agents(project: dict) -> dict[str, dict]:
     """The writer and reviewer of the project's paper: its selected models,
-    as its runs use them, else the defaults. Neither has tools."""
+    as its runs use them, else its orchestrator's, else the hosted defaults.
+    Neither has tools."""
     from ..server.models import chat_spec
 
+    selection = project.get("selection") or {}
     agents = {}
-    for role, model in PAPER_MODELS.items():
-        agent = PAPER_AGENT | {"model": model}
-        choice = (project.get("selection") or {}).get(role)
+    for role in ("writer", "reviewer"):
+        choice = selection.get(role) or selection.get("orchestrator")
         if choice:
-            # A project keeps a choice without a reasoning level: the model's default.
-            agent = chat_spec(role, {"effort": "", **choice}, agent) | {"tools": False}
+            agent = chat_spec(role, choice, PAPER_AGENT) | {"tools": False}
+        else:
+            agent = PAPER_AGENT | {"model": hosted_models()[role]}
         agents[role] = agent
     return agents
 
@@ -981,6 +985,8 @@ def main() -> None:
     # review.add_argument("decision", choices=("confirmed", "rejected"))
     # review.add_argument("note", nargs="?", default="")
     args = parser.parse_args()
+    if args.action == "task" and args.max_usd <= 0:
+        parser.error("--max-usd must be positive; omit it for the default")
     if args.action in ("run", "task"):
         if earlier(args.name):
             raise SystemExit(f"project {args.name} is of the earlier layout; run `project migrate {args.name}` first")
@@ -997,7 +1003,7 @@ def main() -> None:
                 bodies.append(body)
                 return {"run_id": member_run(project["name"], body)}
 
-            launch(project, submit, lambda run: None, project["settings"].get("task_usd") or TASK_USD)
+            launch(project, submit, lambda run: None, project["settings"].get("task_usd", TASK_USD))
 
         update(args.name, record)
         project = load(args.name)

@@ -14,10 +14,14 @@ from pathlib import Path
 from .utils.environment import load_dotenv
 
 ROOT = Path(__file__).resolve().parents[1]
-# Credentials and deployment settings of this checkout (`.env.example`), for
-# the variables the environment does not set.
-load_dotenv(ROOT / ".env")
+# Credentials and deployment settings (`.env.example`), for the variables the
+# environment does not set: the checkout's, which may name the home, unless
+# the environment names a home of its own (a per-user server), and then the
+# home's, so that no account uses another's keys.
+if not os.environ.get("AIPROVER_ORCHESTRATION_HOME"):
+    load_dotenv(ROOT / ".env")
 HOME_DIR = Path(os.environ.get("AIPROVER_ORCHESTRATION_HOME") or ROOT).resolve()
+load_dotenv(HOME_DIR / ".env")  # a file read again sets nothing new
 # The checkout, as configurations name it (`$AIPROVER_ORCHESTRATION_ROOT`).
 os.environ.setdefault("AIPROVER_ORCHESTRATION_ROOT", str(ROOT))
 
@@ -29,15 +33,22 @@ CONFIG_DIR = ROOT / "configs"
 SITE_FILE = Path(os.environ.get("AIPROVER_SITE") or CONFIG_DIR / "site.json")
 
 
+# The connection ./setup writes for this device.
+ENDPOINT_FILE = ROOT / "orchestration_plugin" / "endpoint.toml"
+
+
+def hosted_only() -> bool:
+    """Whether ./setup connected no model server (`--endpoint none`)."""
+    return ENDPOINT_FILE.exists() and (
+        tomllib.loads(ENDPOINT_FILE.read_text()).get("endpoint", {}).get("mode") == "none"
+    )
+
+
 def default_run_config() -> Path:
     """The run configuration of a run that names none: hosted models in every
-    role where ./setup connected no model server (`--endpoint none`), else
-    hosted roles with the AIProver prover."""
-    endpoint = ROOT / "orchestration_plugin" / "endpoint.toml"
-    serverless = endpoint.exists() and (
-        tomllib.loads(endpoint.read_text()).get("endpoint", {}).get("mode") == "none"
-    )
-    return CONFIG_DIR / "orchestrator" / ("claude.json" if serverless else "default.json")
+    role where the deployment has no model server, else hosted roles with the
+    AIProver prover."""
+    return CONFIG_DIR / "orchestrator" / ("claude.json" if hosted_only() else "default.json")
 
 
 def slurm_site(model: str) -> dict:

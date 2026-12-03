@@ -75,9 +75,10 @@ def committed(project: dict) -> float:
     pilot = project["autopilot"]
     runs = [m for m in project.get("members", []) + project.get("attempts", [])
             if m.get("autopilot") and m.get("launched", 0) >= pilot["since"]]  # fmt: skip
-    return len(runs) * pilot["round_usd"] + pilot.get("spent", 0) + sum(
-        # A round that ended without a cost, its process killed, counts its limit.
-        t["max_usd"] if task_state(t) == "running" else t.get("cost_usd", t.get("max_usd", 0))
+    return len(runs) * (pilot["round_usd"] or 0) + pilot.get("spent", 0) + sum(
+        # A round that ended without a cost, its process killed, counts its
+        # limit; a round without a limit counts what it spent.
+        (t.get("max_usd") if task_state(t) == "running" else t.get("cost_usd", t.get("max_usd"))) or t.get("cost_usd", 0)
         for t in rounds(project)
     )
 
@@ -159,7 +160,8 @@ def formalizable(project: dict, runs: list[str]) -> bool:
 
 def affordable(project: dict, runs: int = 1) -> bool:
     pilot = project["autopilot"]
-    return committed(project) + runs * pilot["round_usd"] <= pilot["usd"]
+    # A budget requires a limit per round (server/app.py); no budget, none.
+    return pilot["usd"] is None or committed(project) + runs * pilot["round_usd"] <= pilot["usd"]
 
 
 def start_formalize(project: dict, submit, cancel, requested: bool = False) -> list[str]:
@@ -169,7 +171,7 @@ def start_formalize(project: dict, submit, cancel, requested: bool = False) -> l
     A request of a person (`requested`) that the budget does not cover is
     refused, and the worker's waits."""
     if not active(project):
-        return launch(project, submit, cancel, project["settings"].get("task_usd") or TASK_USD)
+        return launch(project, submit, cancel, project["settings"].get("task_usd", TASK_USD))
     if not affordable(project, sum(not m.get("run") for m in project["members"])):
         if requested:
             raise ValueError("the autopilot's remaining budget does not cover the runs of Formalize")

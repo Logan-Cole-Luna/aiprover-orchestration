@@ -288,12 +288,20 @@ function taskCard(project, task) {
       ${task.error ? `<div class="why${task.status === "failed" ? "" : " note"}">${task.status === "failed" ? "Why it failed: " : ""}${esc(task.error)}</div>` : ""}</summary>
     <div class="detail">${detail.join("") || `<p class="note">No further detail.</p>`}</div></details>`;
 }
-// The actions of a project's Formalize run: cancel, resume (at its approved
-// limit or, with a limit, one that may await an approval), and documents.
+// A spending limit in USD: a number, or the switch "No limit" that disables
+// it; `value` null starts with no limit, undefined with an empty field.
+const limitField = (id, value, extra = "") => `<input id="${id}" type="number" min="1" aria-label="Limit (USD)" ${value ? `value="${value}"` : ""} ${value === null ? "disabled" : ""} ${extra}>
+  <label class="check"><input type="checkbox" id="${id}-none" data-no-limit="${id}" ${value === null ? "checked" : ""}> No limit</label>`;
+const limitValue = id => $(`${id}-none`).checked ? null : Number($(id).value);
+// A resumption keeps the run's hosted-model limit when both are empty.
+const limitBody = id => $(`${id}-none`).checked ? {no_limit: true} : $(id).value ? {max_hosted_usd: Number($(id).value)} : {};
+// A project's limit of a task; one never set is the server's default.
+const taskLimit = settings => "task_usd" in settings ? settings.task_usd : 20;
+// The actions of a project's Formalize run: cancel, resume, and documents.
 function runControls(run) {
   const id = esc(run.run_id), buttons = [
     ["running", "queued"].includes(run.state) && `<button type="button" class="plain" data-project-run="cancel" data-run-id="${id}">Cancel</button>`,
-    run.resumable && `<input id="limit-${id}" type="number" min="1" step="1" placeholder="Limit (USD)" aria-label="Hosted-model limit (USD)" style="width:9em">
+    run.resumable && `${limitField(`limit-${id}`, undefined, 'placeholder="Limit (USD)" style="width:9em"')}
       <button type="button" class="plain" data-project-run="resume" data-run-id="${id}">Resume</button>`,
     run.reportable && `<button type="button" class="plain" data-project-run="report" data-run-id="${id}">Write the documents</button>`].filter(Boolean);
   return buttons.length ? `<div class="row">${buttons.join("")}</div><p class="error" id="error-${id}"></p>` : "";
@@ -307,7 +315,7 @@ function taskForm(project) {
     <div data-task-part="explore review"><label for="task-question">Question <small>what the task should settle; empty takes the goal</small></label><textarea id="task-question"></textarea></div>
     <div data-task-part="explore" class="fields"><div><label for="task-agents">Agents</label><input id="task-agents" type="number" min="1" max="8" value="${explore.agents}"></div>
       <div><label class="check"><input type="checkbox" id="task-referee" ${explore.referee ? "checked" : ""}> Referee</label></div></div>
-    <div data-task-part="explore review write" class="fields"><div><label for="task-usd">Limit (USD)</label><input id="task-usd" type="number" min="1" value="${project.settings.task_usd || 20}"></div></div>
+    <div data-task-part="explore review write" class="fields"><div><label for="task-usd">Limit (USD)</label>${limitField("task-usd", taskLimit(project.settings))}</div></div>
     <div class="row" style="margin-top:8px"><button type="button" class="primary" data-start-task>Start</button><button type="button" class="plain" data-new-task>Cancel</button></div>
     <p class="error" id="task-error"></p></fieldset></form>`;
 }
@@ -413,13 +421,13 @@ function sideColumn(project) {
   // A project of another account's server is read-only, its autopilot included.
   const autopilot = single || project.external ? "" : `<section><h3><span class="term" title="Within a budget set once, it starts the next task itself, choosing from the open statements">Autopilot</span></h3>
     ${pilot ? `<p>${pilot.stopped ? `<span class="status s-idle">Stopped</span> <span class="note small">${esc(pilot.stopped)}</span>` : `<span class="status s-running">On</span>`}</p>
-      <div class="meter" title="Budget used"><span style="width:${Math.min(100, 100 * (project.autopilotSpent || 0) / (pilot.usd || 1))}%"></span></div>
-      <p class="small">${MONEY(project.autopilotSpent)} of ${MONEY(pilot.usd)} used; up to ${MONEY(pilot.round_usd)} per task, ${pilot.parallel} at a time.</p>
-      ${mayAct(project) ? `<button type="button" class="plain" data-autopilot-off>Turn off</button>` : ""}`
+      ${pilot.usd == null ? "" : `<div class="meter" title="Budget used"><span style="width:${Math.min(100, 100 * (project.autopilotSpent || 0) / pilot.usd)}%"></span></div>`}
+      <p class="small">${MONEY(project.autopilotSpent)} ${pilot.usd == null ? "spent without a budget limit" : `of ${MONEY(pilot.usd)} used`}; ${pilot.round_usd == null ? "no limit" : `up to ${MONEY(pilot.round_usd)}`} per task, ${pilot.parallel} at a time.</p>
+      ${mayAct(project) ? `<button type="button" class="plain" data-autopilot-off>Stop</button>` : ""}`
     : !mayAct(project) ? `<p class="note small">Off.</p>`
     : `<p class="note small">Off. It can run tasks on its own within a budget.</p>
-      <div class="fields"><div><label for="pilot-usd">Budget (USD)</label><input id="pilot-usd" type="number" min="1" value="100"></div>
-        <div><label for="pilot-round">Per task</label><input id="pilot-round" type="number" min="1" value="${project.settings.task_usd || 20}"></div></div>
+      <div class="fields"><div><label for="pilot-usd">Budget (USD)</label>${limitField("pilot-usd", 100)}</div>
+        <div><label for="pilot-round">Per task</label>${limitField("pilot-round", taskLimit(project.settings))}</div></div>
       <button type="button" class="plain" data-autopilot-on>Turn on</button>`}<p class="error" id="pilot-error"></p></section>`;
   const open = project.ledger.filter(item => item.kind === "open" && item.status === "active").length;
   const established = project.ledger.filter(item => item.established && item.status === "active").length;
@@ -429,7 +437,7 @@ function sideColumn(project) {
     run.reportable && `<button type="button" class="plain" data-run-action="report">Write the documents</button>`,
     `<button type="button" class="plain" data-run-action="${run.hidden ? "unhide" : "hide"}">${run.hidden ? "Show in the list" : "Hide"}</button>`,
     `<a href="/api/runs/${encodeURIComponent(run.run_id)}/export">Export</a>`].filter(Boolean) : [];
-  const resume = run?.resumable && state.resumeForm ? `<div class="form"><label for="resume-limit">Hosted-model limit (USD) <small>empty keeps the run's</small></label><input id="resume-limit" type="number" min="1" step="1">
+  const resume = run?.resumable && state.resumeForm ? `<div class="form"><label for="resume-limit">Hosted-model limit (USD) <small>empty keeps the run's</small></label>${limitField("resume-limit", undefined)}
     <label for="resume-model">Orchestrator model <small>empty keeps the run's</small></label><select id="resume-model">${options(modelOptions("general"), "The run's")}</select>
     <label for="resume-group">GPU group</label><select id="resume-group">${options((state.models?.gpu_groups || []).map(name => [name, name]), "The run's")}</select>
     <div class="row" style="margin-top:8px"><button type="button" class="primary" data-run-action="resume">Resume</button></div></div>` : "";
@@ -458,15 +466,19 @@ function modelOptions(kind) {
 }
 const options = (list, first, chosen = "") => (first !== undefined ? `<option value="">${esc(first)}</option>` : "") + list.map(([value, label]) => `<option value="${esc(value)}" ${value === chosen ? "selected" : ""}>${esc(label)}</option>`).join("");
 const choiceOf = choice => choice ? `${choice.provider}/${choice.model}` : "";
+// The last choice of each model picker is remembered in the browser; without
+// one, a new project's default model is the first choice the server detected.
+const remembered = () => JSON.parse(localStorage.getItem("model-choices") || "{}");
+const preferred = (id, fresh) => fresh ? remembered()[id] ?? (id === "model-default" ? state.models?.detected?.[0] : undefined) : undefined;
 const ROLES = [["orchestrator", "Orchestrator", "formalizes and sketches the proof"], ["checker", "Checker", "judges the formalization"], ["reviewer", "Reviewer", "judges the finished proof"], ["writer", "Writer", "reports and papers"]];
-function modelFields(models = {}) {
+function modelFields(models = {}, fresh = false) {
   const prover = ["aiprover", "custom"].includes(models.subagent?.provider);
-  return `<div class="role"><label for="model-default" style="margin:0">Default model<span class="help">used by every role</span></label><select id="model-default">${options(modelOptions("general"), "The server's defaults", choiceOf(models.orchestrator))}</select></div>
+  return `<div class="role"><label for="model-default" style="margin:0">Default model<span class="help">used by every role</span></label><select id="model-default">${options(modelOptions("general"), "The server's defaults", choiceOf(models.orchestrator) || preferred("model-default", fresh))}</select></div>
     <div class="role"><label for="prover-backend" style="margin:0">Prover<span class="help">proves the Lean lemmas</span></label><div class="row">
       <select id="prover-backend" style="width:auto;max-width:100%"><option value="general">The default model with Lean tools</option><option value="aiprover" ${prover ? "selected" : ""}>AIProver</option></select>
       <select id="prover-model" class="${prover ? "" : "hidden"}" style="width:auto;max-width:100%">${options(modelOptions("prover"), undefined, models.subagent?.provider === "custom" ? choiceOf(models.subagent) : models.subagent?.model)}</select></div></div>
     <details class="more"><summary>Advanced: a different model per role</summary>
-      ${ROLES.map(([key, label, help]) => `<div class="role"><label for="role-${key}" style="margin:0">${label}<span class="help">${help}</span></label><select id="role-${key}">${options(modelOptions("general"), "Same as the default", choiceOf(models[key]) !== choiceOf(models.orchestrator) ? choiceOf(models[key]) : "")}</select></div>`).join("")}</details>`;
+      ${ROLES.map(([key, label, help]) => `<div class="role"><label for="role-${key}" style="margin:0">${label}<span class="help">${help}</span></label><select id="role-${key}">${options(modelOptions("general"), "Same as the default", choiceOf(models[key]) !== choiceOf(models.orchestrator) ? choiceOf(models[key]) : preferred(`role-${key}`, fresh))}</select></div>`).join("")}</details>`;
 }
 const field = id => $(id).value.trim();
 function modelChoice() {
@@ -486,7 +498,7 @@ function settingsTab(project) {
       <label class="check"><input type="checkbox" id="set-gate" ${s.approval_gate ? "checked" : ""}><span>${project.mode === "prove" ? "Ask for approval of a complete argument before Formalize" : "Ask for approval of each run's proof plan"}</span></label>
       ${project.mode === "prove" ? `<div class="fields"><div><label for="set-agents">Explore agents</label><input id="set-agents" type="number" min="1" max="8" value="${explore.agents}"></div>
         <div><label class="check"><input type="checkbox" id="set-referee" ${explore.referee ? "checked" : ""}> Referee</label></div></div>` : ""}
-      <div class="fields"><div><label for="set-task-usd">Limit of a task (USD)</label><input id="set-task-usd" type="number" min="1" value="${s.task_usd || 20}"></div></div></fieldset>
+      <div class="fields"><div><label for="set-task-usd">Limit of a task (USD)</label>${limitField("set-task-usd", taskLimit(s))}</div></div></fieldset>
       <fieldset><legend>Models</legend>${modelFields(s.models)}</fieldset>
       <fieldset><legend>Formalize runs</legend>
         <div class="fields"><div><label for="set-gpu">GPU group</label><select id="set-gpu">${options((state.models?.gpu_groups || []).map(name => [name, name]), "The default group", project.detail.gpu_group)}</select></div>
@@ -659,14 +671,14 @@ function renderNew() {
         <button type="button" class="plain" data-add-member>Add a result</button></div>
       <label for="new-library">Library <small>verified Lean results to build on</small></label><select id="new-library">${options(libraries, "A new empty library")}</select>
     </fieldset>
-    <fieldset><legend>Models</legend>${modelFields()}</fieldset>
+    <fieldset><legend>Models</legend>${modelFields({}, true)}</fieldset>
     <fieldset><legend>How it runs</legend>
       <div data-explore><div class="fields"><div><label for="new-agents">Explore agents <small>1 to 8</small></label><input id="new-agents" type="number" min="1" max="8" value="3"></div></div>
       <label class="check"><input type="checkbox" id="new-referee" checked><span>Referee<span class="help">judges each Explore round and decides when the argument is complete</span></span></label></div>
       <label class="check"><input type="checkbox" id="new-gate" checked><span id="gate-label">Ask for approval before Formalize<span class="help">the project waits for you between a complete argument and Lean work</span></span></label>
       <label class="check"><input type="checkbox" id="new-autopilot"><span>Autopilot<span class="help">starts the next task itself, within the budget below</span></span></label>
-      <div class="fields"><div><label for="new-budget">Budget (USD)</label><input id="new-budget" type="number" min="1" step="1" value="100"></div>
-        <div><label for="new-round">Per task (USD)</label><input id="new-round" type="number" min="1" step="1" value="20"></div>
+      <div class="fields"><div><label for="new-budget">Budget (USD)</label>${limitField("new-budget", 100)}</div>
+        <div><label for="new-round">Per task (USD)</label>${limitField("new-round", 20)}</div>
         <div><label for="new-parallel">Tasks at a time</label><input id="new-parallel" type="number" min="1" max="4" value="1"></div></div>
       <label class="check"><input type="checkbox" id="new-start" checked><span>Start now<span class="help">the first task, or Formalize in mode autoformalize; otherwise the project is created idle</span></span></label>
     </fieldset>
@@ -703,11 +715,12 @@ function newRequest() {
     });
     if (new Set(goal.members.map(member => member.name)).size < goal.members.length) errors.push("Give each result a different name.");
   }
-  const agents = Number(field("new-agents")), budget = Number(field("new-budget")), round = Number(field("new-round")), parallel = Number(field("new-parallel"));
+  const agents = Number(field("new-agents")), budget = limitValue("new-budget"), round = limitValue("new-round"), parallel = Number(field("new-parallel"));
   if (!field("new-title")) errors.push("Give the project a title.");
   if (mode === "prove" && (!Number.isInteger(agents) || agents < 1 || agents > 8)) errors.push("Explore agents: a whole number from 1 to 8.");
-  if (!(budget > 0)) errors.push("The budget must be positive.");
-  if (!(round > 0) || round > budget) errors.push("The amount per task must be positive and at most the budget.");
+  if (budget !== null && !(budget > 0)) errors.push("The budget must be positive, or No limit.");
+  if (round !== null && !(round > 0)) errors.push("The amount per task must be positive, or No limit.");
+  if ($("new-autopilot").checked && budget !== null && (round === null || round > budget)) errors.push("With a budget, the amount per task needs a limit of at most the budget.");
   if (!Number.isInteger(parallel) || parallel < 1 || parallel > 4) errors.push("Tasks at a time: a whole number from 1 to 4.");
   const request = {title: field("new-title"), mode, goal, library: field("new-library"), models: modelChoice(),
     explore: {agents: mode === "prove" ? agents : 1, referee: $("new-referee").checked}, approval_gate: $("new-gate").checked,
@@ -733,7 +746,7 @@ const ACTIONS = {
   },
   startTask: project => {
     const kind = field("task-kind");
-    const body = {kind, question: field("task-question"), agents: Number(field("task-agents")), referee: $("task-referee").checked, max_usd: Number(field("task-usd"))};
+    const body = {kind, question: field("task-question"), agents: Number(field("task-agents")), referee: $("task-referee").checked, max_usd: limitValue("task-usd")};
     return act(project.id, async () => { await send(`${projectPath(project.id)}/tasks`, "POST", body); state.taskForm = ""; }, "task-error");
   },
   saveSettings: project => act(project.id, async () => {
@@ -741,7 +754,7 @@ const ACTIONS = {
     try { run = JSON.parse(field("set-run") || "{}"); } catch { throw new Error("The run settings are not valid JSON."); }
     await send(`${projectPath(project.id)}/settings`, "PUT", {approval_gate: $("set-gate").checked,
       ...(project.mode === "prove" ? {explore: {agents: Number(field("set-agents")), referee: $("set-referee").checked}} : {}),
-      task_usd: Number(field("set-task-usd")), models: modelChoice(), gpu_group: field("set-gpu"), lean_release: field("set-lean"), run});
+      task_usd: limitValue("set-task-usd"), models: modelChoice(), gpu_group: field("set-gpu"), lean_release: field("set-lean"), run});
     const file = $("set-source").files[0];
     if (file) await upload(`${projectPath(project.id)}/source?file=${encodeURIComponent(file.name)}`, file);
   }, "settings-message").then(saved => saved && ($("settings-message").textContent = "Saved.")),
@@ -755,17 +768,16 @@ const ACTIONS = {
   run: (project, action) => {
     const id = encodeURIComponent(project.tasks[0].run.run_id);
     const [provider, model] = action === "resume" ? field("resume-model").split("/") : [];
-    const resume = action === "resume" && {max_hosted_usd: field("resume-limit") ? Number(field("resume-limit")) : null,
-      orchestrator: model ? {provider, model} : null, gpu_group: field("resume-group")};
+    const resume = action === "resume" && {...limitBody("resume-limit"), orchestrator: model ? {provider, model} : null, gpu_group: field("resume-group")};
     const call = {cancel: () => api(`/api/runs/${id}`, {method: "DELETE"}), resume: () => api(`/api/runs/${id}/resume`, {method: "POST", body: JSON.stringify(resume)})}[action]
       || (() => api(`/api/runs/${id}/${action}`, {method: "POST"}));
     return act(project.id, call, "run-error");
   },
   projectRun: (project, id, action) => act(project.id, () => send(`${projectPath(project.id)}/runs/${encodeURIComponent(id)}/${action}`, "POST",
-    action === "resume" && $(`limit-${id}`).value ? {max_hosted_usd: Number($(`limit-${id}`).value)} : {}), `error-${id}`),
+    action === "resume" ? limitBody(`limit-${id}`) : {}), `error-${id}`),
   project: (project, action) => act(project.id, () => send(`${projectPath(project.id)}/${action}`, "POST"), "project-error"),
-  autopilotOn: project => act(project.id, () => send(`${projectPath(project.id)}/autopilot`, "PUT", {usd: Number(field("pilot-usd")), round_usd: Number(field("pilot-round"))}), "pilot-error"),
-  autopilotOff: project => act(project.id, () => send(`${projectPath(project.id)}/autopilot`, "PUT", {usd: 0}), "pilot-error"),
+  autopilotOn: project => act(project.id, () => send(`${projectPath(project.id)}/autopilot`, "PUT", {usd: limitValue("pilot-usd"), round_usd: limitValue("pilot-round")}), "pilot-error"),
+  autopilotOff: project => act(project.id, () => send(`${projectPath(project.id)}/autopilot`, "DELETE"), "pilot-error"),
 };
 // Actions of the System view; each redraws the view from the server.
 async function system(work, error) {
@@ -919,11 +931,13 @@ document.addEventListener("toggle", event => {
 }, true);
 document.addEventListener("change", event => {
   const project = currentProject(), target = event.target;
+  if (/^(model-default|role-)/.test(target.id)) localStorage.setItem("model-choices", JSON.stringify({...remembered(), [target.id]: target.value}));
   if (target.id === "show-hidden") { state.showHidden = target.checked; renderList(); }
   else if (target.dataset.import && target.files[0]) {
     upload(target.dataset.import, target.files[0]).then(reload, error => { $("import-error").textContent = error.message; });
     target.value = "";
   }
+  else if (target.dataset.noLimit) $(target.dataset.noLimit).disabled = target.checked;
   else if (target.id === "prover-backend") $("prover-model").classList.toggle("hidden", target.value !== "aiprover");
   else if (target.id === "task-kind") for (const part of document.querySelectorAll("[data-task-part]")) part.classList.toggle("hidden", !part.dataset.taskPart.split(" ").includes(target.value));
   else if (project && target.matches("[data-retired]")) { filtersOf(project).retired = target.checked; route(); }

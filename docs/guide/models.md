@@ -127,5 +127,5 @@ aiprover/nix/tools/bin/python3 -m aiprover_orchestration.orchestrator.run \
 
 The web page offers a config as its default when `served_config` in
 `configs/site.json` names it ([configuration guide](configuration.md)). The
-page's "Model servers" form adds servers that need no key, since the page
-accepts no API keys while the server runs without authentication.
+page's "Model servers" form adds a server, with its key if it requires one,
+from the machine of the server.

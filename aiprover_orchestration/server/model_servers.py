@@ -14,6 +14,7 @@ its commands run here, without SSH or tunnel, and its runs execute as Slurm jobs
 that reach the model server from their own nodes (server/slurm.py).
 """
 
+import http.client
 import json
 import logging
 import os
@@ -24,16 +25,16 @@ import subprocess
 import sys
 import tomllib
 import traceback
+import urllib.request
 from dataclasses import dataclass
 from datetime import datetime
 from pathlib import Path
 
-from ..paths import ROOT, SITE, STATE_DIR
+from ..paths import ENDPOINT_FILE, ROOT, SITE, STATE_DIR, hosted_only
 
 # The configuration ./setup writes for this device: the harness, which talks
 # to the local reasoning proxy, and the connection naming that proxy's port.
 DEVICE_CONFIG = ROOT / "orchestration_plugin" / "aiprover.toml"
-DEVICE_ENDPOINT = ROOT / "orchestration_plugin" / "endpoint.toml"
 # The Slurm cluster whose jobs serve the model, reached over an SSH
 # ControlMaster: its host, the socket, the command that submits a server job
 # (given checkpoint, partition, nodes, wall time; HANDOFF and SBATCH_JOB_NAME
@@ -109,8 +110,8 @@ def persistent_configs() -> tuple[Path, str, int]:
     if PERSISTENT.get("config"):
         return ROOT / PERSISTENT["config"], PERSISTENT["config"], PERSISTENT["proxy_port"]
     proxy_port = SETUP_PROXY_PORT
-    if DEVICE_ENDPOINT.exists():
-        with open(DEVICE_ENDPOINT, "rb") as config_file:
+    if ENDPOINT_FILE.exists():
+        with open(ENDPOINT_FILE, "rb") as config_file:
             proxy_port = tomllib.load(config_file)["proxy"]["listen"]
     return DEVICE_CONFIG, "orchestration_plugin/aiprover.toml", proxy_port
 
@@ -130,6 +131,18 @@ def custom_servers() -> dict[str, dict]:
         path.stem: json.loads(path.read_text())
         for path in sorted(CUSTOM_DIR.glob("*.json"))
     }
+
+
+# What a probe of a server that is down, not HTTP, or not OpenAI-compatible raises.
+PROBE_ERRORS = (OSError, ValueError, KeyError, TypeError, http.client.HTTPException)
+
+
+def served_models(url: str, api_key: str = "", timeout: float = 15) -> list[str]:
+    """The model ids a server reports, which also shows that it answers."""
+    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
+    call = urllib.request.Request(f"{url}/models", headers=headers)
+    with urllib.request.urlopen(call, timeout=timeout) as reply:
+        return [entry["id"] for entry in json.load(reply)["data"]]
 
 
 def key_file(name: str) -> Path:
@@ -229,7 +242,8 @@ GPU_GROUPS[PERSISTENT_GROUP] = GpuGroup(
 )
 # Runs whose roles all use hosted models: no model server.
 GPU_GROUPS["cpu"] = GpuGroup("cpu")
-DEFAULT_GROUP = SITE.get("default_group", PERSISTENT_GROUP)
+# A deployment without a model server defaults to the group that needs none.
+DEFAULT_GROUP = SITE.get("default_group", "cpu" if hosted_only() else PERSISTENT_GROUP)
 
 
 def config_name(config: str) -> str:

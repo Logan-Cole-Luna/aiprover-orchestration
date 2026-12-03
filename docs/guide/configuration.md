@@ -108,6 +108,13 @@ already set in the environment takes precedence.
 | Key of a model server added on the page | Entered once on the page and stored in `state/model_servers/` for the server's account only |
 | Web server tokens | `configs/server/tokens.json` (`configs/server/tokens.example.json`) |
 
+The page detects the models that the server can use: a hosted provider whose
+key is set or whose client is signed in, and the models reported by an
+OpenAI-compatible server on the local ports 8000 (vLLM) and 11434 (Ollama),
+which are added as model servers. The first of these is the default model of
+a new project, and the page remembers the last choice of each role in the
+browser and selects it again.
+
 Each client receives only its own provider's credentials, and the AIProver
 harness, whose agent shell runs outside the Lean sandbox, receives none.
 That shell can nonetheless read the files of the account that runs the

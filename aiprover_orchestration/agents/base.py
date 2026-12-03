@@ -20,6 +20,8 @@ CACHE_USAGE_KEYS = {
 # Options whose values are credentials, never written to a trace.
 SENSITIVE_OPTION = re.compile(r"(^|_)(api_key|key|token|secret|password)$")
 TOKENS_PER_USD = 100_000
+# The time limit (s) of a call to a model that answers a whole document.
+CHAT_TIMEOUT = 2400
 CACHED_TOKEN_WEIGHT = 0.1
 # Turns a USD limit allows a call that reports its tokens only at the end: the
 # rate of the escalation phase's limits (configs/orchestrator/orchestrator_phases.json).

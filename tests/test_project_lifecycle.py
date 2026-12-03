@@ -251,6 +251,26 @@ class LifecycleTest(unittest.TestCase):
         self.assertEqual(self.submitted[-1]["settings"]["max_hosted_usd"], 20)
         self.assertEqual(autopilot.committed(project_file.load("p")), 20)
 
+    def test_an_autopilot_without_limits_starts_rounds_and_runs_without_them(self):
+        self.new()
+        project_file.update("p", lambda p: ledger.add(p, "open", "goal", "The goal.", ""))
+        self.pilot(usd=None)
+        project_file.update("p", lambda p: p["autopilot"].update(round_usd=None))
+        self.schedule()
+        task = project_file.load("p")["tasks"][-1]
+        self.assertEqual((task["kind"], task["max_usd"]), ("explore", None))
+        # A running round without a limit counts what it spent so far.
+        project_file.update("p", lambda p: p["tasks"][-1].update(cost_usd=3))
+        self.assertEqual(autopilot.committed(project_file.load("p")), 3)
+        self.assertEqual((project_tasks.part(None, 0.5), project_tasks.part(10, 0.5)), (None, 5))
+        self.assertNotIn("--max-budget-usd", project_tasks.claude_command(project_file.load("p"), None, "m"))
+        # Its Formalize runs have no hosted-model limit (0).
+        self.new(mode="autoformalize", members=[{"uuid": "main", "role": "main", "statement": "S", "proof": "P"}])
+        self.pilot(usd=None)
+        project_file.update("p", lambda p: p["autopilot"].update(round_usd=None))
+        self.assertEqual(self.schedule(), ["r1"])
+        self.assertEqual(self.submitted[-1]["settings"]["max_hosted_usd"], 0)
+
     def test_runs_end_proved_disproved_cancelled_or_failed(self):
         members = [{"uuid": u, "role": "main", "statement": "S", "proof": "P"} for u in ("a", "b", "c")]
         self.new(mode="autoformalize", members=members, autopilot={

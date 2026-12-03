@@ -274,7 +274,7 @@ class ExploreTest(unittest.TestCase):
                 self.assertEqual(environment["FINDINGS_TASK"], "t1")
                 self.assertNotIn("FINDINGS_READ_ONLY", environment)
                 self.assertIn(str(FINDINGS_BIN), environment["PATH"])
-                self.assertIn("Bash(findings:*)", project_tasks.claude_command(agent_project, limit))
+                self.assertIn("Bash(findings:*)", project_tasks.claude_command(agent_project, limit, "m"))
             # Each agent then reconciles its report with the late entries.
             self.assertEqual(sorted(f.name for _, f, _, _ in again),
                              ["agent_1", "agent_2", "agent_3"])  # fmt: skip

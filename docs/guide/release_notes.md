@@ -38,7 +38,11 @@ at a project's gate, which is decided on the page.
 Spending of projects is bounded separately from the hosted-model limit of a
 run, `max_hosted_usd`. Each task and each Formalize run has its own limit, 20
 USD by default, and the autopilot starts tasks only within a budget that the
-owner sets; an earlier autopilot does not carry over and must be
+owner sets; each of these limits may instead be set to No limit, whereas a
+limit of 0 is refused, and a task is limited to 200 USD and an autopilot budget
+to 2000 USD. The run settings `max_hosted_usd` and `max_hosted_calls` are
+separate: in a configuration and on the command line, 0 keeps its meaning of no
+limit. An earlier autopilot does not carry over and must be
 started again with such a budget, and hiding a project pauses its autopilot.
 A project imported from an archive arrives with its approval gate on and
 without a budget or an autopilot, so that it spends nothing until its
@@ -51,7 +55,9 @@ project), turns the project's approval gate on, so that nothing continues on
 an earlier approval until its owner approves again. Runs are queued at once,
 since no run awaits an approval of its own.
 The task card of a project's Formalize run offers Resume, Cancel, and Write
-the documents. A limit of 0 means no limit and counts as a raise; a run
+the documents. A higher limit, or the switch No limit, counts as a raise; a
+limit of 0 is refused, whereas one stored by the earlier release still means
+no limit; a run
 without a recorded limit takes the server's default hosted-model limit each
 time it starts, so raising that default raises the limit of such runs. The
 System view of the page of projects holds accounts, model servers, Lean

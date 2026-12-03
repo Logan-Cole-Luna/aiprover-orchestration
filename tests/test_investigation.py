@@ -177,11 +177,15 @@ class InvestigationTest(unittest.TestCase):
     def test_sessions_use_the_models_of_their_roles(self):
         sessions = {"explorer": {"provider": "codex", "model": "gpt-x"},
                     "referee": {"provider": "claude", "model": "claude-y"}}  # fmt: skip
-        project = {"service": "claude", "settings": {"sessions": sessions}}
-        self.assertEqual(project_tasks.session_model(project | {"role": "explorer"}), ("codex", "gpt-x"))
-        self.assertEqual(project_tasks.session_model(project | {"role": "referee"}), ("claude", "claude-y"))
-        # Without a model of its role, a session takes the service's.
-        self.assertEqual(project_tasks.session_model(project), ("claude", project_tasks.MODEL))
+        project = {"selection": {"orchestrator": {"provider": "custom", "model": "mine"}},
+                   "settings": {"sessions": sessions}}  # fmt: skip
+        choose = lambda role: project_tasks.session_choice(project | {"role": role})
+        self.assertEqual(choose("explorer")["model"], "gpt-x")
+        self.assertEqual(choose("referee")["model"], "claude-y")
+        # Without a model of its role, a session takes the orchestrator's; a
+        # choice stored without a reasoning level keeps the earlier one.
+        self.assertEqual(choose("curator"), {"effort": project_tasks.EARLIER_EFFORT,
+                                             **project["selection"]["orchestrator"]})
         self.assertIn("claude-y", project_tasks.claude_command({}, 1.0, "claude-y"))
 
     def test_optional_tools_follow_the_project_and_the_site(self):

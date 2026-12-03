@@ -194,7 +194,6 @@ tunnel() {
 start() {
   mkdir -p "$HOME_DIR/bin" "$PIDS"
   export PATH="$HOME_DIR/bin:$HOME/.local/bin:$(dirname "$PYTHON"):$ELAN_HOME/bin:$PATH"
-  unset ANTHROPIC_API_KEY OPENAI_API_KEY
   find_services
   check_ports
   prepare
@@ -204,7 +203,6 @@ start() {
     AIPROVER_PERSISTENT_CONFIG="$STATE/aiprover_persistent.toml" \
     AIPROVER_PERSISTENT_PROXY_PORT="$PROXY_PORT" \
     AIPROVER_MAX_PARALLEL="$MAX_PARALLEL" \
-    CLAUDE_AUTH=subscription \
     QUERY_SERVER_PER_USER=on \
     QUERY_SERVER_AUTH=off \
     ELAN_HOME \

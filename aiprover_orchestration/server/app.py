@@ -43,7 +43,7 @@ from collections import Counter
 from contextlib import asynccontextmanager
 from functools import lru_cache
 from pathlib import Path, PurePosixPath
-from typing import Literal
+from typing import Annotated, Literal
 
 from fastapi import Depends, FastAPI, HTTPException, Request, Response
 from fastapi.exception_handlers import http_exception_handler
@@ -55,7 +55,7 @@ from fastapi.responses import (
 )
 from fastapi.staticfiles import StaticFiles
 from starlette.background import BackgroundTask
-from pydantic import AliasChoices, BaseModel, Field, ValidationError
+from pydantic import AliasChoices, BaseModel, Field, ValidationError, model_validator
 from fastapi.exceptions import RequestValidationError
 
 from ..lean import releases
@@ -63,13 +63,12 @@ from ..library import api as library_api
 from ..orchestrator import gpu_usage, libraries
 from ..orchestrator.config import FILE_HEADER, MAIN_NAME, current_names
 from ..agents.base import TOKENS_PER_USD
-from ..agents.codex_cli import DEFAULT_CODEX_MODEL
 from ..orchestrator import project as project_file
 from ..orchestrator import autopilot
 from ..orchestrator import ledger as project_ledger
 from ..orchestrator.project import (CONCLUSIVE, PLAN_REVIEW, PROJECTS_DIR, open_cruxes, strategy_flag,
                                     task_state, task_status)
-from ..orchestrator.project_tasks import ROLES, THEOREM_NAME
+from ..orchestrator.project_tasks import ROLES, THEOREM_NAME, session_selection
 from ..findings import findings
 from ..orchestrator.reports import blueprint
 from ..orchestrator.reports.informal import RESULT_ROW_SUFFIX
@@ -692,14 +691,15 @@ def check_capacity(user: str) -> None:
 
 def require_sign_in(selection: dict) -> None:
     """Refuse a selection whose service is not signed in, naming it for the
-    page's prompt. A shared server's Claude is its owner's standing login."""
+    page's prompt. A service whose key is set needs no sign-in, and a shared
+    server's Claude is its owner's standing login."""
     chosen = {
         choice["provider"]
         for choice in selection.values()
     }
     for service, info in accounts.SERVICES.items():
         needed = service in chosen and (PER_USER or service == "codex")
-        if needed and not accounts.account(service):
+        if needed and not models.available(service):
             raise HTTPException(
                 409,
                 {"sign_in": service, "message": f"Sign in to {info['label']}"},
@@ -713,7 +713,7 @@ def check_group(name: str, selection: dict) -> None:
         raise HTTPException(
             400,
             f"group {name!r} has no model server: every role, "
-            "including the subagent, must use Claude or a hosted model",
+            "including the subagent, must use a hosted model",
         )
     if not group.job_name and models.checkpoint_of(selection) is not None:
         # A persistent server serves its own version; a checkpoint needs a
@@ -1353,12 +1353,17 @@ def requeued(job: dict) -> dict:
 
 class Resumption(BaseModel):
     max_hosted_usd: int | None = Field(
-        None, validation_alias=AliasChoices("max_hosted_usd", "max_claude_usd")
+        None, ge=1, validation_alias=AliasChoices("max_hosted_usd", "max_claude_usd")
     )
+    no_limit: bool = False  # stored as a limit of 0
     orchestrator: Selection | None = None
     gpu_group: str = ""
     # A research report for a replan; one command-line argument of the run.
     findings: str = Field("", max_length=60000)
+
+    @property
+    def limit(self) -> int | None:
+        return 0 if self.no_limit else self.max_hosted_usd
 
 
 def resumption_settings(body: Resumption, job: dict) -> dict:
@@ -1374,9 +1379,8 @@ def resumption_settings(body: Resumption, job: dict) -> dict:
         # A run from before model choices keeps the served config.
         selection = job_selection(job)
         selection = selection and models.validate(selection)
-        if body.max_hosted_usd is not None:
-            limit = {"max_hosted_usd": body.max_hosted_usd}
-            options |= settings.validate(limit)
+        if body.limit is not None:
+            options |= settings.validate({"max_hosted_usd": body.limit})
         if body.orchestrator:
             choice = {
                 "orchestrator": body.orchestrator.model_dump(exclude_none=True)
@@ -1417,8 +1421,8 @@ def resume_run(
         raise HTTPException(409, f"run is {job['state']}; it cannot resume")
     check_capacity(user)
     earlier = modernize(json.loads(job.get("options") or "{}")).get("max_hosted_usd")
-    # A limit of 0 means no limit, so it raises any earlier limit but 0.
-    asked = body.max_hosted_usd
+    # A stored limit of 0 means no limit, so no limit raises any earlier limit but 0.
+    asked = body.limit
     raised = asked is not None and earlier != 0 and (earlier is None or asked == 0 or asked > earlier)
     if not raised and spent_limit(job):
         raise HTTPException(409, "spending limit reached")
@@ -1438,6 +1442,10 @@ def request_report(
     if not reportable(job, run_files(run_dir(job, RESULTS_DIR))):
         raise HTTPException(409, "this run has no report to write")
     check_capacity(user)
+    # Only the documents' writer and reviewer run.
+    selection = job_selection(job)
+    inherited = {role: selection.get(role) or selection.get("orchestrator") for role in ("writer", "reviewer")}
+    require_sign_in({role: choice for role, choice in inherited.items() if choice})
     set_options(job, write_reports=True, documents_only=True)
     return requeued(job)
 
@@ -1793,17 +1801,6 @@ def machine_only(request: Request) -> str:
     return current_user(request)
 
 
-def served_models(url: str, api_key: str) -> list[str]:
-    """The model ids a server reports, which also shows that it answers."""
-    headers = {"Authorization": f"Bearer {api_key}"} if api_key else {}
-    call = urllib.request.Request(f"{url}/models", headers=headers)
-    try:
-        with urllib.request.urlopen(call, timeout=15) as reply:
-            return [entry["id"] for entry in json.load(reply)["data"]]
-    except (OSError, ValueError, KeyError, TypeError) as error:
-        raise HTTPException(400, f"{url}/models: {error}") from error
-
-
 class Secret(BaseModel):
     value: str = Field(min_length=1, max_length=2000)
 
@@ -1849,7 +1846,10 @@ def add_model_server(
         raise HTTPException(400, "a name has letters, digits, - and _")
     url = body.url.rstrip("/")
     api_key = body.api_key.strip()
-    served = served_models(url, api_key)
+    try:
+        served = model_servers.served_models(url, api_key)
+    except model_servers.PROBE_ERRORS as error:
+        raise HTTPException(400, f"{url}/models: {error}") from error
     model = body.model or next(iter(served), "")
     if model not in served:
         raise HTTPException(
@@ -2015,14 +2015,6 @@ def new_project(body: NewProject, user: str) -> dict:
         check_group(
             body.gpu_group, models.validate({"subagent": selection["subagent"]})
         )
-    if body.service == "codex":
-        choice = {
-            "provider": "codex",
-            "model": DEFAULT_CODEX_MODEL,
-            "effort": "high",
-        }
-        for role in ("orchestrator", "checker", "reviewer", "writer"):
-            selection[role] = choice
     LIBRARY_DIR.mkdir(exist_ok=True)
     PROJECTS_DIR.mkdir(parents=True, exist_ok=True)
     if not body.library:
@@ -2085,11 +2077,28 @@ class Explore(BaseModel):
     referee: bool = True
 
 
+# Spending limits in USD; None is no limit. An autopilot counts each round
+# at its limit, so a budget needs a limit per round.
+TaskLimit = Annotated[float | None, Field(gt=0, le=MAX_TASK_USD)]
+BudgetLimit = Annotated[float | None, Field(gt=0, le=MAX_AUTOPILOT_USD)]
+
+
+def check_budget(usd: float | None, per_task: float | None) -> None:
+    if usd is not None and per_task is None:
+        raise ValueError("a budget needs a limit per task")
+
+
 class Budget(BaseModel):
-    usd: float = Field(0, ge=0, le=MAX_AUTOPILOT_USD)  # of the autopilot
-    per_task_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
+    usd: BudgetLimit = 100  # of the autopilot
+    per_task_usd: TaskLimit = project_file.TASK_USD
     parallel: int = Field(1, ge=1, le=4)
+    idle: int = Field(3, ge=1, le=10)  # rounds without progress before it stops
     autopilot: bool = False
+
+    @model_validator(mode="after")
+    def check(self):
+        check_budget(self.usd if self.autopilot else None, self.per_task_usd)
+        return self
 
 
 class UnifiedProject(BaseModel):
@@ -2110,7 +2119,7 @@ class UnifiedSettings(BaseModel):
     approval_gate: bool | None = None
     explore: Explore | None = None
     models: ModelChoice | None = None
-    task_usd: float | None = Field(None, gt=0, le=MAX_TASK_USD)
+    task_usd: TaskLimit = None  # changed only when given; null is no limit
     # Of the Formalize runs started from now on.
     gpu_group: str | None = None
     lean_release: str | None = None
@@ -2121,13 +2130,13 @@ class UnifiedSettings(BaseModel):
 DEFAULT_ROLES = ("orchestrator", "checker", "reviewer", "writer")
 
 
-# The roles of the sessions of Explore and Review (project_tasks.session_model).
+# The roles of the sessions of Explore and Review (project_tasks.session_choice).
 SESSION_ROLES = ("explorer", "referee")
 
 
 def selection_of(choice: ModelChoice) -> tuple[dict, dict]:
     """The selection of the run roles that `choice` names, and the models of
-    the session roles (a Claude or Codex model each), checked."""
+    the session roles, checked."""
     def chosen(text: str) -> dict:
         provider, _, model = text.partition("/")
         return {"provider": provider, "model": model}
@@ -2136,8 +2145,6 @@ def selection_of(choice: ModelChoice) -> tuple[dict, dict]:
     sessions = {}
     for role, text in choice.overrides.items():
         if role in SESSION_ROLES:
-            if text and chosen(text)["provider"] not in ("claude", "codex"):
-                raise HTTPException(400, f"{role}: a session runs on a Claude or Codex model")
             sessions |= {role: chosen(text)} if text else {}
         elif role not in models.SELECTABLE_ROLES or role == "subagent":
             raise HTTPException(400, f"unknown role {role!r}")
@@ -2184,13 +2191,11 @@ def create_unified(body: UnifiedProject, user: str) -> dict:
         "members": [{"uuid": m.name, "role": "main", "statement": m.statement, "proof": proof}
                     for m in goal.members],
     }[goal.kind]  # fmt: skip
-    service = selection.get("orchestrator", {}).get("provider")
     subagent = selection.get("subagent")
     project = new_project(NewProject(
         title=body.title, goal=text, gpu_group=body.gpu_group or OFFERED_GROUPS[0],
         lean_release=body.lean_release,
         library=body.library, mode=body.mode,
-        service=service if service in ("claude", "codex") else "claude",
         subagent=Selection(**subagent) if subagent else None), user)  # fmt: skip
     budget = body.budget
     gate = body.mode == "prove" if body.approval_gate is None else body.approval_gate
@@ -2203,9 +2208,9 @@ def create_unified(body: UnifiedProject, user: str) -> dict:
         project["formal_statement"] = goal.formal_statement
     # An autopilot spends without a person, so it is set only when the
     # project starts.
-    if budget.autopilot and budget.usd and body.start:
+    if budget.autopilot and body.start:
         project["autopilot"] = {"usd": budget.usd, "round_usd": budget.per_task_usd, "parallel": budget.parallel,
-                                "idle": 3, "since": time.time(), "by": user}  # fmt: skip
+                                "idle": budget.idle, "since": time.time(), "by": user}  # fmt: skip
     if not given:
         project_ledger.add(project, "open", "goal", text, "")
     project_file.save(project)
@@ -2220,14 +2225,26 @@ def start_project(name: str, user: str) -> list[str]:
     if project["mode"] == "autoformalize":
         return formalize_project(name, user)
     if project.get("autopilot"):
-        require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
+        require_sign_in(autopilot_selection(project))
         return schedule(name)
     explore = project["settings"]["explore"]
     question = autopilot.ROUND_QUESTION.format(name="goal", reason=project.get("goal", ""))
     task = begin_task(name, Task(kind="explore", question=question, agents=explore["agents"],
                                  referee=explore["referee"],
-                                 max_usd=project["settings"].get("task_usd", 20)))  # fmt: skip
+                                 max_usd=project["settings"].get("task_usd", project_file.TASK_USD)))  # fmt: skip
     return [task["id"]]
+
+
+def autopilot_selection(project: dict) -> dict:
+    """The choices of an autopilot's work: its sessions and, when a round
+    writes the paper, the writer and reviewer."""
+    try:
+        papers = {role: {"provider": agent["backend"]}
+                  for role, agent in project_file.paper_agents(project).items()}
+    except ValueError as error:  # a model server the project chose is gone
+        raise HTTPException(409, str(error)) from error
+    # Its Review rounds always have a referee and a curator.
+    return session_selection(project, referee=True) | papers
 
 
 def known_project(name: str) -> str:
@@ -2265,7 +2282,8 @@ def project_path(name: str, user: str = Depends(current_user)) -> Path:
 
 @app.post("/api/projects/{name}/source", status_code=201)
 async def upload_source(
-    file: str, request: Request, name: str = Depends(known_project)
+    file: str, request: Request, name: str = Depends(known_project),
+    user: str = Depends(project_user),
 ) -> dict:
     """Add the body, a paper or a zip of its files, to the project's source."""
     body = await read_body(request, "source", MAX_SOURCE_BYTES)
@@ -2365,7 +2383,7 @@ def set_project_settings(
         settings = project["settings"]
         if body.approval_gate is not None:
             settings |= {"approval_gate": body.approval_gate, "gate_by": user}
-        if body.task_usd is not None:
+        if "task_usd" in body.model_fields_set:
             settings["task_usd"] = body.task_usd
         if body.explore:
             settings["explore"] = body.explore.model_dump()
@@ -2396,16 +2414,12 @@ def run_change(body: Submission, user: str):
             built = libraries.release(library)
             if (release or DEFAULT_LEAN_RELEASE) != built:
                 raise HTTPException(400, f"the project's library is built on Lean {built}")
-        orchestrator = roles.get("orchestrator", {}).get("provider")
         project |= {
             "selection": roles | ({"lean_release": release} if release else {}),
             "gpu_group": body.gpu_group,
             "settings": project["settings"] | {"run": run_settings},
             "paper_search": bool(run_settings.get("paper_search")),
         }
-        # Explore and review sessions run on the orchestrator's service.
-        if orchestrator in ("claude", "codex"):
-            project["service"] = orchestrator
 
     return change
 
@@ -2452,7 +2466,7 @@ class Task(BaseModel):
     # "check", a referee of one claim, is archived with decisions on claims.
     kind: Literal["explore", "review", "write", "formalize"]
     question: str = Field("", max_length=MAX_TEXT_CHARS)
-    max_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
+    max_usd: TaskLimit = project_file.TASK_USD
     blueprint: bool = False  # the report's theorems replace the unstarted ones
     after: str = Field("", pattern=rf"^({TASK_ID.pattern})?$")  # the task it continues
     # Tasks that continue an open explore task on its cruxes, within its limit.
@@ -2468,8 +2482,8 @@ def start_task(
     user: str = Depends(project_user),
 ) -> dict:
     """Start a task: explore (its agents and referee), a strategy review, or
-    the paper (write), on the project's service, one at a time, within a
-    user's cap; or formalize, which submits the project's results without a
+    the paper (write), on the project's selected models, one at a time, each
+    within the task's spending limit; or formalize, which submits the project's results without a
     run."""
     if body.kind == "formalize":
         started = formalize_project(name, user)
@@ -2493,17 +2507,20 @@ def begin_task(name: str, body: Task) -> dict:
     """Start a task of project_tasks.py in its own process."""
     project = project_file.load(name)
     if body.kind == "write":
-        require_sign_in({role: {"provider": agent["backend"]}
-                         for role, agent in project_file.paper_agents(project).items()})  # fmt: skip
+        try:
+            agents = project_file.paper_agents(project)
+        except ValueError as error:
+            raise HTTPException(409, str(error)) from error
+        require_sign_in({role: {"provider": agent["backend"]} for role, agent in agents.items()})
     else:
-        require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
+        require_sign_in(session_selection(project, referee=body.kind == "review" or body.referee))
     task_id = project_file.new_task_id(name)
     follow_ups = body.follow_ups if body.kind == "explore" else 0
     task = body.model_dump() | {
         "id": task_id, "state": "running", "started": time.time(), "follow_ups": follow_ups,
     }
     # The rounds of a task with follow-ups share its limit equally.
-    if follow_ups:
+    if follow_ups and body.max_usd is not None:
         task |= {"chain_usd": body.max_usd,
                  "max_usd": round(body.max_usd / (follow_ups + 1), 2)}
 
@@ -2558,10 +2575,15 @@ def request_changes(body: Changes, name: str = Depends(known_project),
 
 
 class Autopilot(BaseModel):
-    usd: float = Field(ge=0, le=MAX_AUTOPILOT_USD)  # 0 stops the autopilot
-    round_usd: float = Field(20, gt=0, le=MAX_TASK_USD)
+    usd: BudgetLimit
+    round_usd: TaskLimit = project_file.TASK_USD
     parallel: int = Field(1, ge=1, le=4)  # rounds at once
     idle: int = Field(3, ge=1, le=10)  # rounds without progress before it stops
+
+    @model_validator(mode="after")
+    def check(self):
+        check_budget(self.usd, self.round_usd)
+        return self
 
 
 @app.put("/api/projects/{name}/autopilot")
@@ -2570,20 +2592,28 @@ def set_autopilot(body: Autopilot, name: str = Depends(known_project),
     """Set a budget within which the project starts its rounds
     (orchestrator/autopilot.py), and start the first; running rounds finish."""
     project = project_file.load(name)
-    require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
+    require_sign_in(autopilot_selection(project))
 
     def change(project: dict) -> None:
-        # A budget set again keeps counting what the autopilot spent, and
-        # one turned off leaves what it would start to the owner.
+        # A budget set again keeps counting what the autopilot spent.
         earlier = project.pop("autopilot", None) or {}
-        if body.usd:
-            project["autopilot"] = body.model_dump() | {
-                "since": earlier.get("since", time.time()), "spent": earlier.get("spent", 0), "by": user}
-        else:
-            project_file.stop_autopilot(project, "")
+        project["autopilot"] = body.model_dump() | {
+            "since": earlier.get("since", time.time()), "spent": earlier.get("spent", 0), "by": user}
 
     project_file.update(name, change)
-    return {"started": schedule(name) if body.usd else []}
+    return {"started": schedule(name)}
+
+
+@app.delete("/api/projects/{name}/autopilot")
+def stop_autopilot(name: str = Depends(known_project), user: str = Depends(project_user)) -> dict:
+    """Turn the autopilot off; it leaves what it would start to the owner."""
+
+    def change(project: dict) -> None:
+        project.pop("autopilot", None)
+        project_file.stop_autopilot(project, "")
+
+    project_file.update(name, change)
+    return {"started": []}
 
 
 
@@ -3171,7 +3201,10 @@ def model_label(spec: dict, version: str) -> str:
         and spec.get("model") == "aiprover"
     ):
         return models.AIPROVER_VERSIONS.get(version, "AIProver")
-    info = models.CLAUDE_MODELS.get(spec.get("model"))
+    info = next(
+        (catalog[spec["model"]] for catalog in models.SERVICE_MODELS.values() if spec.get("model") in catalog),
+        None,
+    )
     label = info["label"] if info else spec.get("model", "?")
     return (
         f"{label} ({spec['effort']} reasoning)" if spec.get("effort") else label

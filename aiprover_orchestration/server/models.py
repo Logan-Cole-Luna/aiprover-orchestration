@@ -19,10 +19,16 @@ lemmas; the escalation follows the orchestrator unless chosen. A role absent fro
 a stored selection keeps the served config's model.
 """
 
+import hashlib
 import json
 import os
+import re
+import time
 from pathlib import Path
 
+from . import accounts
+from ..agents.base import CHAT_TIMEOUT
+from ..paths import default_run_config, hosted_only
 from ..utils.vocabulary import modernize
 from .model_servers import (
     CHECKPOINTS,
@@ -31,9 +37,12 @@ from .model_servers import (
     PERSISTENT,
     PERSISTENT_GROUP,
     custom_harness_config,
+    add_custom_server,
     custom_servers,
     key_file,
     server_endpoint,
+    PROBE_ERRORS,
+    served_models,
 )
 
 EFFORTS = ("low", "medium", "high", "xhigh", "max")
@@ -54,6 +63,15 @@ SERVICE_MODELS = {"claude": CLAUDE_MODELS, "codex": CODEX_MODELS}
 AIPROVER_VERSIONS = {name: f"AIProver {name} (server job)" for name in CHECKPOINTS} | {
     PERSISTENT_GROUP: PERSISTENT.get("label", "AIProver (persistent server)")
 }
+
+def default_prover() -> dict:
+    """The prover of a run that names none: on a deployment without a model
+    server, the hosted prover of its run configuration; else AIProver."""
+    if not hosted_only():
+        return {"provider": "aiprover", "model": next(iter(CHECKPOINTS), PERSISTENT_GROUP), "effort": ""}
+    prover = json.loads(default_run_config().read_text())["agents"]["prover"]
+    return {"provider": prover["backend"], "model": prover["model"], "effort": prover.get("effort", "")}
+
 
 DEFAULT_SELECTION = {
     "orchestrator": {
@@ -78,7 +96,7 @@ DEFAULT_SELECTION = {
         "model": "claude-opus-5-5",
         "effort": "high",
     },
-    "subagent": {"provider": "aiprover", "model": next(iter(CHECKPOINTS), PERSISTENT_GROUP), "effort": ""},
+    "subagent": default_prover(),
 }
 ROLES = {
     "orchestrator": "orchestrator",
@@ -91,6 +109,10 @@ ROLES = {
 # the model of.
 PHASE_ROLES = {"escalation": "escalation"}
 SELECTABLE_ROLES = (*ROLES, *PHASE_ROLES)
+# Roles without a choice that follow the orchestrator's: the pipeline gives its
+# reviewer and writer the orchestrator's specification, and the checker and
+# the phases are its own calls. The subagent keeps the served config's prover.
+ORCHESTRATOR_ROLES = ("checker", "reviewer", "writer", *PHASE_ROLES)
 ROLE_LABELS = {"escalation": "Escalation"}
 ROLE_DESCRIPTIONS = {
     "orchestrator": "Formalizes, sketches the proof and repairs",
@@ -109,13 +131,62 @@ CHAT_REPLY_TOKENS = 24576
 # Hosted-model calls per run: the served config limits them for a hosted
 # orchestrator and checker; a hosted subagent makes one call per lemma attempt
 # as well.
-CLAUDE_SUBAGENT_CALL_LIMIT = 40
+HOSTED_SUBAGENT_CALL_LIMIT = 40
 SUBAGENT_TIMEOUT = 5400
+
+
+# The key that makes a hosted provider available, and the ports of local
+# OpenAI-compatible servers (vLLM, Ollama) that are probed for their models.
+HOSTED_KEYS = {"claude": "ANTHROPIC_API_KEY", "codex": "OPENAI_API_KEY"}
+LOCAL_PORTS = {"vllm": 8000, "ollama": 11434}
+PROBE_SECONDS = 0.5
+DETECT_CACHE_SECONDS = 30
+detected_at, detected = float("-inf"), []
+
+
+def available(provider: str) -> bool:
+    """Whether a hosted provider needs no further sign-in: its key is in the
+    environment (`.env` included) or its client is signed in."""
+    return bool(os.environ.get(HOSTED_KEYS[provider]) or accounts.account(provider))
+
+
+def detect() -> list[str]:
+    """The choices (`provider/model`) usable now, by preference: hosted
+    providers with a key in the environment (`.env` included) or a signed-in
+    client, then the models of local servers, each added as a model server
+    unless one with its address and model exists. The
+    result is kept briefly so that the probes do not slow the page."""
+    global detected_at, detected
+    if time.monotonic() - detected_at > DETECT_CACHE_SECONDS:
+        detected = [
+            f"{provider}/{next(iter(SERVICE_MODELS[provider]))}"
+            for provider in HOSTED_KEYS
+            if available(provider)
+        ]
+        for label, port in LOCAL_PORTS.items():
+            url = f"http://127.0.0.1:{port}/v1"
+            try:
+                served = served_models(url, timeout=PROBE_SECONDS)
+            except PROBE_ERRORS:
+                continue
+            known = {(s["url"], s["model"]): name for name, s in custom_servers().items()}
+            for model in served:
+                name = known.get((url, model))
+                if not name:
+                    # A short hash keeps models whose names agree once cut
+                    # apart, and away from a server added by hand.
+                    digest = hashlib.sha1(f"{url} {model}".encode()).hexdigest()[:6]
+                    name = f"{label}-{re.sub(r'[^A-Za-z0-9_-]', '_', model)[:30]}-{digest}"
+                    add_custom_server(name, {"url": url, "model": model, "kind": "general"}, "")
+                detected.append(f"custom/{name}")
+        detected_at = time.monotonic()
+    return detected
 
 
 def catalog() -> dict:
     """What the page offers, for `GET /api/models`."""
     return {
+        "detected": detect(),  # first: it adds the local servers listed below
         **{
             service: [
                 {
@@ -154,10 +225,13 @@ def validate(selection: dict) -> dict:
     for role in SELECTABLE_ROLES:
         choice = (
             selection.get(role)
-            or (role in PHASE_ROLES and selection.get("orchestrator"))
+            or (role in ORCHESTRATOR_ROLES and selection.get("orchestrator"))
             or DEFAULT_SELECTION.get(role)
             or DEFAULT_SELECTION["orchestrator"]
         )
+        if role in ("checker", "reviewer", "writer") and not selection.get(role):
+            # An inherited choice has the orchestrator's models, not its tools.
+            choice = {k: v for k, v in choice.items() if k not in ("tools", "judge_tools")}
         provider, model, effort = (
             choice.get(key) or "" for key in ("provider", "model", "effort")
         )
@@ -236,9 +310,26 @@ def checkpoint_of(selection: dict) -> str | None:
     return CHECKPOINTS[next(iter(names))] if names else None
 
 
+def custom_server(name: str) -> dict:
+    """The model server `name`; ValueError names it if it was deleted."""
+    try:
+        return custom_servers()[name]
+    except KeyError:
+        raise ValueError(f"model server {name!r} no longer exists") from None
+
+
+def is_hosted(choice: dict) -> bool:
+    """Whether a choice is answered by a hosted service: a provider with a
+    sign-in, or a model server of kind hosted."""
+    return choice["provider"] in SERVICE_MODELS or (
+        choice["provider"] == "custom" and custom_server(choice["model"])["kind"] == "hosted"
+    )
+
+
 def chat_spec(role: str, choice: dict, spec: dict) -> dict:
     """The agent of a role that a service or a chat server answers, keeping
-    the options that `spec` gives it."""
+    the options that `spec` gives it; a choice without a reasoning level
+    takes the model's default."""
     if choice["provider"] in SERVICE_MODELS:
         agent = {
             key: value
@@ -246,27 +337,32 @@ def chat_spec(role: str, choice: dict, spec: dict) -> dict:
             if key in ("timeout", "max_output_tokens")
         }
         agent |= {"backend": choice["provider"], "model": choice["model"]}
-        if choice["effort"]:
+        if choice.get("effort"):
             agent["effort"] = choice["effort"]
-    elif choice["provider"] == "custom":
-        name, server = choice["model"], custom_servers()[choice["model"]]
-        agent = {
-            "backend": "openai_compatible",
-            "model": server["model"],
-            "base_url": server_endpoint(name, server),
-            "api_key_file": str(key_file(name)),
-            "timeout": spec.get("timeout", 2400),
-            "max_tokens": CHAT_REPLY_TOKENS,
-            "hosted": server["kind"] == "hosted",
-        }
     else:
         agent = {
             "backend": "openai_compatible",
-            "model": AIPROVER_SERVED_MODEL,
-            "base_url": VERSION_ENDPOINTS.get(choice["model"], AIPROVER_ENDPOINT),
-            "timeout": spec.get("timeout", 2400),
-            "max_tokens": CHAT_REPLY_TOKENS,
+            "timeout": spec.get("timeout", CHAT_TIMEOUT),
+            "max_output_tokens": CHAT_REPLY_TOKENS,
         }
+        if choice["provider"] == "custom":
+            name, server = choice["model"], custom_server(choice["model"])
+            agent |= {
+                "model": server["model"],
+                "base_url": server_endpoint(name, server),
+                "api_key_file": str(key_file(name)),
+                "hosted": server["kind"] == "hosted",
+            }
+            # A role that writes a whole document asks for more than a reply
+            # needs; only a hosted service is known to accept it, whereas a
+            # self-hosted server with a smaller context refuses the request.
+            if agent["hosted"] and spec.get("max_output_tokens"):
+                agent["max_output_tokens"] = spec["max_output_tokens"]
+        else:
+            agent |= {
+                "model": AIPROVER_SERVED_MODEL,
+                "base_url": VERSION_ENDPOINTS.get(choice["model"], AIPROVER_ENDPOINT),
+            }
     if role == "subagent":
         return agent
     tools = tool_choice(role, choice)
@@ -289,12 +385,12 @@ def build_config(base_config: Path, selection: dict) -> dict:
         if (
             role == "subagent"
             and choice["provider"] == "custom"
-            and custom_servers()[choice["model"]]["kind"] == "aiprover"
+            and custom_server(choice["model"])["kind"] == "aiprover"
         ):
             name = choice["model"]
             agents["prover"] = {
                 **agents["prover"],
-                "config": custom_harness_config(name, custom_servers()[name]),
+                "config": custom_harness_config(name, custom_server(name)),
                 "timeout": PROVER_TIMEOUTS[PERSISTENT_GROUP] or agents["prover"].get("timeout"),
             }
             continue
@@ -310,7 +406,7 @@ def build_config(base_config: Path, selection: dict) -> dict:
                 }
             continue
         spec = chat_spec(role, choice, spec)
-        if role == "subagent" and choice["provider"] in SERVICE_MODELS:
+        if role == "subagent" and is_hosted(choice):
             spec["timeout"] = SUBAGENT_TIMEOUT
         agents[ROLES[role]] = spec
     orchestrator = agents["orchestrator"]
@@ -325,6 +421,6 @@ def build_config(base_config: Path, selection: dict) -> dict:
             phases[prefix] = {**phases.get(prefix, {}), **override}
     for version in checkpoint_names(selection):
         config |= VERSION_SETTINGS.get(version, {})
-    if selection.get("subagent", {}).get("provider") in SERVICE_MODELS:
-        config["max_hosted_calls"] = CLAUDE_SUBAGENT_CALL_LIMIT
+    if "subagent" in selection and is_hosted(selection["subagent"]):
+        config["max_hosted_calls"] = HOSTED_SUBAGENT_CALL_LIMIT
     return config

@@ -411,6 +411,8 @@ next_steps() {
   say "   or paste <informal_theorem>...</informal_theorem> and <informal_proof>...</informal_proof>."
   [ -n "$(ls data/*.jsonl 2>/dev/null)" ] \
     || say "   data/ is not in git: copy data/*.jsonl here to run problems by uuid."
+  say "3. Start the web server and open http://127.0.0.1:8443/projects:"
+  say "     aiprover/nix/tools/bin/python3 -m uvicorn aiprover_orchestration.server.app:app --port 8443"
   say "Interactive shell with the same tools: nix develop (or direnv allow)."
 }
 

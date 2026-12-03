@@ -64,12 +64,16 @@ class ResumptionTest(RequestTest):
         self.assertEqual(reply["options"], body)
 
     def test_a_raised_limit_or_none_resumes_at_once(self):
-        # A limit of 0 means no limit, which raises any earlier limit but 0.
-        replies = [self.post("finished", "failed", "resume", {"max_hosted_usd": usd}, token="tester-token", run=run,
+        # No limit is stored as 0, which raises any earlier limit but 0.
+        replies = [self.post("finished", "failed", "resume", body, token="tester-token", run=run,
                              owner="tester", cost=60, options=json.dumps({"max_hosted_usd": earlier}))
-                   for usd, earlier, run in ((200, 50, "r1"), (0, 50, "r2"), (0, 0, "r3"))]  # fmt: skip
+                   for body, earlier, run in (({"max_hosted_usd": 200}, 50, "r1"), ({"no_limit": True}, 50, "r2"),
+                                              ({"no_limit": True}, 0, "r3"))]  # fmt: skip
         self.assertEqual([(r["state"], r["options"].get("max_hosted_usd")) for r in replies],
                          [("queued", 200), ("queued", 0), ("finished", 0)])  # fmt: skip
+
+    def test_a_limit_of_zero_is_refused(self):
+        self.assertEqual(self.post("finished", "failed", "resume", {"max_hosted_usd": 0}, cost=60)["status"], 422)
 
     def test_a_project_plan_review_needs_its_owner(self):
         # A project's runs are those its results record, whatever their group.

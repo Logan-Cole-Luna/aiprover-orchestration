@@ -25,7 +25,7 @@ class ElisionTest(unittest.TestCase):
                        + [{"role": "assistant", "content": "done"}])
         agent._post = lambda *_: {"choices": [{"message": next(replies)}], "usage": {"prompt_tokens": 900}}
         messages = [{"role": "user", "content": "go"}]
-        agent._converse(messages, FakeSession())
+        agent.converse(messages, FakeSession())
         return [m["content"] for m in messages if m["role"] == "tool"]
 
     def test_old_results_are_dropped_near_the_limit_and_kept_otherwise(self):

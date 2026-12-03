@@ -1,5 +1,5 @@
-"""Tasks of a project on its service, Claude or Codex, each in a process that
-outlives the server.
+"""Tasks of a project on its selected models, each in a process that outlives
+the server.
 
 An explore task has one or more agents work on one question at once, each
 choosing its direction from what the others post to the project's ledger
@@ -11,9 +11,12 @@ for a blueprint is an explore task whose question says so. The referee's
 report supplies the project's open statements, claims, retirements, main
 obstacles, results, and proposed blueprint, which join the ledger (`absorb`).
 A review task is a session that reviews the project's strategy, and its
-referee. A write task writes the project's paper. The sessions of Explore
-and Review use the project's models of the explorer and the referee if it
-names them (`session_model`). Each task lies in
+referee. A write task writes the project's paper. A session runs on the project's
+model of its role, the explorer or the referee if the project names it, else
+the orchestrator's (`session_choice`): a Claude or Codex model through its
+command-line client, and any other model, such as a self-hosted one, through
+the chat loop of agents/openai_compatible.py over the tools of
+agents/session_tools.py. Each task lies in
 data/projects/<name>/tasks/<id>/.
 
 After each refereed explore or review task a curator session rewrites the
@@ -33,6 +36,7 @@ prove. The check task, which had the service referee one claim, is archived.
 
 import fcntl
 import json
+import math
 import os
 import re
 import shutil
@@ -40,9 +44,10 @@ import subprocess
 import sys
 import threading
 import time
+from functools import partial
 from pathlib import Path
 
-from ..agents.base import TOKENS_PER_USD, TURNS_PER_USD, billed_tokens
+from ..agents.base import STOPPING, TOKENS_PER_USD, TURNS_PER_USD, billed_tokens
 from ..agents.codex_cli import DEFAULT_CODEX_MODEL, parse_events, token_usage
 from ..agents.codex_cli import command as codex_command
 from ..agents.common import (
@@ -51,26 +56,28 @@ from ..agents.common import (
     LEAN_CHECK_BIN,
     MAX_RETRIES,
     OPTIONAL_COMMANDS,
+    STOP_GRACE_SECONDS,
     failed_call,
     make_lean_project,
 )
-from ..agents.session_tools import TURN_LIMIT
+from ..agents.pool import build_agent
+from ..agents.session_tools import TURN_LIMIT, Session
 from ..cas import site_commands
 from ..findings.findings import digest, entries
 from . import ledger as project_ledger
 from .ledger import TASK_VIEWS
+from ..utils.environment import without_secrets
 from ..utils.processes import run_group
 from ..paths import LIBRARIES_DIR
 from ..limits import TOOL_TIMEOUT_ENV
 from . import prompts
-from .project import (AGENTS, HOSTED_MODELS, PROJECTS_DIR, load, new_task_id, paper, source_path,
+from .project import (AGENTS, PROJECTS_DIR, hosted_models, load, new_task_id, paper, source_path,
                       replace_unstarted, strategy_flag, task_dir, task_state, update, with_ledger)
 from .structures import extract_named, extract_tag
 
 THEOREM_NAME = re.compile(r"[A-Za-z0-9_-]{1,80}")
 ROLES = ("background", "main")
 
-MODEL = HOSTED_MODELS["orchestrator"]
 # A session of the hand-run research took at most this long.
 SESSION_SECONDS = 3 * 3600
 # As in those sessions: no web, whose pages could steer a session with Python.
@@ -106,6 +113,12 @@ DIGEST_CHARS = 20_000
 MAX_PROOF_CHARS = 40_000
 CURATOR_SHARE = 0.1
 CURATED = ("explore", "review")
+
+
+def part(limit: float | None, share: float) -> float | None:
+    """A share of a spending limit; no limit (None) stays none."""
+    return None if limit is None else limit * share
+
 # Every session writes its report as it goes, so that a session that ends
 # early, at a limit or by an error, leaves what it found.
 REPORT_NOTE = """
@@ -113,9 +126,10 @@ REPORT_NOTE = """
 Write `report.md` early, with an outline and your findings so far, and update
 it as you work. A session can end at any turn, and only the file is kept: your
 final message is not the report."""
-# A Codex session reaches files only through agents/session_tools.py; its own
-# patch tool is refused by the read-only sandbox, and it has no sub-agents.
-CODEX_NOTE = """
+# A session on a model without its own tools reaches files only through
+# agents/session_tools.py (a Codex session's own patch tool is refused by the
+# read-only sandbox), and it has no sub-agents.
+TOOLS_NOTE = """
 
 Tools. Read the project's files with `read_file`, `list_files`, and `grep`.
 Write files, including `report.md`, with `write_file` and `edit_file`; paths
@@ -184,28 +198,55 @@ def session_environment(project: dict, folder: Path) -> dict[str, str]:
     }
 
 
-def session_model(project: dict) -> tuple[str, str]:
-    """The service and model of a session: the project's model of the
-    session's role (`role`, explorer or referee; settings `sessions`) when it
-    is a Claude or Codex model, else the model of the project's service."""
-    choice = project.get("settings", {}).get("sessions", {}).get(project.get("role", ""), {})
-    if choice.get("provider") in ("claude", "codex"):
-        return choice["provider"], choice["model"]
+# The providers whose sessions run in their command-line clients; any other
+# model runs through the chat loop over the session tools.
+CLIENTS = ("claude", "codex")
+# The roles of the sessions of a task: the curator follows the orchestrator.
+TASK_SESSIONS = ("explorer", "referee", "curator")
+# Wait before a chat session asks again after a transient failure that names no wait.
+RETRY_WAIT_S = 60
+
+
+EARLIER_EFFORT = "high"
+
+
+def session_choice(project: dict) -> dict:
+    """The model choice of a session, as the project's selection holds it:
+    the choice of the session's role (`role`; settings `sessions`), else the
+    orchestrator's. A project that selected nothing takes the default model of
+    its service."""
+    sessions = project.get("settings", {}).get("sessions", {})
+    choice = sessions.get(project.get("role", "")) or (project.get("selection") or {}).get("orchestrator")
+    if choice:
+        # A choice stored without a level keeps the one every session had then.
+        return {"effort": EARLIER_EFFORT, **choice}
     service = project.get("service", "claude")
-    return service, DEFAULT_CODEX_MODEL if service == "codex" else MODEL
+    return {"provider": service, "effort": "",
+            "model": DEFAULT_CODEX_MODEL if service == "codex" else hosted_models()["orchestrator"]}  # fmt: skip
 
 
-def claude_command(project: dict, limit: float, model: str = MODEL) -> list[str]:
+def session_selection(project: dict, referee: bool | None = None) -> dict[str, dict]:
+    """The choices of the sessions of a task, by role, which decide the
+    sign-ins it needs; without a referee there is no referee or curator. By
+    default the project's explore setting says whether there is one."""
+    if referee is None:
+        referee = project.get("settings", {}).get("explore", {}).get("referee", True)
+    roles = TASK_SESSIONS if referee else TASK_SESSIONS[:1]
+    return {role: session_choice(project | {"role": role}) for role in roles}
+
+
+def claude_command(project: dict, limit: float | None, model: str, effort: str = "") -> list[str]:
     """A session that reads only this project's files."""
     readable = readable_files(project)
     reads = [f"{rule}(/{path}/**)" for path in readable
              for rule in ("Read", "Glob", "Grep")]
     reads.append(f"Read(/{LIBRARIES_DIR / project.get('library', '')})")
     reads += [f"Bash({name}:*)" for name, *_ in optional_tools(project)]
-    return ["claude", "-p", "--model", model, "--effort", "high",
+    return ["claude", "-p", "--model", model, *(["--effort", effort] if effort else []),
             "--tools", TOOLS, "--setting-sources", "", "--strict-mcp-config",
             "--no-session-persistence", "--permission-mode", "dontAsk",
-            "--max-budget-usd", str(limit), "--add-dir", *map(str, readable),
+            *(["--max-budget-usd", str(limit)] if limit is not None else []),
+            "--add-dir", *map(str, readable),
             "--allowedTools", *PERMISSIONS, *reads,
             "--output-format", "stream-json", "--verbose"]
 
@@ -223,29 +264,109 @@ def result_event(output: str) -> dict:
     raise json.JSONDecodeError("no result event", output, 0)
 
 
+def session_reads(project: dict) -> tuple[str, ...]:
+    """The trees a session on the session tools reads."""
+    library = (str(LIBRARIES_DIR / project["library"]),) if project.get("library") else ()
+    return (*map(str, readable_files(project)), *library)
+
+
+def session_commands(project: dict) -> tuple[str, ...]:
+    """The programs a session on the session tools runs."""
+    return ("python3", "lean-check", *(name for name, *_ in optional_tools(project)))
+
+
+def chat_session(
+    project: dict, folder: Path, prompt: str, limit: float | None, choice: dict
+) -> tuple[str, str | None, float]:
+    """A session on a chat model, through the tool loop of
+    agents/openai_compatible.py over the tools of agents/session_tools.py, as
+    a Codex session has them. Returns the model's last message, the failure
+    that ended the session, if any, and its cost: nothing for a self-hosted
+    model, its tokens at `TOKENS_PER_USD` for a hosted one. Its limit is on
+    turns, as Codex's, and on tokens for a hosted model."""
+    from ..server.models import chat_spec
+
+    turns = 0 if limit is None else max(1, round(limit * TURNS_PER_USD))
+    agent = build_agent(chat_spec("explorer", {"effort": "", **choice}, {}) | {
+        "max_budget_usd": math.inf if limit is None else limit, "max_turns": turns or sys.maxsize})  # fmt: skip
+    tools = Session(
+        str(folder), list(session_reads(project)), list(session_commands(project)), turns,
+        partial(run_group, stop=STOPPING, grace=STOP_GRACE_SECONDS,
+                env=without_secrets(env=session_environment(project, folder))),
+    )  # fmt: skip
+    messages = [{"role": "user", "content": prompt}]
+    cap = agent.max_call_tokens
+    start, tokens = time.monotonic(), 0
+    for attempt in range(MAX_RETRIES + 1):
+        # Each attempt has what the time and the token cap of the session leave.
+        agent.timeout = SESSION_SECONDS - (time.monotonic() - start)
+        agent.max_call_tokens = cap - tokens
+        done = agent.converse(messages, tools)
+        tokens += sum(map(billed_tokens, done.usage.values()))
+        left = SESSION_SECONDS - (time.monotonic() - start)
+        if not done.retryable or attempt == MAX_RETRIES or left <= RETRY_WAIT_S:
+            break
+        time.sleep(done.retry_after_s or RETRY_WAIT_S)
+    return done.text, done.error, tokens / TOKENS_PER_USD if agent.hosted else 0.0
+
+
+def session_report(folder: Path, final: str, explain) -> str:
+    """The report of a session that ended with the message `final`: its file,
+    or a final message long enough to be the report; `explain()` says why
+    there is none."""
+    report = folder / "report.md"
+    # The session's last message, kept for diagnosis; one long enough to be a
+    # report stands in for a report the session did not write to its file.
+    (folder / "reply.md").write_text(final or "")
+    if not report.exists() and len(final or "") >= REPORT_CHARS:
+        report.write_text(final)
+    if not report.exists():
+        raise RuntimeError(explain())
+    return report.read_text()
+
+
 def session(
-    project: dict, folder: Path, prompt: str, limit: float, spent: list
+    project: dict, folder: Path, prompt: str, limit: float | None, spent: list
 ) -> str:
-    """The report of a session in `folder`. `spent` receives its cost before
-    a failure can lose it: its limit, if the session never answers. Codex
-    reports tokens, so its limit is on turns and its cost is converted."""
+    """The report of a session in `folder`, on the model the project selected
+    for its role. `spent` receives its cost before a failure can lose it: its
+    limit, if the session never answers. A session without a limit (None) runs
+    until it ends. Codex reports tokens, so its limit is on turns and its cost
+    is converted."""
     folder.mkdir(parents=True, exist_ok=True)
     make_lean_project(folder)
-    service, model = session_model(project)
+    choice = session_choice(project)
+    service, model, effort = choice["provider"], choice["model"], choice.get("effort", "")
+    notes = REPORT_NOTE + (TOOLS_NOTE if service != "claude" else "") + "".join(
+        note for _, _, note, _ in optional_tools(project))
+    if service not in CLIENTS:
+        final, failure, cost = chat_session(project, folder, prompt + notes, limit, choice)
+        spent.append(cost)
+        failure = failure or ""
+        if "timed out" in failure:
+            # As a CLI session at its time limit: the report it wrote, and no
+            # reply.md, which tells the curator that the session did not end.
+            if (folder / "report.md").exists():
+                return (folder / "report.md").read_text()
+            raise RuntimeError(f"Timed out without writing its report (report.md). {failure[:400]}")
+        subtype = "error_max_turns" if "turn limit" in failure else (
+            "error_max_budget_usd" if "token limit" in failure else "")
+        return session_report(folder, final, lambda: no_report(
+            subtype, subprocess.CompletedProcess([], 0, "", f"ERROR {failure}" if failure else ""),
+            limit, cost))  # fmt: skip
     codex = service == "codex"
     command = (
         codex_command(
             model,
-            "high",
+            effort,
             folder,
             True,
-            read=tuple(map(str, readable_files(project)))
-            + ((str(LIBRARIES_DIR / project["library"]),) if project.get("library") else ()),
-            tools=("python3", "lean-check", *(name for name, *_ in optional_tools(project))),
-            max_turns=round(limit * TURNS_PER_USD),
+            read=session_reads(project),
+            tools=session_commands(project),
+            max_turns=0 if limit is None else round(limit * TURNS_PER_USD),
         )
         if codex
-        else claude_command(project, limit, model)
+        else claude_command(project, limit, model, effort)
     )
     # A session refused on the account's usage limit starts again once the
     # limit resets, as a run's calls do (agents/pool.py). Every attempt's
@@ -257,17 +378,14 @@ def session(
                 command,
                 cwd=folder,
                 timeout=SESSION_SECONDS,
-                stdin=prompt
-                + REPORT_NOTE
-                + (CODEX_NOTE if codex else "")
-                + "".join(note for _, _, note, _ in optional_tools(project)),
+                stdin=prompt + notes,
                 env=session_environment(project, folder),
                 # The events, followed live on the project page.
                 log=folder / "events.jsonl",
             )
             payload = {} if codex else result_event(reply.stdout)
         except (subprocess.TimeoutExpired, json.JSONDecodeError):
-            spent.append(cost + limit)
+            spent.append(cost + (limit or 0))
             # A session stopped at its time limit leaves the report it wrote.
             if (folder / "report.md").exists():
                 return (folder / "report.md").read_text()
@@ -283,19 +401,9 @@ def session(
             break
         time.sleep(wait)
     spent.append(cost)
-    report = folder / "report.md"
-    # The session's last message, kept for diagnosis; one long enough to be a
-    # report stands in for a report the session did not write to its file.
     final = parse_events(reply.stdout)[0] if codex else payload.get("result", "")
-    (folder / "reply.md").write_text(final or "")
-    if not report.exists() and len(final or "") >= REPORT_CHARS:
-        report.write_text(final)
-    if not report.exists():
-        raise RuntimeError(
-            no_report(payload.get("subtype", ""), reply, limit, spent[-1])
-            + activity(reply.stdout, payload, final)
-        )
-    return report.read_text()
+    return session_report(folder, final, lambda: no_report(payload.get("subtype", ""), reply, limit, cost)
+                  + activity(reply.stdout, payload, final))  # fmt: skip
 
 
 def activity(output: str, payload: dict, final: str) -> str:
@@ -319,17 +427,17 @@ def activity(output: str, payload: dict, final: str) -> str:
     return text
 
 
-def no_report(subtype: str, reply, limit: float, cost: float) -> str:
+def no_report(subtype: str, reply, limit: float | None, cost: float) -> str:
     """Why a session ended without its report, in terms of what to change."""
     again = "Run it again with a higher limit."
-    turns = round(limit * TURNS_PER_USD)
-    if subtype == "error_max_turns" or TURN_LIMIT in reply.stdout:
+    turns = round((limit or 0) * TURNS_PER_USD)
+    if limit is not None and (subtype == "error_max_turns" or TURN_LIMIT in reply.stdout):
         return (
             f"Stopped at its turn limit before writing its report: {turns} "
             f"tool calls, which its limit of ${limit:g} allows "
             f"({TURNS_PER_USD} per USD). {again}"
         )
-    if subtype == "error_max_budget_usd" or cost >= limit:
+    if limit is not None and (subtype == "error_max_budget_usd" or cost >= limit):
         return (
             f"Stopped at its spending limit of ${limit:g} (spent ${cost:.2f}) "
             f"before writing its report. {again}"
@@ -438,7 +546,7 @@ def curate(project: dict, task: dict, folder: Path, spent: list) -> None:
                 proof=proof if proof.exists() else "(none yet: write the first version)",
                 report=folder / "report.md", tasks=folder.parent, max_chars=MAX_PROOF_CHARS,
             ),  # fmt: skip
-            task["max_usd"] * CURATOR_SHARE,
+            part(task["max_usd"], CURATOR_SHARE),
             spent,
         ).strip()
         # A session stopped at its time limit returns its partial report and
@@ -612,7 +720,7 @@ def summary_fields(report: str) -> dict:
 
 
 def referee(
-    project: dict, task: dict, folder: Path, spent: list, limit: float,
+    project: dict, task: dict, folder: Path, spent: list, limit: float | None,
     draft: str, files: str, **fields,
 ):  # fmt: skip
     """The referee of a draft whose files lie in `files` of `folder`; what
@@ -669,7 +777,7 @@ def explore(project: dict, task: dict, folder: Path, spent: list):
     count, refereed = task.get("agents", AGENTS), task.get("referee", True)
     shared = PROJECTS_DIR / project["name"]
     names = [f"agent_{k}" for k in range(1, count + 1)]
-    limit = task["max_usd"] / (count + refereed)
+    limit = part(task["max_usd"], 1 / (count + refereed))
     project = {**project, "paper_search": True, "sat_search": True}
     filled = paths(project) | {"question": continuation(project, task) + task["question"],
                                "agents": count, "shared": shared,
@@ -687,7 +795,7 @@ def explore(project: dict, task: dict, folder: Path, spent: list):
                 {**project, "findings": str(shared), "findings_task": task["id"], "role": "explorer"},
                 folder / name,
                 template.format(**filled | {"question": question(name)}, agent=name),
-                limit * share,
+                part(limit, share),
                 spent,
             )
         except Exception as error:
@@ -737,10 +845,10 @@ def review(project: dict, task: dict, folder: Path, spent: list):
         project | {"role": "explorer"},
         folder / "draft",
         prompts.REVIEW_TEMPLATE.format(**filled, tasks=folder.parent, ledger=ledger(project)),
-        task["max_usd"] / 2,
+        part(task["max_usd"], 0.5),
         spent,
     )
-    return referee(project, task, folder, spent, task["max_usd"] / 2, draft, "`draft/`")
+    return referee(project, task, folder, spent, part(task["max_usd"], 0.5), draft, "`draft/`")
 
 
 def explore_draft(names: list[str], reports: dict, failed: dict, summary: str) -> str:
@@ -787,7 +895,7 @@ def explore_draft(names: list[str], reports: dict, failed: dict, summary: str) -
 
 
 def write_paper(project: dict, task: dict, folder: Path, spent: list):
-    record = paper(project, task["max_usd"])
+    record = paper(project, task["max_usd"] or 0)
     spent.append(record["cost_usd"])
     if not record["compiled"]:
         raise RuntimeError(f"the paper did not compile: {record['problems']}")
@@ -819,7 +927,7 @@ def run(name: str, task_id: str) -> None:
     spent, folder = [], task_dir(name, task_id)
     curated = task["kind"] in CURATED and task.get("referee", True)
     # A curated task's sessions leave the curator its share of the limit.
-    sessions = {**task, "max_usd": task["max_usd"] * (1 - CURATOR_SHARE)} if curated else task
+    sessions = {**task, "max_usd": part(task["max_usd"], 1 - CURATOR_SHARE)} if curated else task
     try:
         absorbed = KINDS[task["kind"]](project, sessions, folder, spent)
     except (Exception, SystemExit) as error:
@@ -851,17 +959,18 @@ def follow_up(name: str, task_id: str) -> str | None:
     replace it."""
     tasks = {t["id"]: t for t in load(name)["tasks"]}
     task = tasks[task_id]
-    left = task.get("chain_usd", task["max_usd"]) - task.get("cost_usd", 0)
+    chain = task.get("chain_usd", task["max_usd"])  # None: no limit
+    left = None if chain is None else round(chain - task.get("cost_usd", 0), 2)
     earlier = tasks.get(task.get("after"), {})
     stalled = (set(task.get("cruxes", {})) == set(earlier.get("cruxes", {}))
                and not task.get("findings"))  # fmt: skip
     if (task.get("outcome") != "open" or not task.get("cruxes") or stalled
-            or task.get("follow_ups", 0) < 1 or left < MIN_FOLLOW_UP_USD):  # fmt: skip
+            or task.get("follow_ups", 0) < 1 or (left is not None and left < MIN_FOLLOW_UP_USD)):  # fmt: skip
         return None
     listed = "\n".join(f"- {key}: {text}" for key, text in task["cruxes"].items())
     new = {key: task[key] for key in ("kind", "agents") if key in task} | {
         "question": prompts.FOLLOW_UP_TEMPLATE.format(cruxes=listed), "follow_up": True,
-        "max_usd": round(min(task["max_usd"], left), 2), "chain_usd": round(left, 2),
+        "max_usd": left and min(task["max_usd"], left), "chain_usd": left,
         "after": task_id, "follow_ups": task["follow_ups"] - 1,
         "id": new_task_id(name), "state": "running",
         "started": time.time(), "pid": os.getpid(),

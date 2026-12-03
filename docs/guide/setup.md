@@ -36,7 +36,14 @@ the installation.
 ```
 
 Run without `--endpoint`, `./setup` keeps the endpoint it wrote before, or asks
-for one.
+for one. With `--yes` no question is asked, so a first run requires
+`--endpoint`.
+
+The reasoning proxy that `./setup` starts runs detached and does not survive a
+reboot. After a restart of the machine, `bash orchestration_plugin/setup.sh
+endpoint` opens the connection and starts the proxy again, and `bash
+orchestration_plugin/setup.sh stop` stops it. A deployment without a model
+server (`--endpoint none`) starts no proxy.
 
 ## Options
 
@@ -54,7 +61,7 @@ for one.
 | `--harness PATH` | Use an AIProver harness checkout instead of the `vendor/AIProver/` submodule; kept until given again |
 | `--no-lean` | Skip the Lean build and the plugin installation |
 | `--no-plugin` | Link the configuration but install no Claude Code plugin |
-| `--yes` | Accept every default |
+| `--yes` | Ask no question and take each default; without a stored endpoint, `--endpoint` is required |
 | `--dry-run` | Print what would happen and change nothing |
 | `--installer official\|determinate` | The Nix installer to use |
 

@@ -171,7 +171,7 @@ class OpenAICompatibleAgent(Agent):
         except (urllib.error.URLError, TimeoutError, ConnectionError) as e:
             return Completion(error=f"connection error: {e}", retryable=True)
 
-    def _converse(self, messages: list, session: Session | None) -> Completion:
+    def converse(self, messages: list, session: Session | None) -> Completion:
         """Request replies, answering tool calls, until the model replies or
         reaches a limit."""
         tools = session and [
@@ -267,7 +267,7 @@ class OpenAICompatibleAgent(Agent):
 
     def complete_once(self, prompt: str, system_prompt: str) -> Completion:
         if not self.tools:
-            return self._converse(
+            return self.converse(
                 [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": prompt},
@@ -288,7 +288,7 @@ class OpenAICompatibleAgent(Agent):
                     grace=STOP_GRACE_SECONDS,
                 ),
             )
-            return self._converse(
+            return self.converse(
                 [
                     {"role": "system", "content": system_prompt + note},
                     {"role": "user", "content": prompt},

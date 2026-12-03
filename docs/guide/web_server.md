@@ -21,7 +21,9 @@ A run proves one result of a project in Lean; Formalize starts it with the
 models, GPU group, Lean release, and run settings of the project, the last of
 which set escalations, retries, attempts, session limits, the hosted-model
 limit, and optional stages such as arXiv search. A Lean release that is not
-installed is downloaded with its matching Mathlib, REPL, and CSLib. In mode
+installed is installed with its matching Mathlib, REPL, and CSLib from the
+System view on the machine of the server, and a submission that names an
+uninstalled release is refused. In mode
 prove, a run withholds any given proof, keeps a Lean statement exactly as
 given, and drafts its own proof before decomposing it.
 
@@ -31,8 +33,9 @@ of the time of each stage, and its files: the walkthrough `trace.html`, which
 follows the run chapter by chapter and leads to its replay of every stage,
 job, and session, the report, the informal proof, and the standalone Lean
 file. The task card cancels a run that is queued, running, or waiting, resumes
-a stopped run from its trace at its limit or a limit entered beside the
-button, and writes the documents of a proved run that lacks them. A run that
+a stopped run from its trace at its limit, at a limit entered beside the
+button, or without a limit when the switch No limit is on, and writes the
+documents of a proved run that lacks them. A run that
 belongs to no project, such as one imported from elsewhere with Import a run
 from a zip of its `results/<run_id>/` folder or of its export, appears as a
 project with one goal whose side panel resumes the run from its trace, with a
@@ -157,10 +160,19 @@ run limited to one round's budget. Nothing starts while the project waits at
 its gate. With the gate off, Formalize starts on a complete argument without a
 person, each run limited to the project's limit of a task. The autopilot stops
 when the project is done, when its budget covers no further round, or after a
-chosen number of rounds that establish nothing, and hiding a project pauses it; whenever the autopilot stops, the
-project's approval gate turns on. A task started by hand holds the project
-while it runs. The server submits these runs on the project's behalf,
+chosen number of rounds that establish nothing, and hiding a project or its Stop button pauses it; whenever the autopilot stops, the
+project's approval gate turns on. Each spending limit, the limit of a task
+and the autopilot's budget included, may instead be set to No limit, which
+suits a model hosted locally; a budget nevertheless requires a limit per
+task, since it counts each round at that limit, whereas an autopilot without
+a budget stops only for the other reasons above. A task started by hand holds
+the project while it runs. The server submits these runs on the project's behalf,
 in its owner's name.
+
+Hiding a project leaves it out of the list for every user of the server, and
+unhiding shows it again; nothing of the project changes. A project migrated
+without an owner belongs to `guest`, so that with authentication only the
+`guest` token changes it.
 
 A project's settings set the approval gate, the agents and referee of Explore,
 the limit of a task, the models of the roles and sessions, and the GPU group,
@@ -271,13 +283,27 @@ numpy, scipy, and sympy.
 
 The first run that selects a hosted service without a login prompts for its
 sign-in on the page. "Model servers" adds any OpenAI-compatible server that
-answers from the host, as a chat model or as an AIProver server; the page
-accepts no API keys while the server runs without authentication.
+answers from the host, as a chat model or as an AIProver server. The form
+accepts the key of a server that requires one and stores it in a file that
+only the server's account reads; like sign-ins, servers are added only from
+the machine of the server.
+
+The Explore, Review, referee, and curator sessions of a project run on the
+model the project selected for their role, the explorer or referee model if
+set and the orchestrator model otherwise. A model of a hosted service with a
+command-line client runs in that client, and any other model, including a
+self-hosted one, through the same file, Lean, and command tools over its chat
+endpoint, so that a project
+on a self-hosted model asks for no sign-in.
 
 ## A shared host
 
 Each user of a host runs a server of their own, under their own account, since
-hosted roles run on the login of the account that runs the server. With an
+hosted roles run on the login or the API keys of the account that runs the
+server. A per-user server takes keys from its environment or from
+`users/<account>/.env`, never from the checkout's `.env`; the host's owner can
+read that folder, so an account that does not share its keys with the owner
+sets them in its environment instead. With an
 account on the host, one command from the user's machine starts the server and
 forwards its page:
 
