@@ -355,8 +355,8 @@ aiprover_query_server` starts the server with the Slurm environment, and
 enable-linger`, which some sites restrict to administrators, and some sites
 restrict long-running processes on login nodes. The unit listens on
 `127.0.0.1` without authentication; serving a network requires
-`QUERY_SERVER_AUTH=on`, the tokens of `configs/server/tokens.json`, and the
-administrators in `QUERY_SERVER_ADMINS` ([configuration](configuration.md)).
+`QUERY_SERVER_AUTH=on` and the tokens of `configs/server/tokens.json`
+([configuration](configuration.md)).
 
 ### Opening the page
 
@@ -369,7 +369,7 @@ login nodes.
 ssh -L 8443:127.0.0.1:8443 USER@LOGIN_NODE_NAME
 ```
 
-The page of projects is then at `http://127.0.0.1:8443/dev`. It is the same on a computer that is already on the cluster network, with the name
+The page of projects is then at `http://127.0.0.1:8443/projects`. It is the same on a computer that is already on the cluster network, with the name
 of the login node in place of `127.0.0.1`.
 
 ### Starting a run

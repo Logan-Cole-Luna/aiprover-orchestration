@@ -77,7 +77,7 @@ svg.auto .bypass { display: inline; }
 <header class="mast">
   <a href="/" class="brand">AIProver Orchestration</a>
   <nav class="mast-nav" aria-label="Pages">
-    <a href="/user" data-projects="">Projects</a>
+    <a href="/projects">Projects</a>
     <a href="/guide">Guide</a>
   </nav>
   <div class="mast-tools"><select id="theme" aria-label="Color theme"></select></div>
@@ -92,11 +92,10 @@ svg.auto .bypass { display: inline; }
 
   <nav class="entries" aria-label="Entry points">
     <div class="entry">
-      <a href="/user" data-projects=""><b>Projects</b></a>
+      <a href="/projects"><b>Projects</b></a>
       <span>The projects of the server, each working toward one goal.</span>
-      <a class="more" href="/dev">Administrator page</a>
     </div>
-    <a class="entry" href="/user#new" data-projects="#new"><b>New project</b>
+    <a class="entry" href="/projects#new"><b>New project</b>
       <span>A single problem, or several related results, as the goal of a project.</span></a>
     <a class="entry" href="/guide"><b>Guide</b>
       <span>How a project proceeds, and how its results are read.</span></a>
@@ -136,7 +135,7 @@ const PARTS = {
   review: ["Task", "Review", "A strategy review reads the ledger and the recent tasks and reorders the priorities of the project, which then guide the next tasks."],
   draft: ["Record", "Proof draft", "The current best informal argument, assembled from the checked entries of the ledger, each step citing the entry it rests on. Formalize starts from it, and Write turns it into a report or a paper."],
   ledger: ["Record", "Project ledger", "One shared record per project, to which every task adds and which no task rewrites. Later tasks read it, so that work is not repeated and refuted claims are not tried again."],
-  autopilot: ["Optional", "Autopilot", "Within a budget that an administrator approves, the autopilot chooses the next task and what it works on from the ledger. Without it, a person starts each task."],
+  autopilot: ["Optional", "Autopilot", "Within a budget set for the project, the autopilot chooses the next task and what it works on from the ledger. Without it, a person starts each task."],
 };
 const ENTRIES = [
   ["claim", "warn", "A statement an agent asserts, with its support. The referee may confirm it, and a counterexample refutes it."],

@@ -40,36 +40,6 @@ print(json.dumps({
 """
 
 
-# Resumes a run above its approved limit as its owner, cancels it, resumes it
-# with no new limit, and resumes it again above the limit while it is queued;
-# prints the status, state, limit, and pending limit after each step.
-SEQUENCE = """
-import json, sys
-from pathlib import Path
-from fastapi.testclient import TestClient
-from aiprover_orchestration.server import app as server
-from aiprover_orchestration.server.app import RESULTS_DIR, app, store
-record = json.loads(sys.argv[1])
-server.TOKENS = Path(sys.argv[2])
-store.add(record)
-run = RESULTS_DIR / record["run_id"]
-run.mkdir(parents=True)
-(run / "trace.json").write_text("{}")
-client, owner = TestClient(app), {"Authorization": "Bearer tester-token"}
-steps = []
-def step(reply):
-    stored = store.get("r")
-    options = json.loads(stored["options"] or "{}")
-    steps.append([reply.status_code, stored["state"], options.get("max_hosted_usd"),
-                  options.get("pending_max_hosted_usd")])
-step(client.post("/api/runs/r/resume", json={"max_hosted_usd": 50}, headers=owner))
-step(client.delete("/api/runs/r", headers=owner))
-step(client.post("/api/runs/r/resume", json={}, headers=owner))
-step(client.post("/api/runs/r/resume", json={"max_hosted_usd": 50}, headers=owner))
-print(json.dumps(steps))
-"""
-
-
 class RequestTest(ServerProcessTest):
     def post(self, state, status, path, body=None, cost=1, token=None, run="r", **fields):
         record = job(run, state) | {"status": status} | fields
@@ -77,9 +47,8 @@ class RequestTest(ServerProcessTest):
         if token is None:
             return self.run_python(REQUEST, *arguments)
         tokens = self.directory / "tokens.json"
-        tokens.write_text(json.dumps({"tester-token": "tester", "admin-token": "admin"}))
-        return self.run_python(REQUEST, *arguments, str(tokens), token, QUERY_SERVER_AUTH="on",
-                               QUERY_SERVER_ADMINS="admin")  # fmt: skip
+        tokens.write_text(json.dumps({"tester-token": "tester"}))
+        return self.run_python(REQUEST, *arguments, str(tokens), token, QUERY_SERVER_AUTH="on")
 
 
 class ResumptionTest(RequestTest):
@@ -94,41 +63,15 @@ class ResumptionTest(RequestTest):
         self.assertEqual(reply["state"], "queued")
         self.assertEqual(reply["options"], body)
 
-    def test_a_limit_above_the_approved_one_or_the_cap_awaits_an_approval(self):
-        # Approved at 50: a user's 40 is within it but above a user's cap of 20.
-        approved = {"options": json.dumps({"max_hosted_usd": 50})}
-        cases = ((200, "tester", "r1"), (15, "tester", "r2"), (40, "tester", "r3"), (200, "admin", "r4"))
-        states = [self.post("finished", "failed", "resume", {"max_hosted_usd": usd}, token=f"{owner}-token", run=run,
-                            owner=owner, **approved)["state"]
-                  for usd, owner, run in cases]
-        self.assertEqual(states, ["awaiting_approval", "queued", "awaiting_approval", "queued"])
+    def test_a_raised_limit_or_none_resumes_at_once(self):
+        # A limit of 0 means no limit, which raises any earlier limit but 0.
+        replies = [self.post("finished", "failed", "resume", {"max_hosted_usd": usd}, token="tester-token", run=run,
+                             owner="tester", cost=60, options=json.dumps({"max_hosted_usd": earlier}))
+                   for usd, earlier, run in ((200, 50, "r1"), (0, 50, "r2"), (0, 0, "r3"))]  # fmt: skip
+        self.assertEqual([(r["state"], r["options"].get("max_hosted_usd")) for r in replies],
+                         [("queued", 200), ("queued", 0), ("finished", 0)])  # fmt: skip
 
-    def test_no_limit_is_a_raise(self):
-        # A limit of 0 means no limit: above any approved limit but 0, and
-        # above a user's cap.
-        states = [self.post("finished", "failed", "resume", {"max_hosted_usd": 0}, token="tester-token", run=run,
-                            owner="tester", options=json.dumps({"max_hosted_usd": approved}))
-                  for approved, run in ((20, "r1"), (0, "r2"))]  # fmt: skip
-        self.assertEqual([(r["state"], r["options"].get("max_hosted_usd")) for r in states],
-                         [("awaiting_approval", 20), ("awaiting_approval", 0)])  # fmt: skip
-
-    def test_a_raised_limit_takes_effect_only_once_approved(self):
-        # The owner raises the limit, cancels the waiting run, and resumes it
-        # again; the run keeps its approved limit until an approver approves.
-        tokens = self.directory / "tokens.json"
-        tokens.write_text(json.dumps({"tester-token": "tester", "admin-token": "admin"}))
-        record = job("r", "finished") | {"status": "failed", "owner": "tester",
-                                         "options": json.dumps({"max_hosted_usd": 20})}  # fmt: skip
-        steps = self.run_python(SEQUENCE, json.dumps(record), str(tokens),
-                                QUERY_SERVER_AUTH="on", QUERY_SERVER_ADMINS="admin")  # fmt: skip
-        self.assertEqual(steps, [
-            [200, "awaiting_approval", 20, 50],
-            [200, "cancelled", 20, 50],
-            [200, "queued", 20, None],
-            [409, "queued", 20, None],
-        ])
-
-    def test_a_project_plan_review_needs_an_approver(self):
+    def test_a_project_plan_review_needs_its_owner(self):
         # A project's runs are those its results record, whatever their group.
         project = self.directory / "data" / "projects" / "p"
         project.mkdir(parents=True)

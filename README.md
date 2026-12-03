@@ -86,7 +86,7 @@ token with an API key; `max_hosted_usd` bounds the spending of a run (50 USD
 in the provided configurations), and `aiprover.json` uses no hosted model.
 The tasks of a project spend beyond this bound, each task and each Formalize
 run within its own limit (20 USD by default) and the autopilot within a
-budget that an administrator approves.
+budget that the project's owner sets.
 After setup, `setup.md` describes a first run on the bundled examples.
 
 ## 2. Web server
@@ -95,7 +95,7 @@ After setup, `setup.md` describes a first run on the bundled examples.
 aiprover/nix/tools/bin/python3 -m uvicorn aiprover_orchestration.server.app:app --port 8443
 ```
 
-Open http://127.0.0.1:8443/dev ([web server guide](docs/guide/web_server.md)).
+Open http://127.0.0.1:8443/projects ([web server guide](docs/guide/web_server.md)).
 The page lists projects, each with its stage, its tasks, its ledger, and its
 approval gate (Figure 2), and a single problem is a project with one goal,
 created with New project from an informal statement and proof, a Lean
@@ -135,7 +135,7 @@ budget, and a project of mode autoformalize starts at Formalize.*
 On a shared host, each user runs a server of their own:
 `ssh -t -L PORT:SOCKET <user>@<host> <checkout>/scripts/user/aiprover-server serve`
 (`aiprover-server ssh` prints the command), then opens
-`http://localhost:PORT/user`.
+`http://localhost:PORT/projects`.
 
 ## 3. Command line
 

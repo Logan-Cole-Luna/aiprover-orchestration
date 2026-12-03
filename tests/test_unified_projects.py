@@ -243,7 +243,6 @@ class UnifiedLayoutTest(unittest.TestCase):
         self.assertEqual(task_status({"state": "plan_review", "status": "plan_review"}), "waiting")
         self.assertEqual(task_status({"state": "finished", "status": "plan_review"}), "stopped")
         self.assertEqual(task_status({"state": "finished", "status": "proved"}), "done")
-        self.assertEqual(task_status({"state": "awaiting_approval", "status": None}), "queued")
 
 
 if __name__ == "__main__":

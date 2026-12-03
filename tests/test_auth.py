@@ -1,5 +1,5 @@
-"""Access to the web server: tokens, administrators, the development page,
-approvals, and requests from other sites or rebound host names."""
+"""Access to the web server: tokens, sign-ins from the server's machine only,
+and requests from other sites or rebound host names."""
 
 import json
 
@@ -27,27 +27,33 @@ class AccessTest(ServerProcessTest):
 
     def codes(self, requests: list, **environment) -> list[int]:
         tokens = self.directory / "tokens.json"
-        tokens.write_text(json.dumps({"user-token": "user", "admin-token": "admin"}))
+        tokens.write_text(json.dumps({"user-token": "user"}))
         return self.run_python(
             REQUESTS, str(tokens), json.dumps(requests), **environment
         )
 
-    def test_tokens_and_administrators(self):
+    def test_tokens(self):
         codes = self.codes(
             [
-                ["GET", "/api/runs?page=user", "", {}],
-                ["GET", "/api/runs?page=user", "wrong", {}],
-                ["GET", "/api/runs?page=user", "user-token", {}],
-                ["GET", "/api/runs?page=dev", "user-token", {}],
-                ["GET", "/api/projects?page=dev", "user-token", {}],
-                ["GET", "/api/runs?page=dev", "admin-token", {}],
-                ["POST", "/api/runs/r/approve", "user-token", {}],
-                ["POST", "/api/runs/r/approve", "admin-token", {}],
+                ["GET", "/api/runs", "", {}],
+                ["GET", "/api/runs", "wrong", {}],
+                ["GET", "/api/runs", "user-token", {}],
+                ["GET", "/api/projects", "user-token", {}],
             ],
             QUERY_SERVER_AUTH="on",
-            QUERY_SERVER_ADMINS="admin",
         )
-        self.assertEqual(codes, [401, 401, 200, 403, 403, 200, 403, 409])
+        self.assertEqual(codes, [401, 401, 200, 200])
+
+    def test_sign_ins_and_model_servers_only_from_the_servers_machine(self):
+        # The test client's address is not this machine's.
+        codes = self.codes(
+            [
+                ["POST", "/api/accounts/claude/sign-in", "", {}],
+                ["POST", "/api/model-servers", "", {}],
+                ["GET", "/api/me", "", {}],
+            ],
+        )
+        self.assertEqual(codes, [403, 403, 200])
 
     def test_other_sites_and_rebound_names(self):
         codes = self.codes(

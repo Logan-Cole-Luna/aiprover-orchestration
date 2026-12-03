@@ -101,13 +101,12 @@ PROGRESS_EVENTS = (
     "replan",
     "backjump",
 )
-OPEN_STATES = ("awaiting_approval", "queued", "running", "cancelling")
+OPEN_STATES = ("queued", "running", "cancelling")
 # Per-run options the worker uses itself rather than passing to run.py:
 # `after` names a run that must finish before this one starts (a run that
 # builds on a library entry the other adds). `aiprover_timeout` replaces the
 # wall clock of the run's AIProver sessions, in seconds; 0 removes it, so a
-# session ends only at its turn limit. `pending_max_hosted_usd` is a raised
-# limit that takes effect once an approver approves the run.
+# session ends only at its turn limit.
 SERVER_OPTIONS = (
     "after",
     "aiprover_timeout",
@@ -115,7 +114,6 @@ SERVER_OPTIONS = (
     "documents_only",
     "lean_release",
     "source_dir",
-    "pending_max_hosted_usd",
 )
 # A clock no session reaches: the harness scales its own time fences with it.
 NO_TIME_LIMIT = 30 * 24 * 3600
@@ -129,7 +127,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     uuid        TEXT NOT NULL,
     title       TEXT NOT NULL,
     dataset     TEXT NOT NULL,
-    -- awaiting_approval, queued, running, cancelling, finished, cancelled, rejected
+    -- queued, running, cancelling, finished, cancelled, rejected
     state       TEXT NOT NULL,
     status      TEXT,           -- summary.json status of a finished run
     pid         INTEGER,
@@ -144,7 +142,7 @@ CREATE TABLE IF NOT EXISTS jobs (
     agents      TEXT,                        -- JSON models of the run, see models.py
     gpu_group   TEXT,                        -- GPU group (model_servers.GPU_GROUPS); NULL = main
     hidden      INTEGER NOT NULL DEFAULT 0,  -- 1: left out of the page's run list
-    page        TEXT,                        -- page submitting (app.PAGES); NULL = dev
+    page        TEXT,                        -- page of earlier runs, unused
     problem_group TEXT,                      -- group named at submission; NULL = by dataset
     imported    TEXT,                        -- imported run: "resume" or "view"; else NULL
     slurm_job   TEXT                         -- Slurm job of the run (slurm executor); else NULL
@@ -171,6 +169,8 @@ MIGRATIONS = [
     "ALTER TABLE jobs ADD COLUMN problem_group TEXT",
     "ALTER TABLE jobs ADD COLUMN page TEXT",
     "ALTER TABLE jobs ADD COLUMN slurm_job TEXT",
+    # Runs no longer await an approval; one that did is queued.
+    "UPDATE jobs SET state = 'queued' WHERE state = 'awaiting_approval'",
 ]
 
 
@@ -1127,47 +1127,24 @@ class Worker(threading.Thread):
         )
         logger.info(f"{run_id}: {state} ({status})")
 
-    def approve(self, run_id: str, approver: str) -> bool:
-        if not self.store.transition(
-            run_id, "awaiting_approval", state="queued", approved_by=approver
-        ):
-            return False
-        logger.info(f"{run_id} approved by {approver}")
-        return True
-
-    def resume(self, run_id: str, approval: bool = False) -> bool:
-        """Queue an ended run again, or with `approval` have it await an
-        approval first; the worker continues it from its trace (`--resume`).
-        False if it has not ended."""
-        queued = {"state": "awaiting_approval", "approved_by": None} if approval else {"state": "queued"}
+    def resume(self, run_id: str) -> bool:
+        """Queue an ended run again; the worker continues it from its trace
+        (`--resume`). False if it has not ended."""
         for state in ("cancelled", "finished", PLAN_REVIEW):
             if self.store.transition(
-                run_id, state, **queued, status=None, ended=None, pid=None
+                run_id, state, state="queued", status=None, ended=None, pid=None
             ):
                 logger.info(f"{run_id} queued to resume")
                 return True
         return False
 
-    def reject(self, run_id: str, approver: str) -> bool:
-        if not self.store.transition(
-            run_id,
-            "awaiting_approval",
-            state="rejected",
-            approved_by=approver,
-            ended=time.time(),
-        ):
-            return False
-        logger.info(f"{run_id} rejected by {approver}")
-        return True
-
     def cancel(self, run_id: str) -> bool:
         """Withdraw or dequeue a job, or stop a running one; False if it is not
         open."""
-        for state in ("awaiting_approval", "queued"):
-            if self.store.transition(
-                run_id, state, state="cancelled", ended=time.time()
-            ):
-                return True
+        if self.store.transition(
+            run_id, "queued", state="cancelled", ended=time.time()
+        ):
+            return True
         if not self.store.transition(run_id, "running", state="cancelling"):
             return False
         # SIGTERM to the orchestrator only: it unwinds, cancels its AIProver

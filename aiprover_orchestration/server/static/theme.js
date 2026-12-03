@@ -38,24 +38,7 @@ function themed(href) {
 setTheme([QUERY.get("theme"), savedTheme()]
   .find(name => THEMES.includes(name)) || (matchMedia("(prefers-color-scheme: dark)").matches ? "dark" : "white"));
 
-// The page of projects last opened, /dev or /user, so that links marked
-// data-projects (with an optional fragment as their value) on the landing
-// page and the guide return to it rather than always to /user.
-const PROJECTS_PAGES = ["/dev", "/user"];
-const openedPage = location.pathname.replace(/\/+$/, "");
-if (PROJECTS_PAGES.includes(openedPage)) try { localStorage.setItem("aiprover-projects", openedPage); } catch {}
-
-function projectsPage() {
-  try {
-    const saved = localStorage.getItem("aiprover-projects");
-    return PROJECTS_PAGES.includes(saved) ? saved : "/user";
-  } catch { return "/user"; }
-}
-
 document.addEventListener("DOMContentLoaded", () => {
-  for (const link of document.querySelectorAll("a[data-projects]")) {
-    link.href = projectsPage() + link.dataset.projects;
-  }
   const home = document.getElementById("home");
   if (home && SERVED) home.setAttribute("href", "/");
   else home?.remove();

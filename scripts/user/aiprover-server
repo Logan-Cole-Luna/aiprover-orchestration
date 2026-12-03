@@ -188,7 +188,7 @@ launch() {
 tunnel() {
   say "On your own machine (starts the server and holds the tunnel):"
   say "  ssh -t -L $SERVER_PORT:$SOCKET $(id -un)@$HOST_ADDRESS $ROOT/scripts/user/aiprover-server serve"
-  say "then open http://localhost:$SERVER_PORT/user"
+  say "then open http://localhost:$SERVER_PORT/projects"
 }
 
 start() {
@@ -231,7 +231,7 @@ start() {
 # the server and its runs continue after it closes.
 serve() {
   start
-  say "Open http://localhost:$SERVER_PORT/user (Ctrl+C closes the tunnel; the server keeps running)."
+  say "Open http://localhost:$SERVER_PORT/projects (Ctrl+C closes the tunnel; the server keeps running)."
   trap 'exit 0' INT TERM HUP
   while running server; do sleep 5; done
   die "the server stopped; see $HOME_DIR/logs/server.log"

@@ -125,13 +125,13 @@ reply = client.put("/api/projects/search/settings" + page, json={"approval_gate"
 settings = project.load("search")["settings"]
 out["settings"] = [reply.status_code, settings["approval_gate"], settings["explore"]["agents"], settings["run"]]
 (server.LIBRARY_DIR / "uploads").mkdir(parents=True, exist_ok=True)
-pages = {path: client.get(path) for path in ("/", "/guide", "/dev", "/user")}
+pages = {path: client.get(path) for path in ("/", "/guide", "/projects")}
 out["pages"] = [[reply.status_code for reply in pages.values()], "How a project works" in pages["/"].text,
-                "guide.js" in pages["/guide"].text, "unified_app.js" in pages["/dev"].text,
-                "unified_app.js" in pages["/user"].text, client.get("/api/libraries").status_code]
-# The archived classic page's addresses lead to the page of projects.
-out["classic"] = [[reply.status_code, reply.headers.get("location")]
-                  for reply in (client.get(path, follow_redirects=False) for path in ("/classic", "/classic/dev"))]
+                "guide.js" in pages["/guide"].text, "unified_app.js" in pages["/projects"].text,
+                client.get("/api/libraries").status_code]
+# The addresses of earlier pages lead to the page of projects.
+out["classic"] = [[reply.status_code, reply.headers.get("location")] for reply in
+                  (client.get(path, follow_redirects=False) for path in ("/user", "/dev", "/classic", "/classic/dev"))]
 # The title of every page leads to the landing page.
 out["brand"] = [path for path, reply in pages.items() if '<a href="/" class="brand">' not in reply.text]
 print(json.dumps(out))
@@ -224,43 +224,35 @@ out["display"] = [{t["id"]: [t["status"], t["error"]] for t in detail["tasks"]},
 print(json.dumps(out))
 """
 
-# Requests of a user who is no administrator, with authentication, on a
-# per-user server.
-# Users of a per-user server with authentication: each creates and starts
-# projects of their own within a user's cap; another user's are read-only.
-PER_USER = SETUP + """
+# Users with authentication: each creates and starts projects of their own,
+# and another user's are read-only.
+OWNERS = SETUP + """
 server.TOKENS = Path(sys.argv[1])
 server.accounts.account = lambda *_: "tester"  # no model client is signed in
-user, other, admin = ({"Authorization": f"Bearer {name}-token"} for name in ("user", "other", "admin"))
+user, other = ({"Authorization": f"Bearer {name}-token"} for name in ("user", "other"))
 call = lambda method, path, body=None, headers=user: getattr(client, method)(
-    path + "?page=user", headers=headers, **({"json": body} if body is not None else {})).status_code
+    path, headers=headers, **({"json": body} if body is not None else {})).status_code
 goal = {"kind": "statement", "statement": "S."}
 # Formalize runs on a group without a model server, with hosted models.
 hosted = {"gpu_group": "cpu", "models": {"default": "claude/claude-sonnet-5-5"}}
-# Creation with a start: within the cap, above it, and with an autopilot.
-out["create"] = [call("post", "/api/projects", hosted | {"title": "Started", "goal": goal}),
-                 call("post", "/api/projects", hosted | {"title": "Dear", "goal": goal,
+out["create"] = [call("post", "/api/projects", hosted | {"title": "Started", "goal": goal,
                                                          "budget": {"per_task_usd": 50}}),
                  call("post", "/api/projects", hosted | {"title": "Piloted", "goal": goal,
                                                          "budget": {"usd": 100, "autopilot": True}}),
                  call("post", "/api/projects", hosted | {"title": "Given", "mode": "autoformalize", "goal": statement})]
-started = project.load("started")
 given = server.store.get(project.load("given")["members"][0]["run"])
-out["started"] = [started["owner"], started["tasks"][0]["max_usd"], given["owner"], given["state"],
-                  given["approved_by"], json.loads(given["options"])["max_hosted_usd"]]
+out["given"] = [given["owner"], given["state"]]
 # The owner's actions on a project of their own.
 call("post", "/api/projects", hosted | {"title": "Own", "goal": goal, "start": False})
 def argued(current):
     ledger.rank(current, "t1", "argument", {}, [])
     current["members"].append({"uuid": "goal_t1", "role": "main", "statement": "S."})
 own = [call("post", "/api/projects/own/tasks", {"kind": "explore", "max_usd": 50}),
-       call("post", "/api/projects/own/tasks", {"kind": "explore"}),
-       call("put", "/api/projects/own/settings", {"task_usd": 50}),
-       call("put", "/api/projects/own/settings", {"task_usd": 10, "explore": {"agents": 1}}),
+       call("put", "/api/projects/own/settings", {"task_usd": 50, "explore": {"agents": 1}}),
        call("put", "/api/projects/own/members", [{"uuid": "m", "statement": "S"}])]
 project.update("own", lambda p: p["tasks"][-1].update(state="done"))
 project.update("own", argued)
-# Another user, and the autopilot, hiding, and import that need an approver.
+# Another user reads the project and changes nothing of it.
 others = [call("get", "/api/projects/own", headers=other)] + [
     call(method, path, body, headers=other) for method, path, body in (
         ("post", "/api/projects/own/tasks", {"kind": "explore"}),
@@ -268,28 +260,19 @@ others = [call("get", "/api/projects/own", headers=other)] + [
         ("put", "/api/projects/own/members", []),
         ("post", "/api/projects/own/request-changes", {"comment": "c"}),
         ("post", "/api/projects/own/approve", None),
-        ("put", "/api/projects/own/autopilot", {"usd": 10}))] + [
-    call("put", "/api/projects/own/autopilot", {"usd": 10}), call("post", "/api/projects/own/hide"),
-    call("post", "/api/projects/import"), call("post", "/api/lean-releases/v4.23.0/install")]
-approved = client.post("/api/projects/own/approve?page=user", headers=user).json()["started"]
-run = server.store.get(approved[0])
-out["own"] = own + [run["state"], run["approved_by"]]
+        ("put", "/api/projects/own/autopilot", {"usd": 10}),
+        ("post", "/api/projects/own/hide", None))]
+run = server.store.get(client.post("/api/projects/own/approve", headers=user).json()["started"][0])
+out["own"] = own + [run["state"]]
 out["others"] = others
 # The actions on the project's Formalize run: another user's are refused,
-# the owner's are not, and a resume above the cap awaits approval.
+# the owner's are not.
 path = f"/api/projects/own/runs/{run['run_id']}"
 actions = [call("post", path + "/cancel", {}, headers=other), call("post", "/api/projects/own/runs/nosuch/cancel", {}),
            call("post", path + "/cancel", {})]
 (RESULTS_DIR / run["run_id"] / "trace.json").write_text("{}")
 actions += [call("post", path + "/report", {}), call("post", path + "/resume", {"max_hosted_usd": 50})]
 out["run"] = actions + [server.store.get(run["run_id"])["state"]]
-# A limit an administrator raised above the cap: the owner's runs then await
-# an approval.
-call("post", "/api/projects", hosted | {"title": "Raised", "goal": goal, "start": False})
-project.update("raised", argued)
-call("put", "/api/projects/raised/settings", {"task_usd": 50}, headers=admin)
-run = server.store.get(client.post("/api/projects/raised/approve?page=user", headers=user).json()["started"][0])
-out["raised"] = [run["state"], json.loads(run["options"])["max_hosted_usd"]]
 print(json.dumps(out))
 """
 
@@ -308,24 +291,6 @@ current = project.load("p")
 out["hidden"] = [bool(current["autopilot"]["stopped"]), current["settings"]["approval_gate"],
                  "gate_by" in current["settings"]]
 print(json.dumps(out))
-"""
-
-# Requests of a user who is no administrator, with authentication.
-PERMISSIONS = SETUP + """
-server.TOKENS = Path(sys.argv[1])
-user, admin = {"Authorization": "Bearer user-token"}, {"Authorization": "Bearer admin-token"}
-body = {"title": "P", "goal": {"kind": "statement", "statement": "S."}}
-requests = [("post", "/api/projects?page=dev", body, user),
-            ("post", "/api/projects?page=dev", body | {"start": False}, admin),
-            ("post", "/api/projects/p/approve?page=dev", None, user),
-            ("post", "/api/projects/p/request-changes?page=dev", {"comment": "c"}, user),
-            ("post", "/api/projects/p/tasks?page=dev", {"kind": "explore"}, user),
-            ("put", "/api/projects/p/settings?page=dev", {"approval_gate": False}, user),
-            ("put", "/api/projects/p/autopilot?page=dev", {"usd": 10}, user),
-            ("get", "/api/projects/acct:p?page=user", None, user),
-            ("post", "/api/projects/p/approve?page=dev", None, admin)]
-print(json.dumps([getattr(client, method)(path, headers=headers, **({"json": body} if body else {})).status_code
-                  for method, path, body, headers in requests]))
 """
 
 
@@ -390,8 +355,8 @@ class ProjectApiTest(ServerProcessTest):
         self.assertEqual(out["tasks"], [201, "write", 201, ["explore", 1, False], 409])
         self.assertEqual(out["members"], ["background", "S2", "theorem t : True := by sorry", ["x"]])
         self.assertEqual(out["settings"], [200, False, 5, {"aiprover_attempts_per_lemma": 2}])
-        self.assertEqual(out["pages"], [[200, 200, 200, 200], True, True, True, True, 200])
-        self.assertEqual(out["classic"], [[301, "/user"], [301, "/dev"]])
+        self.assertEqual(out["pages"], [[200, 200, 200], True, True, True, 200])
+        self.assertEqual(out["classic"], [[301, "/projects"]] * 4)
         self.assertEqual(out["brand"], [])
 
     def test_reading_writes_nothing(self):
@@ -426,28 +391,15 @@ class ProjectApiTest(ServerProcessTest):
         self.assertEqual(established, [["a", "proved", "lean"]])
         self.assertTrue(unchanged)
 
-    def test_starting_deciding_and_settings_need_an_administrator(self):
+    def test_an_owner_acts_on_a_project_and_others_read_it(self):
         tokens = self.directory / "tokens.json"
-        tokens.write_text(json.dumps({"user-token": "user", "admin-token": "admin"}))
-        codes = self.run_python(PERMISSIONS, str(tokens), QUERY_SERVER_AUTH="on",
-                                QUERY_SERVER_ADMINS="admin")  # fmt: skip
-        self.assertEqual(codes, [403, 201, 403, 403, 403, 403, 403, 404, 409])
-
-    def test_users_of_a_per_user_server_create_and_start_their_own_projects(self):
-        tokens = self.directory / "tokens.json"
-        tokens.write_text(json.dumps({"user-token": "user", "other-token": "other", "admin-token": "admin"}))
-        out = self.run_python(PER_USER, str(tokens), QUERY_SERVER_AUTH="on", QUERY_SERVER_ADMINS="admin",
-                              QUERY_SERVER_PER_USER="on")  # fmt: skip
-        # A user creates and starts within the cap, never above it or with an
-        # autopilot; the work starts in their name without awaiting approval.
-        self.assertEqual(out["create"], [201, 403, 403, 201])
-        self.assertEqual(out["started"], ["user", 20, "user", "queued", "user", 20])
-        # The owner starts tasks, changes settings and results within the cap,
-        # and passes the gate, whose run is queued at once.
-        self.assertEqual(out["own"], [403, 201, 403, 200, 200, "queued", "user"])
-        # Another user reads the project but changes nothing; neither user
-        # sets an autopilot, hides, imports, or installs.
-        self.assertEqual(out["others"], [200, 403, 403, 403, 403, 403, 403, 403, 403, 403, 403])
-        self.assertEqual(out["run"], [403, 404, 200, 409, 200, "awaiting_approval"])
-        # Above the cap, which an administrator set, the run awaits approval.
-        self.assertEqual(out["raised"], ["awaiting_approval", 50])
+        tokens.write_text(json.dumps({"user-token": "user", "other-token": "other"}))
+        out = self.run_python(OWNERS, str(tokens), QUERY_SERVER_AUTH="on", QUERY_SERVER_PER_USER="on")
+        self.assertEqual(out["create"], [201, 201, 201])
+        self.assertEqual(out["given"], ["user", "queued"])
+        # The owner starts tasks, changes settings and results, and passes
+        # the gate, whose run is queued at once.
+        self.assertEqual(out["own"], [201, 200, 200, "queued"])
+        # Another user reads the project but changes nothing.
+        self.assertEqual(out["others"], [200] + [403] * 7)
+        self.assertEqual(out["run"], [403, 404, 200, 409, 200, "queued"])

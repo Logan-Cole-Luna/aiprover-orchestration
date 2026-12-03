@@ -134,7 +134,7 @@ def task_status(job: dict) -> str:
     (proved), disproved, or failed."""
     if job["state"] in ("running", "cancelling"):
         return "running"
-    if job["state"] in ("queued", "awaiting_approval"):
+    if job["state"] == "queued":
         return "queued"
     if job["state"] == PLAN_REVIEW:
         return "waiting"
@@ -409,11 +409,10 @@ def report_runs(project: dict, jobs, cancel) -> bool:
     member's name; and the lemmas of a failed run (or its statement, if no
     plan compiled) as failed entries, in mode prove also as open statements
     that the latest ranking puts first, the member leaving the project's
-    results for its `attempts`. A run cancelled by a person, or rejected by
-    an approver (at its approval or its plan review), is no failure: it
-    leaves its member without a run, a rejection posting a note, and the
-    project's gate turns on and its autopilot stops, so that nothing starts
-    again until an approver acts. A run stopped at its plan review without
+    results for its `attempts`. A run cancelled by a person is no failure:
+    it leaves its member without a run, and the project's gate turns on and
+    its autopilot stops, so that nothing starts again until a person
+    approves. A run stopped at its plan review without
     awaiting a decision, as an imported one, stays as it is.
     Runs chained after one that ended unproved are cancelled (`cancel`).
     Returns whether any member lost its run, so that the caller does not
@@ -430,10 +429,8 @@ def report_runs(project: dict, jobs, cancel) -> bool:
         current = id(member) not in earlier_attempts
         if status != "done" and current:
             unstarted |= unchain(project, member, jobs, cancel)
-        if job["state"] in ("cancelled", "rejected"):
-            stop_autopilot(project, f"Run {run} was {job['state']}.")
-            if job["state"] == "rejected":
-                ledger.add(project, "note", member["uuid"], f"Run {run} was rejected by an approver.", run)
+        if job["state"] == "cancelled":
+            stop_autopilot(project, f"Run {run} was cancelled.")
             if current:
                 unstart(project, member)
                 unstarted = True

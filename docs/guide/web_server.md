@@ -4,13 +4,13 @@
 aiprover/nix/tools/bin/python3 -m uvicorn aiprover_orchestration.server.app:app --port 8443
 ```
 
-Open http://127.0.0.1:8443/dev, or install the service with
+Open http://127.0.0.1:8443/projects, or install the service with
 `scripts/systemd/install aiprover_query_server`; `systemctl --user restart
 aiprover_query_server` loads a code change, and runs in progress continue.
 The landing page at `/` introduces the system with an interactive diagram of
 how a project works and links to the pages below, and the title of every page
-leads back to it. The page at `/dev` and `/user` is the page of projects
-described below, where a single problem is created as a project with one
+leads back to it. The page at `/projects` is the page of projects described
+below, where a single problem is created as a project with one
 goal. The Guide at `/guide` explains projects and their runs to readers new
 to Lean; `node scripts/export_guide.js` writes it as a standalone local page,
 `docs/user_guide.html`, which is not tracked.
@@ -31,10 +31,8 @@ of the time of each stage, and its files: the walkthrough `trace.html`, which
 follows the run chapter by chapter and leads to its replay of every stage,
 job, and session, the report, the informal proof, and the standalone Lean
 file. The task card cancels a run that is queued, running, or waiting, resumes
-a stopped run from its trace at its approved limit or a limit entered beside
-the button, and writes the documents of a proved run that lacks them. A resume
-by a user who is no administrator with a limit above the approved one, above
-20 USD, or without a limit waits for an administrator's approval. A run that
+a stopped run from its trace at its limit or a limit entered beside the
+button, and writes the documents of a proved run that lacks them. A run that
 belongs to no project, such as one imported from elsewhere with Import a run
 from a zip of its `results/<run_id>/` folder or of its export, appears as a
 project with one goal whose side panel resumes the run from its trace, with a
@@ -61,13 +59,10 @@ progress across all projects, and the System view holds the server's
 accounts, model servers, Lean versions, and libraries. The page reads the
 server again every ten seconds while it is in view.
 
-New project creates a project from the fields below. Administrators create
-projects on `/dev`, and users on a server of their own (a per-user server,
-below), within a limit per task of at most 20 USD and without an autopilot
-budget. The user page of a shared server holds no projects, and its New
-project link explains where projects are made. The owner of a project and the
-administrators act on it, starting its tasks, deciding at its gate, and
-changing its settings, results, and runs, whereas other users only read it.
+New project creates a project from the fields below. On a server with
+sign-in, the owner of a project acts on it, starting its tasks, deciding at
+its gate, and changing its settings, results, and runs, whereas other users
+only read it; without sign-in, every visitor acts on every project.
 
 | Field | Meaning |
 | --- | --- |
@@ -149,8 +144,8 @@ in a row have each opened at least as many open statements as they closed,
 the project is due for a strategy review, which its page shows and which the
 autopilot runs before any further round.
 
-The autopilot carries a project forward within a budget that an administrator
-sets once. Each Explore round claims one open statement, so that rounds
+The autopilot carries a project forward within a budget set
+once. Each Explore round claims one open statement, so that rounds
 running at once work on different statements, chosen by an upper confidence
 bound: its rank in the latest ranking's priority and main obstacles, or among
 the open statements when the ranking names neither, plus an exploration term
@@ -162,17 +157,15 @@ run limited to one round's budget. Nothing starts while the project waits at
 its gate. With the gate off, Formalize starts on a complete argument without a
 person, each run limited to the project's limit of a task. The autopilot stops
 when the project is done, when its budget covers no further round, or after a
-chosen number of rounds that establish nothing, and hiding a project, which
-requires an administrator, pauses it; whenever the autopilot stops, the
+chosen number of rounds that establish nothing, and hiding a project pauses it; whenever the autopilot stops, the
 project's approval gate turns on. A task started by hand holds the project
 while it runs. The server submits these runs on the project's behalf,
-in its owner's name, since an administrator decided the spending when setting
-the budget or the gate.
+in its owner's name.
 
 A project's settings set the approval gate, the agents and referee of Explore,
 the limit of a task, the models of the roles and sessions, and the GPU group,
 Lean version, and run settings of the runs it starts afterwards, while started
-results keep their own; only its owner or an administrator changes them. A
+results keep their own; only its owner changes them. A
 result may carry a Lean statement, kept exactly as given, and extra
 definitions, which follow the project's library in its run and join the
 library with the result once it is proved; they are compiled after the library
@@ -206,7 +199,7 @@ earlier file as `<name>.json.bak`, and refuses a project whose task still
 runs; a second invocation changes nothing. A migrated project of mode prove
 has its approval gate on, one of mode autoformalize takes the gate from its
 earlier plan review, and an earlier autopilot remains stopped until an
-administrator turns it on again. Deleting `project.json` and `ledger.jsonl`
+owner turns it on again. Deleting `project.json` and `ledger.jsonl`
 from `data/projects/<name>/` and renaming `<name>.json.bak` to `<name>.json`
 undoes the migration of a project and discards the changes made to it since
 ([release notes](release_notes.md)).
@@ -296,7 +289,7 @@ The server listens on the Unix socket `SOCKET`, in a folder that only the
 account can open, so that no other account of the host reaches it; `PORT` on
 the user's machine is fixed per account (20000 + 2 × (uid mod 5000)).
 `aiprover-server ssh` on the host prints the complete command. Then open
-`http://localhost:PORT/user`. Ctrl+C closes the connection while the server
+`http://localhost:PORT/projects`. Ctrl+C closes the connection while the server
 and its runs continue; `aiprover-server stop` ends the server. A server keeps
 its state in `users/<account>` of the checkout and runs at most 6 AIProver
 sessions (`AIPROVER_MAX_PARALLEL`) and 2 runs (`QUERY_SERVER_MAX_RUNS`) at

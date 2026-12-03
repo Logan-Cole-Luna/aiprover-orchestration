@@ -69,7 +69,7 @@ print(json.dumps([
 
 class ForwardedRequestTest(ServerProcessTest):
 
-    def test_a_forwarded_request_is_no_local_administrator(self):
+    def test_a_forwarded_request_is_not_local(self):
         direct, forwarded = self.run_python(ADD_SERVER)
         self.assertEqual(direct, 400)  # local: checked, and the server does not answer
         self.assertEqual(forwarded, 403)

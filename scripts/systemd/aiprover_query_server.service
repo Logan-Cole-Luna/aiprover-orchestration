@@ -10,8 +10,8 @@ WorkingDirectory=@ROOT@
 Environment=PATH=@PYTHON_DIR@:@HOME@/.elan/bin:@HOME@/.local/bin:/usr/local/bin:/usr/bin:/bin
 # Without tokens the server answers only this machine (127.0.0.1; reach it
 # with `ssh -L 8443:127.0.0.1:8443`). To serve a network, set
-# QUERY_SERVER_AUTH=on with tokens in configs/server/tokens.json and the
-# administrators in QUERY_SERVER_ADMINS, and listen on 0.0.0.0.
+# QUERY_SERVER_AUTH=on with tokens in configs/server/tokens.json, and listen
+# on 0.0.0.0.
 Environment=QUERY_SERVER_AUTH=off
 # Runs in progress at once per GPU group; they share its model server.
 Environment=QUERY_SERVER_MAX_RUNS=2

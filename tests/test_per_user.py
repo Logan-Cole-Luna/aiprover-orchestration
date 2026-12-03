@@ -1,7 +1,6 @@
 """Per-user servers (scripts/user/aiprover-server): runtime state under
 AIPROVER_ORCHESTRATION_HOME, the persistent group of the user's own proxy, run
-processes of the own account only, run names and imports, and Claude roles
-on the user page only on a per-user server."""
+processes of the own account only, run names, and imports."""
 
 import json
 import os
@@ -11,23 +10,9 @@ from unittest import mock
 
 from aiprover_orchestration.server import jobs
 from aiprover_orchestration.server.jobs import JobStore
-from aiprover_orchestration.server.model_servers import PERSISTENT_GROUP
 from tests.support import ServerProcessTest, job
 
-PROBLEM = {"statement": "theorem t : 1 = 1", "proof": "rfl", "gpu_group": PERSISTENT_GROUP}
-
-
-class PerUserTest(ServerProcessTest):
-
-    def test_user_page_takes_claude_roles_only_on_a_per_user_server(self):
-        status, body = self.submit(PROBLEM)
-        self.assertEqual(status, 400)
-        self.assertIn("server of your own", body["detail"])
-        status, body = self.submit(PROBLEM, QUERY_SERVER_PER_USER="on")
-        self.assertEqual(status, 201, body)
-
-
-# Lists the development page's runs and tries one read and one action on
+# Lists the runs and tries one read and one action on
 # the user's run given as argument.
 USER_RUN = """
 import json, sys
@@ -36,25 +21,21 @@ from aiprover_orchestration.server.app import app
 client = TestClient(app)
 run = sys.argv[1]
 print(json.dumps({
-    "dev": [r["run_id"] for r in client.get("/api/runs?page=dev").json()],
-    "user": [r["run_id"] for r in client.get("/api/runs?page=user").json()],
+    "runs": [r["run_id"] for r in client.get("/api/runs").json()],
     "trace": client.get(f"/api/runs/{run}/files/trace.html").text,
     "cancel": client.delete(f"/api/runs/{run}").status_code,
 }))
 """
 
 
-# Imports the zip given as argument and reports the listed run and its page.
+# Imports the zip given as argument and reports the listed run.
 IMPORT = """
 import json, sys
 from pathlib import Path
 from fastapi.testclient import TestClient
 from aiprover_orchestration.server.app import app
 client = TestClient(app)
-page = sys.argv[2]
-reply = client.post(
-    f"/api/runs/import?page={page}", content=Path(sys.argv[1]).read_bytes()
-)
+reply = client.post("/api/runs/import", content=Path(sys.argv[1]).read_bytes())
 if reply.status_code != 201:
     print(json.dumps({"status": reply.status_code}))
     sys.exit()
@@ -62,7 +43,7 @@ run = reply.json()["run_id"]
 trace = client.get(f"/api/runs/{run}/files/trace.html")
 print(json.dumps({
     "status": reply.status_code,
-    "runs": client.get(f"/api/runs?page={page}").json(),
+    "runs": client.get("/api/runs").json(),
     "sandbox": trace.headers.get("content-security-policy"),
 }))
 """
@@ -82,14 +63,9 @@ class ImportTest(ServerProcessTest):
             {"run_id": "r1", "problem": {"uuid": "u1", "informal_statement": "A claim"}}
         )
 
-    def test_user_page_does_not_resume_on_the_servers_login(self):
-        path = self.archive({"trace.json": self.trace(), "trace.html": "page"})
-        run = self.run_python(IMPORT, path, "user")["runs"][0]
-        self.assertFalse(run["resumable"])
-
     def test_paths_outside_the_folder_are_refused(self):
         path = self.archive({"../escape": "x", "trace.html": "page"})
-        self.assertEqual(self.run_python(IMPORT, path, "dev")["status"], 400)
+        self.assertEqual(self.run_python(IMPORT, path)["status"], 400)
         self.assertFalse((self.directory / "escape").exists())
 
 class UserRunsTest(ServerProcessTest):

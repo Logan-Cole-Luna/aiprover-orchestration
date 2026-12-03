@@ -2,26 +2,19 @@
 // a sequence of Explore, Formalize, Review, and Write tasks. It reads
 // GET /api/projects and /api/projects/{name} and acts through the project
 // endpoints; a run that belongs to no project is a project of one goal, with
-// the actions of a run. The System view administers the server: accounts,
-// model servers, Lean versions, and libraries.
+// the actions of a run. The System view holds the server's accounts, model
+// servers, Lean versions, and libraries.
 "use strict";
 const $ = id => document.getElementById(id);
 const esc = text => String(text ?? "").replace(/[&<>"]/g, c => ({"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;"}[c]));
 const MONEY = value => `$${(value || 0).toFixed(2)}`;
 const now = () => Date.now() / 1000;
-// The page is the development page at /dev, else the user page, as on the server.
-const PAGE = location.pathname.replace(/\/+$/, "").endsWith("/dev") ? "dev" : "user";
-const PAGE_QUERY = `?page=${PAGE}`;
-// Projects are made on the development page, or on a user's own server.
-let PROJECTS = PAGE === "dev";
 const state = {projects: [], details: {}, models: null, libraries: null, problems: [], leanReleases: [], filter: "all", filters: {}, system: null, me: null,
   reports: {}, taskForm: "", changed: false};
 const plural = (count, word, many = `${word}s`) => `${count} ${count === 1 ? word : many}`;
-// A project's owner or an approver acts on it; to other users it is read-only.
-// A user who is no approver spends at most USER_USD at once and sets no autopilot.
-const mayAct = project => !project.external && (state.me?.admin || project.owner === state.me?.user);
-const USER_USD = 20;
-const limitAttributes = () => state.me?.admin ? `min="1"` : `min="1" max="${USER_USD}"`;
+// With authentication, a project's owner acts on it; to other users it is
+// read-only.
+const mayAct = project => !project.external && (!state.me?.auth_required || project.owner === state.me?.user);
 
 function ago(time) {
   if (!time) return "";
@@ -94,7 +87,7 @@ async function api(path, options = {}) {
   }
   return reply;
 }
-const send = (path, method, body) => api(path + PAGE_QUERY, {method, ...(body ? {body: JSON.stringify(body)} : {})});
+const send = (path, method, body) => api(path, {method, ...(body ? {body: JSON.stringify(body)} : {})});
 // A file as the body of a request; `path` carries its own query.
 const upload = (path, file) => fetch(path, {method: "POST", credentials: "same-origin", body: file,
   headers: {"Content-Type": file.name.endsWith(".zip") ? "application/zip" : "application/octet-stream"}})
@@ -120,8 +113,8 @@ function fromDetail(summary, d) {
     findings: t.changed?.established?.length, error: t.error, autopilot: t.autopilot, run: t.run, lemmas: t.changed?.lemmas, gpu: gpuText(t.run?.gpu),
     verdict: t.run ? (t.run.state === "finished" ? t.run.status || "finished" : t.run.state).replace(/_/g, " ") : "",
     name: t.kind === "formalize" && t.run ? humanize(t.run.uuid) : "",
-    reportUrl: t.has_report ? `${projectPath(d.name)}/tasks/${encodeURIComponent(t.id)}/report${PAGE_QUERY}` : "",
-    liveUrl: t.status === "running" && t.kind !== "formalize" ? `${projectPath(d.name)}/tasks/${encodeURIComponent(t.id)}/live${PAGE_QUERY}` : ""})));
+    reportUrl: t.has_report ? `${projectPath(d.name)}/tasks/${encodeURIComponent(t.id)}/report` : "",
+    liveUrl: t.status === "running" && t.kind !== "formalize" ? `${projectPath(d.name)}/tasks/${encodeURIComponent(t.id)}/live` : ""})));
   const labels = Object.fromEntries(tasks.map(task => [task.id, task.label]));
   // An entry that a later one supersedes or refutes is retired.
   const later = {};
@@ -139,15 +132,14 @@ function fromDetail(summary, d) {
 }
 
 async function load() {
-  const [me, projects] = await Promise.all([api("/api/me"), api("/api/projects" + PAGE_QUERY)]);
-  const [models, libraries, problems, releases] = await Promise.all([`/api/models${PAGE_QUERY}`, "/api/libraries", `/api/problems${PAGE_QUERY}`, "/api/lean-releases"].map(path => api(path).catch(() => null)));
+  const [me, projects] = await Promise.all([api("/api/me"), api("/api/projects")]);
+  const [models, libraries, problems, releases] = await Promise.all([`/api/models`, "/api/libraries", `/api/problems`, "/api/lean-releases"].map(path => api(path).catch(() => null)));
   const leanReleases = (releases?.releases || []).filter(item => item.state === "installed").map(item => item.release);
   Object.assign(state, {me, models, libraries, leanReleases, problems: problems || [], projects: projects.map(fromSummary), details: {}});
-  PROJECTS = PAGE === "dev" || me.per_user;
 }
 async function loadDetail(id) {
   const summary = projectById(id);
-  state.details[id] = fromDetail(summary || {}, await api(projectPath(id) + PAGE_QUERY));
+  state.details[id] = fromDetail(summary || {}, await api(projectPath(id)));
   return state.details[id];
 }
 
@@ -199,10 +191,10 @@ function renderList(filter) {
         `<button type="button" data-filter="${key}" aria-pressed="${state.filter === key}">${label}<small>${visible.filter(check).length}</small></button>`).join("")}</div>
       <input type="search" id="search" placeholder="Search" aria-label="Search projects" value="${esc(state.words || "")}">
       <label class="check" style="margin:0"><input type="checkbox" id="show-hidden" ${state.showHidden ? "checked" : ""}> Hidden</label>
-      ${PROJECTS ? `<label class="plain file end">Import a project <input type="file" accept=".zip" data-import="/api/projects/import${PAGE_QUERY}" hidden></label>
-      <label class="plain file">Import a run <input type="file" accept=".zip" data-import="/api/runs/import${PAGE_QUERY}" hidden></label>
-      <button type="button" class="primary" data-go="#new">New project</button>` : ""}</div><p class="error" id="import-error"></p>
-    <div id="main-list">${main.length ? projectRows(main) : `<p class="note">${PROJECTS ? "No projects match. A new project starts from a goal: a statement, a dataset problem, or several related results." : state.words ? "No runs match." : "No runs yet."}</p>`}</div>
+      <label class="plain file end">Import a project <input type="file" accept=".zip" data-import="/api/projects/import" hidden></label>
+      <label class="plain file">Import a run <input type="file" accept=".zip" data-import="/api/runs/import" hidden></label>
+      <button type="button" class="primary" data-go="#new">New project</button></div><p class="error" id="import-error"></p>
+    <div id="main-list">${main.length ? projectRows(main) : `<p class="note">No projects match. A new project starts from a goal: a statement, a dataset problem, or several related results.</p>`}</div>
     ${singles.length ? `<details class="singles" id="singles" ${words || state.singlesOpen ? "open" : ""}><summary>Single problems that ended <small>${singles.length}, most recent first</small></summary>
       <p class="note small">One-off runs that finished, stopped, or failed.</p>
       <div data-singles>${words || state.singlesOpen ? projectRows(singles.slice(0, 200)) : ""}</div></details>` : ""}`;
@@ -256,7 +248,7 @@ function approvalCard(project) {
     <div><ul>${items.slice(0, 8).map(([name, text, run]) => `<li><b>${esc(name)}</b>${text ? `: ${esc(text)}` : ""}${run ? ` <a href="${esc(themed(runFile({run_id: run}, "trace.html")))}" target="_blank" rel="noopener">Read the plan</a>` : ""}</li>`).join("")}</ul>
       ${items.length > 8 ? `<p class="note">and ${items.length - 8} more</p>` : ""}
       <label for="gate-comment">Comment <small>${single ? "sent with Approve with guidance and Revise the plan" : "sent with Request changes"}</small></label><textarea id="gate-comment" placeholder="${plan ? "What should change in the plan" : "What the argument still needs"}"></textarea>
-      <div class="row" style="margin-top:8px">${!mayAct(project) ? `<p class="note">The project's owner or an approver decides.</p>` : single ? `<button type="button" class="primary" data-plan="approve">Approve</button><button type="button" class="plain" data-plan="comment">Approve with guidance</button>
+      <div class="row" style="margin-top:8px">${!mayAct(project) ? `<p class="note">The project's owner decides.</p>` : single ? `<button type="button" class="primary" data-plan="approve">Approve</button><button type="button" class="plain" data-plan="comment">Approve with guidance</button>
         <button type="button" class="plain" data-plan="revise">Revise the plan</button><button type="button" class="plain" data-plan="reject">Reject</button>`
         : `<button type="button" class="primary" data-approve>Approve</button><button type="button" class="plain" data-request-changes>Request changes</button>
         <button type="button" class="link" data-tab="proof">Read the proof draft</button>`}</div><p class="error" id="gate-error"></p></div></section>`;
@@ -300,8 +292,8 @@ function taskCard(project, task) {
 // limit or, with a limit, one that may await an approval), and documents.
 function runControls(run) {
   const id = esc(run.run_id), buttons = [
-    ["running", "queued", "awaiting_approval"].includes(run.state) && `<button type="button" class="plain" data-project-run="cancel" data-run-id="${id}">Cancel</button>`,
-    run.resumable && `<input id="limit-${id}" type="number" ${limitAttributes()} step="1" placeholder="Limit (USD)" aria-label="Hosted-model limit (USD)" style="width:9em">
+    ["running", "queued"].includes(run.state) && `<button type="button" class="plain" data-project-run="cancel" data-run-id="${id}">Cancel</button>`,
+    run.resumable && `<input id="limit-${id}" type="number" min="1" step="1" placeholder="Limit (USD)" aria-label="Hosted-model limit (USD)" style="width:9em">
       <button type="button" class="plain" data-project-run="resume" data-run-id="${id}">Resume</button>`,
     run.reportable && `<button type="button" class="plain" data-project-run="report" data-run-id="${id}">Write the documents</button>`].filter(Boolean);
   return buttons.length ? `<div class="row">${buttons.join("")}</div><p class="error" id="error-${id}"></p>` : "";
@@ -315,7 +307,7 @@ function taskForm(project) {
     <div data-task-part="explore review"><label for="task-question">Question <small>what the task should settle; empty takes the goal</small></label><textarea id="task-question"></textarea></div>
     <div data-task-part="explore" class="fields"><div><label for="task-agents">Agents</label><input id="task-agents" type="number" min="1" max="8" value="${explore.agents}"></div>
       <div><label class="check"><input type="checkbox" id="task-referee" ${explore.referee ? "checked" : ""}> Referee</label></div></div>
-    <div data-task-part="explore review write" class="fields"><div><label for="task-usd">Limit (USD)</label><input id="task-usd" type="number" ${limitAttributes()} value="${project.settings.task_usd || 20}"></div></div>
+    <div data-task-part="explore review write" class="fields"><div><label for="task-usd">Limit (USD)</label><input id="task-usd" type="number" min="1" value="${project.settings.task_usd || 20}"></div></div>
     <div class="row" style="margin-top:8px"><button type="button" class="primary" data-start-task>Start</button><button type="button" class="plain" data-new-task>Cancel</button></div>
     <p class="error" id="task-error"></p></fieldset></form>`;
 }
@@ -419,12 +411,12 @@ function proofTab(project) {
 function sideColumn(project) {
   const pilot = project.autopilot, single = project.kind === "single";
   // A project of another account's server is read-only, its autopilot included.
-  const autopilot = single || project.external ? "" : `<section><h3><span class="term" title="Within a budget you approve once, it starts the next task itself, choosing from the open statements">Autopilot</span></h3>
+  const autopilot = single || project.external ? "" : `<section><h3><span class="term" title="Within a budget set once, it starts the next task itself, choosing from the open statements">Autopilot</span></h3>
     ${pilot ? `<p>${pilot.stopped ? `<span class="status s-idle">Stopped</span> <span class="note small">${esc(pilot.stopped)}</span>` : `<span class="status s-running">On</span>`}</p>
       <div class="meter" title="Budget used"><span style="width:${Math.min(100, 100 * (project.autopilotSpent || 0) / (pilot.usd || 1))}%"></span></div>
       <p class="small">${MONEY(project.autopilotSpent)} of ${MONEY(pilot.usd)} used; up to ${MONEY(pilot.round_usd)} per task, ${pilot.parallel} at a time.</p>
-      ${state.me?.admin ? `<button type="button" class="plain" data-autopilot-off>Turn off</button>` : ""}`
-    : !state.me?.admin ? `<p class="note small">Off. An approver can let it run tasks on its own within a budget.</p>`
+      ${mayAct(project) ? `<button type="button" class="plain" data-autopilot-off>Turn off</button>` : ""}`
+    : !mayAct(project) ? `<p class="note small">Off.</p>`
     : `<p class="note small">Off. It can run tasks on its own within a budget.</p>
       <div class="fields"><div><label for="pilot-usd">Budget (USD)</label><input id="pilot-usd" type="number" min="1" value="100"></div>
         <div><label for="pilot-round">Per task</label><input id="pilot-round" type="number" min="1" value="${project.settings.task_usd || 20}"></div></div>
@@ -432,8 +424,7 @@ function sideColumn(project) {
   const open = project.ledger.filter(item => item.kind === "open" && item.status === "active").length;
   const established = project.ledger.filter(item => item.established && item.status === "active").length;
   const run = single && project.tasks[0]?.run;
-  const runActions = run ? [run.state === "awaiting_approval" && `<button type="button" class="plain" data-run-action="approve">Approve the run</button><button type="button" class="plain" data-run-action="reject">Reject the run</button>`,
-    ["running", "queued", "awaiting_approval"].includes(run.state) && `<button type="button" class="plain" data-run-action="cancel">Cancel</button>`,
+  const runActions = run ? [["running", "queued"].includes(run.state) && `<button type="button" class="plain" data-run-action="cancel">Cancel</button>`,
     run.resumable && `<button type="button" class="plain" data-resume-form>Resume…</button>`,
     run.reportable && `<button type="button" class="plain" data-run-action="report">Write the documents</button>`,
     `<button type="button" class="plain" data-run-action="${run.hidden ? "unhide" : "hide"}">${run.hidden ? "Show in the list" : "Hide"}</button>`,
@@ -443,11 +434,11 @@ function sideColumn(project) {
     <label for="resume-group">GPU group</label><select id="resume-group">${options((state.models?.gpu_groups || []).map(name => [name, name]), "The run's")}</select>
     <div class="row" style="margin-top:8px"><button type="button" class="primary" data-run-action="resume">Resume</button></div></div>` : "";
   const actions = single ? `<section><h3>Run</h3><div class="row">${runActions.join("")}</div>${resume}<p class="error" id="run-error"></p></section>`
-    : `<section><h3>Project</h3><div class="row">${state.me?.admin ? `<button type="button" class="plain" data-project-action="${project.hidden ? "unhide" : "hide"}">${project.hidden ? "Show in the list" : "Hide"}</button>` : ""}
-      <a href="${projectPath(project.id)}/export${PAGE_QUERY}">Export</a>
-      ${project.detail.paper ? `<a href="${projectPath(project.id)}/paper.pdf${PAGE_QUERY}" target="_blank" rel="noopener">Paper (PDF)</a>` : ""}
-      ${project.library ? `<a href="${projectPath(project.id)}/library${PAGE_QUERY}" target="_blank" rel="noopener">Library</a>` : ""}</div>
-      ${(project.detail.source_files || []).length ? `<p class="small">Source: ${project.detail.source_files.slice(0, 12).map(file => `<a href="${projectPath(project.id)}/source/${file.split("/").map(encodeURIComponent).join("/")}${PAGE_QUERY}" target="_blank" rel="noopener">${esc(file)}</a>`).join(", ")}${project.detail.source_files.length > 12 ? ", ..." : ""}</p>` : ""}
+    : `<section><h3>Project</h3><div class="row"><button type="button" class="plain" data-project-action="${project.hidden ? "unhide" : "hide"}">${project.hidden ? "Show in the list" : "Hide"}</button>
+      <a href="${projectPath(project.id)}/export">Export</a>
+      ${project.detail.paper ? `<a href="${projectPath(project.id)}/paper.pdf" target="_blank" rel="noopener">Paper (PDF)</a>` : ""}
+      ${project.library ? `<a href="${projectPath(project.id)}/library" target="_blank" rel="noopener">Library</a>` : ""}</div>
+      ${(project.detail.source_files || []).length ? `<p class="small">Source: ${project.detail.source_files.slice(0, 12).map(file => `<a href="${projectPath(project.id)}/source/${file.split("/").map(encodeURIComponent).join("/")}" target="_blank" rel="noopener">${esc(file)}</a>`).join(", ")}${project.detail.source_files.length > 12 ? ", ..." : ""}</p>` : ""}
       <p class="error" id="project-error"></p></section>`;
   return `<aside class="side">${autopilot}${actions}
     <section><h3>Ledger</h3><p class="small">${plural(established, "established result")}, ${plural(open, "open statement")}. <button type="button" class="link" data-tab="ledger">Open the ledger</button></p></section>
@@ -488,14 +479,14 @@ function settingsTab(project) {
   if (project.kind === "single") return `<p class="tab-help">The run's settings.</p><table class="table">
     ${[["Mode", project.mode], ["Plan review", s.approval_gate ? "on" : "off"], ["Prover", s.prover], ...Object.entries(s.models || {}).map(([role, m]) => [`Model: ${role}`, choiceOf(m)])]
       .map(([name, value]) => `<tr><td>${esc(name)}</td><td data-label="Value">${esc(value)}</td></tr>`).join("")}</table>`;
-  if (!mayAct(project)) return `<p class="tab-help">Only the project's owner or an approver changes its settings.</p>`;
+  if (!mayAct(project)) return `<p class="tab-help">Only the project's owner changes its settings.</p>`;
   const explore = s.explore || {agents: 3, referee: true};
   return `<p class="tab-help">How the project runs. ${project.mode === "prove" ? "Prove: Explore works out the argument, then Formalize." : "Autoformalize: Formalize follows the given proof."} Models apply to the runs started from now on.</p>
     <form class="form" novalidate><fieldset><legend>Work</legend>
       <label class="check"><input type="checkbox" id="set-gate" ${s.approval_gate ? "checked" : ""}><span>${project.mode === "prove" ? "Ask for approval of a complete argument before Formalize" : "Ask for approval of each run's proof plan"}</span></label>
       ${project.mode === "prove" ? `<div class="fields"><div><label for="set-agents">Explore agents</label><input id="set-agents" type="number" min="1" max="8" value="${explore.agents}"></div>
         <div><label class="check"><input type="checkbox" id="set-referee" ${explore.referee ? "checked" : ""}> Referee</label></div></div>` : ""}
-      <div class="fields"><div><label for="set-task-usd">Limit of a task (USD)</label><input id="set-task-usd" type="number" ${limitAttributes()} value="${s.task_usd || 20}"></div></div></fieldset>
+      <div class="fields"><div><label for="set-task-usd">Limit of a task (USD)</label><input id="set-task-usd" type="number" min="1" value="${s.task_usd || 20}"></div></div></fieldset>
       <fieldset><legend>Models</legend>${modelFields(s.models)}</fieldset>
       <fieldset><legend>Formalize runs</legend>
         <div class="fields"><div><label for="set-gpu">GPU group</label><select id="set-gpu">${options((state.models?.gpu_groups || []).map(name => [name, name]), "The default group", project.detail.gpu_group)}</select></div>
@@ -546,7 +537,7 @@ function hydrate() {
   }
   for (const box of document.querySelectorAll("details[open] [data-run]:not([data-loaded])")) {
     box.dataset.loaded = "1";
-    api(`/api/runs/${encodeURIComponent(box.dataset.run)}${PAGE_QUERY}`).then(run => {
+    api(`/api/runs/${encodeURIComponent(box.dataset.run)}`).then(run => {
       const s = run.summary || {}, checks = s.checks || {};
       const phases = Object.entries(s.phase_seconds || {}).map(([name, sec]) => `${name} ${Math.round(sec / 60)} min`).join(", ");
       box.textContent = s.status ? `Outcome: ${s.status.replace(/_/g, " ")}${checks.verified !== undefined ? `; Lean ${checks.verified ? "verified the proof" : "did not verify a proof"}` : ""}.${phases ? ` Time by stage: ${phases}.` : ""}` : "No summary yet.";
@@ -575,8 +566,8 @@ function renderRunning() {
 }
 
 // --------------------------------------------------------------------- System
-// The server's state and its administration: sign-in, model servers, Lean
-// versions, and library uploads. The server's health, which probes its model
+// The server's state: sign-in, model servers, Lean versions, and library
+// uploads. Sign-ins and model servers change only from the server's machine. The server's health, which probes its model
 // servers, comes last and fills only its own sections.
 async function loadSystem() {
   const models = state.models || {};
@@ -585,7 +576,7 @@ async function loadSystem() {
     Promise.all(services.map(service => api(`/api/accounts/${service}`).then(reply => [service, reply.account], () => [service, null])))]);
   const system = {health: {checking: true}, releases, accounts, libraries: state.libraries, models: {servers: models.servers || [], gpu_groups: models.gpu_groups || [],
     default_gpu_group: models.default_gpu_group, catalog: [...SERVICES, "aiprover"].filter(key => models[key]?.length).map(key => [key, models[key].map(item => item.label || item.model)])}};
-  api("/api/health" + PAGE_QUERY).catch(error => ({error: error.message})).then(health => {
+  api("/api/health").catch(error => ({error: error.message})).then(health => {
     system.health = health;
     if (location.hash.startsWith("#system") && state.system === system && $("system-server")) {
       $("system-server").innerHTML = serverHealth(system);
@@ -597,7 +588,7 @@ async function loadSystem() {
 const yes = (ok, good = "up", bad = "down") => `<span class="status s-${ok ? "done" : "failed"}">${ok ? good : bad}</span>`;
 function serverHealth({health}) {
   return health.checking ? `<p class="note">Checking the model servers, which takes a few seconds…</p>` : health.error ? `<p class="error">${esc(health.error)}</p>` : `<dl class="kv">
-      <dt>Running</dt><dd>${health.running}</dd><dt>Queued</dt><dd>${health.queued}</dd><dt>Awaiting approval</dt><dd>${health.awaiting_approval}</dd>
+      <dt>Running</dt><dd>${health.running}</dd><dt>Queued</dt><dd>${health.queued}</dd>
       ${health.cluster ? `<dt>Cluster connection</dt><dd>${yes(health.control_master)}</dd>` : ""}</dl>`;
 }
 function groupHealth({health, models}) {
@@ -615,13 +606,14 @@ async function renderSystem() {
     <section class="panel"><h2>Server</h2><div id="system-server">${serverHealth(state.system)}</div></section>
     <section class="panel"><h2>Accounts</h2><p class="note small">The logins that runs use for hosted models.</p>
       ${accounts.length ? `<table class="table">${accounts.map(([service, account]) => `<tr><td>${esc(service)}</td><td data-label="Account">${account ? esc(account) : `<span class="note">not signed in</span>`}</td>
-        <td><button type="button" class="plain" data-sign-in="${esc(service)}">${account ? "Sign in again" : "Sign in"}</button></td></tr>`).join("")}</table>` : `<p class="note">No services.</p>`}
+        <td>${state.me?.local ? `<button type="button" class="plain" data-sign-in="${esc(service)}">${account ? "Sign in again" : "Sign in"}</button>` : ""}</td></tr>`).join("")}</table>` : `<p class="note">No services.</p>`}
+      ${state.me?.local ? "" : `<p class="note small">Sign-ins and model servers are managed from the server's machine.</p>`}
       <div id="sign-in-step"></div><p class="error" id="account-error"></p></section>
     <section class="panel"><h2>Model servers and GPU groups</h2><p class="note small">Runs of one GPU group share its model server.</p>
       <div id="system-groups">${groupHealth(state.system)}</div>
       ${models.servers.length ? `<table class="table">${models.servers.map(server => `<tr><td><code>${esc(server.name)}</code></td><td data-label="Kind" class="small">${esc(server.kind)}, ${esc(server.model)}</td>
-        <td><button type="button" class="plain" data-remove-server="${esc(server.name)}">Remove</button></td></tr>`).join("")}</table>` : `<p class="note small">No custom model servers.</p>`}
-      <details class="more"><summary>Add a model server</summary><div class="form">
+        <td>${state.me?.local ? `<button type="button" class="plain" data-remove-server="${esc(server.name)}">Remove</button>` : ""}</td></tr>`).join("")}</table>` : `<p class="note small">No custom model servers.</p>`}
+      <details class="more${state.me?.local ? "" : " hidden"}"><summary>Add a model server</summary><div class="form">
         <label for="server-name">Name</label><input id="server-name"><label for="server-url">URL</label><input id="server-url" placeholder="https://...">
         <label for="server-kind">Kind</label><select id="server-kind"><option value="general">General model</option><option value="aiprover">AIProver</option><option value="hosted">Hosted service</option></select>
         <label for="server-model">Model</label><input id="server-model"><label for="server-key">API key <small>kept by the server, never shown again</small></label><input id="server-key" type="password">
@@ -647,12 +639,6 @@ async function renderSystem() {
 function renderNew() {
   const libraries = (state.libraries || []).map(item => [item.name, item.name]);
   const problems = state.problems.map(item => [item.uuid, item.label ? `${item.uuid}: ${item.label}` : item.uuid]);
-  const admin = state.me?.admin;
-  if (!PROJECTS) {
-    $("view-new").innerHTML = `<a href="#projects" class="back">← All projects</a><h1>New project</h1>
-      <p class="note">Projects are made on a server of your own, or by an administrator on the development page; this server's user page lists runs only.</p>`;
-    return;
-  }
   $("view-new").innerHTML = `<form class="form" novalidate><a href="#projects" class="back">← All projects</a><h1>New project</h1>
     <p class="note">A project works toward one goal. It explores the mathematics, asks for your approval, formalizes the argument in Lean, and writes it up.</p>
     <fieldset><legend>Goal</legend>
@@ -678,10 +664,10 @@ function renderNew() {
       <div data-explore><div class="fields"><div><label for="new-agents">Explore agents <small>1 to 8</small></label><input id="new-agents" type="number" min="1" max="8" value="3"></div></div>
       <label class="check"><input type="checkbox" id="new-referee" checked><span>Referee<span class="help">judges each Explore round and decides when the argument is complete</span></span></label></div>
       <label class="check"><input type="checkbox" id="new-gate" checked><span id="gate-label">Ask for approval before Formalize<span class="help">the project waits for you between a complete argument and Lean work</span></span></label>
-      <label class="check${admin ? "" : " hidden"}"><input type="checkbox" id="new-autopilot"><span>Autopilot<span class="help">starts the next task itself, within the budget below</span></span></label>
-      <div class="fields"><div${admin ? "" : ` class="hidden"`}><label for="new-budget">Budget (USD)</label><input id="new-budget" type="number" min="1" step="1" value="100"></div>
-        <div><label for="new-round">Per task (USD)</label><input id="new-round" type="number" ${limitAttributes()} step="1" value="20"></div>
-        <div${admin ? "" : ` class="hidden"`}><label for="new-parallel">Tasks at a time</label><input id="new-parallel" type="number" min="1" max="4" value="1"></div></div>
+      <label class="check"><input type="checkbox" id="new-autopilot"><span>Autopilot<span class="help">starts the next task itself, within the budget below</span></span></label>
+      <div class="fields"><div><label for="new-budget">Budget (USD)</label><input id="new-budget" type="number" min="1" step="1" value="100"></div>
+        <div><label for="new-round">Per task (USD)</label><input id="new-round" type="number" min="1" step="1" value="20"></div>
+        <div><label for="new-parallel">Tasks at a time</label><input id="new-parallel" type="number" min="1" max="4" value="1"></div></div>
       <label class="check"><input type="checkbox" id="new-start" checked><span>Start now<span class="help">the first task, or Formalize in mode autoformalize; otherwise the project is created idle</span></span></label>
     </fieldset>
     <ul class="errors" id="new-errors"></ul>
@@ -757,7 +743,7 @@ const ACTIONS = {
       ...(project.mode === "prove" ? {explore: {agents: Number(field("set-agents")), referee: $("set-referee").checked}} : {}),
       task_usd: Number(field("set-task-usd")), models: modelChoice(), gpu_group: field("set-gpu"), lean_release: field("set-lean"), run});
     const file = $("set-source").files[0];
-    if (file) await upload(`${projectPath(project.id)}/source${PAGE_QUERY}&file=${encodeURIComponent(file.name)}`, file);
+    if (file) await upload(`${projectPath(project.id)}/source?file=${encodeURIComponent(file.name)}`, file);
   }, "settings-message").then(saved => saved && ($("settings-message").textContent = "Saved.")),
   saveMembers: project => act(project.id, () => send(`${projectPath(project.id)}/members`, "PUT",
     [...document.querySelectorAll("#edit-members .member")].map(row => {
@@ -826,8 +812,7 @@ async function createProject() {
 // --------------------------------------------------------------------- Router
 async function route() {
   const [view, rawId, tab] = (location.hash.slice(1) || "projects").split("/");
-  // The System view is the administrators'; the others are everyone's.
-  const name = ["project", "running", "new"].includes(view) || (view === "system" && state.me?.admin) ? view : "projects";
+  const name = ["project", "running", "new", "system"].includes(view) ? view : "projects";
   // The other views are emptied, so that no two forms share field ids.
   for (const key of ["projects", "project", "running", "system", "new"]) {
     $(`view-${key}`).classList.toggle("hidden", key !== name);
@@ -849,9 +834,8 @@ function renderHeader() {
   $("approval-count").classList.toggle("hidden", !waiting);
   $("running-count").textContent = running;
   $("running-count").classList.toggle("hidden", !running);
-  $("page-note").textContent = state.me ? `${PAGE === "dev" ? "Development page" : "User page"} · ${state.me.user}` : "";
+  $("page-note").textContent = state.me?.auth_required ? state.me.user : "";
   $("signout").classList.toggle("hidden", !state.me?.auth_required);
-  document.querySelector('[data-nav="system"]').classList.toggle("hidden", !state.me?.admin);
   document.querySelector(".mast-nav").classList.remove("hidden");
 }
 function showSignIn() {
@@ -862,15 +846,8 @@ async function reload() {
   try { await load(); } catch (error) {
     if (error.signedOut) { showSignIn(); return; }
     $("signin").classList.add("hidden");
-    document.querySelector('[data-nav="system"]').classList.add("hidden");
     for (const key of ["projects", "project", "running", "system", "new"]) $(`view-${key}`).classList.toggle("hidden", key !== "projects");
-    const refused = PAGE === "dev" && /administrators/.test(error.message);
-    // The sections are the administrators' too.
-    document.querySelector(".mast-nav").classList.toggle("hidden", refused);
-    $("page-note").textContent = refused ? "Development page" : "";
-    $("view-projects").innerHTML = refused
-      ? `<p class="error">The development page is for administrators.</p><p><a href="/user">Open the user page</a></p>`
-      : `<p class="error">The server could not be read: ${esc(error.message)}</p>`;
+    $("view-projects").innerHTML = `<p class="error">The server could not be read: ${esc(error.message)}</p>`;
     return;
   }
   $("signin").classList.add("hidden");
@@ -983,8 +960,8 @@ async function refresh() {
   const id = view === "project" ? decodeURIComponent(rawId) : "";
   let projects, detail;
   try {
-    [projects, detail] = await Promise.all([api("/api/projects" + PAGE_QUERY),
-      id ? api(projectPath(id) + PAGE_QUERY) : null]);
+    [projects, detail] = await Promise.all([api("/api/projects"),
+      id ? api(projectPath(id)) : null]);
   } catch (error) {
     if (error.signedOut) showSignIn();
     return;  // The next refresh tries again.

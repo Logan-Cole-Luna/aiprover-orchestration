@@ -300,7 +300,7 @@ class LifecycleTest(unittest.TestCase):
         project_file.update("p", lambda p: p["members"][1].pop("run"))
 
         def refuse(body):
-            raise RuntimeError("403 approval requires an administrator's token")
+            raise RuntimeError("403 only the project's owner approves")
 
         self.assertEqual(self.schedule(refuse), [])
         self.assertEqual(project_file.load("p")["ledger"][-1]["status"], "proved")
@@ -405,16 +405,6 @@ class LifecycleTest(unittest.TestCase):
         # A round whose process was killed, without a cost, counts its limit.
         project_file.update("p", lambda p: p["tasks"][-1].pop("cost_usd"))
         self.assertEqual(autopilot.committed(project_file.load("p")), 20)
-
-    def test_a_rejected_run_releases_its_member_with_a_note(self):
-        self.new(mode="autoformalize", members=[{"uuid": "m", "role": "main", "statement": "S", "proof": "P"}])
-        autopilot.formalize("p", self.submit, self.jobs.get, self.cancel)
-        self.end("r1", None, state="rejected")
-        self.schedule()
-        project = project_file.load("p")
-        self.assertEqual(project["members"][0], {"uuid": "m", "role": "main", "statement": "S", "proof": "P"})
-        self.assertEqual([(e["kind"], e["task"]) for e in project["ledger"]], [("note", "r1")])
-        self.assertTrue(project["settings"]["approval_gate"])
 
     def test_a_cancel_turns_the_gate_on_and_keeps_counting(self):
         members = [{"uuid": u, "role": "main", "statement": "S", "proof": "P"} for u in ("a", "b")]

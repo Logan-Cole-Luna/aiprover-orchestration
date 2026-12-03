@@ -21,8 +21,8 @@ const loadGraph = () => graphLibraries ??= Promise.all(["cytoscape.min.js", "elk
 // A key is "project:<name>" or "run:<id>".
 function planUrl(key) {
   const [kind, id] = [key.slice(0, key.indexOf(":")), key.slice(key.indexOf(":") + 1)];
-  return kind === "run" ? `/api/runs/${encodeURIComponent(id)}/blueprint${PAGE_QUERY}`
-    : `${projectPath(id)}/blueprint${PAGE_QUERY}`;
+  return kind === "run" ? `/api/runs/${encodeURIComponent(id)}/blueprint`
+    : `${projectPath(id)}/blueprint`;
 }
 
 function setNodes(plan, nodes) {

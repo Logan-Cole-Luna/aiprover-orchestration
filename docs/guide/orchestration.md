@@ -127,7 +127,7 @@ Each project has one optional approval gate. In mode prove it holds the
 refereed argument before any Lean work, and a request for changes enters the
 ledger as an open statement that the next round takes up first; in mode
 autoformalize it is the review of each run's proof plan. An autopilot may
-carry a project forward within a budget that an administrator approves: it
+carry a project forward within a budget set for the project: it
 starts the next Explore round on the highest-ranked open statement, a strategy
 review when rounds open as many statements as they close, Formalize after
 approval, and Write once every result is proved, and it never acts while the
@@ -220,7 +220,7 @@ target in a separate check. Third, the cost of a run is concentrated where it
 is needed: the orchestrator plans and intervenes only on difficult lemmas,
 whereas routine proving runs in the prover role, which may be a smaller model
 or AIProver on local hardware, and the spending of a project is bounded by
-per-task limits and a budget that an administrator approves. Fourth, results
+per-task limits and the budget of its autopilot. Fourth, results
 accumulate, because libraries and projects carry proved theorems into later
 runs. Finally, every run is recorded as a trace,
 from which it resumes after an interruption and through which each decision
