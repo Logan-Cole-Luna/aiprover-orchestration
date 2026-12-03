@@ -86,7 +86,7 @@ from .reports.report import (
 )
 
 PROJECTS_DIR = HOME_DIR / "data" / "projects"
-# Models of the paper's writer and reviewer unless the call names others.
+# The paper's writer and reviewer where the project selects no model for them.
 PAPER_AGENT = {
     "backend": "claude",
     "effort": "high",
@@ -815,7 +815,23 @@ def blueprint_report(project: dict) -> str:
     return ""
 
 
-def paper(project: dict, models: dict[str, str], max_usd: float = 0) -> dict:
+def paper_agents(project: dict) -> dict[str, dict]:
+    """The writer and reviewer of the project's paper: its selected models,
+    as its runs use them, else the defaults. Neither has tools."""
+    from ..server.models import chat_spec
+
+    agents = {}
+    for role, model in PAPER_MODELS.items():
+        agent = PAPER_AGENT | {"model": model}
+        choice = (project.get("selection") or {}).get(role)
+        if choice:
+            # A project keeps a choice without a reasoning level: the model's default.
+            agent = chat_spec(role, {"effort": "", **choice}, agent) | {"tools": False}
+        agents[role] = agent
+    return agents
+
+
+def paper(project: dict, max_usd: float = 0) -> dict:
     """Write the project's paper from its members' informalizations; before
     any member has a run, a proposal from the blueprint instead. The writer
     and reviewer spend at most `max_usd` (whole USD; 0 for no limit)."""
@@ -836,8 +852,8 @@ def paper(project: dict, models: dict[str, str], max_usd: float = 0) -> dict:
         )
     results = [] if report else [member_result(m) for m in project["members"]]
     roles = {
-        role: build_agent(role_spec(role, PAPER_AGENT | {"model": model}))
-        for role, model in models.items()
+        role: build_agent(role_spec(role, agent))
+        for role, agent in paper_agents(project).items()
     }
     pool = AgentPool(roles, LOGS_DIR / f"project_{project['name']}" / "calls.jsonl",
                      max_hosted_usd=math.ceil(max_usd))

@@ -2669,10 +2669,12 @@ def formalize_project(name: str, user: str, argument: bool = False) -> list[str]
 
 def begin_task(name: str, body: Task) -> dict:
     """Start a task of project_tasks.py in its own process."""
-    project_service = project_file.load(name).get("service", "claude")
-    # A paper's writer is Claude on every project.
-    service = "claude" if body.kind == "write" else project_service
-    require_sign_in({"orchestrator": {"provider": service}})
+    project = project_file.load(name)
+    if body.kind == "write":
+        require_sign_in({role: {"provider": agent["backend"]}
+                         for role, agent in project_file.paper_agents(project).items()})  # fmt: skip
+    else:
+        require_sign_in({"orchestrator": {"provider": project.get("service", "claude")}})
     task_id = project_file.new_task_id(name)
     follow_ups = body.follow_ups if body.kind == "explore" else 0
     task = body.model_dump() | {

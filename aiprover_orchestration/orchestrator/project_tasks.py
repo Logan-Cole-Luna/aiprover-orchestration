@@ -63,7 +63,7 @@ from ..utils.processes import run_group
 from ..paths import LIBRARIES_DIR
 from ..limits import TOOL_TIMEOUT_ENV
 from . import prompts
-from .project import (AGENTS, HOSTED_MODELS, PAPER_MODELS, PROJECTS_DIR, load, new_task_id, paper, source_path,
+from .project import (AGENTS, HOSTED_MODELS, PROJECTS_DIR, load, new_task_id, paper, source_path,
                       replace_unstarted, strategy_flag, task_dir, task_state, update, with_ledger)
 from .structures import extract_named, extract_tag
 
@@ -787,7 +787,7 @@ def explore_draft(names: list[str], reports: dict, failed: dict, summary: str) -
 
 
 def write_paper(project: dict, task: dict, folder: Path, spent: list):
-    record = paper(project, PAPER_MODELS, task["max_usd"])
+    record = paper(project, task["max_usd"])
     spent.append(record["cost_usd"])
     if not record["compiled"]:
         raise RuntimeError(f"the paper did not compile: {record['problems']}")

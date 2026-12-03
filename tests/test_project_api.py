@@ -48,6 +48,18 @@ model_servers.add_custom_server("mine", {"url": "http://localhost:1", "model": "
 post("/api/projects", {"title": "Own", "goal": {"kind": "statement", "statement": "S."}, "start": False,
                        "models": {"prover": {"backend": "aiprover", "model": "custom/mine"}}})
 out["custom"] = project.load("own")["selection"]["subagent"]
+# A paper is written by the project's models; only theirs need a sign-in.
+model_servers.add_custom_server("local", {"url": "http://localhost:1", "model": "m", "kind": "chat"}, "k")
+local = {"provider": "custom", "model": "local"}
+mine = project.paper_agents({"selection": {"writer": local, "reviewer": local}})
+hosted = project.paper_agents({"selection": {"writer": {"provider": "claude", "model": "claude-sonnet-5-5"}}})
+out["paper"] = [[a["backend"], a["model"], a["tools"]]
+                for a in [*mine.values(), project.paper_agents({})["writer"], hosted["writer"]]]
+asked, server.PER_USER, server.accounts.account = [], True, lambda service, **_: asked.append(service)
+project.update("own", lambda current: current["selection"].update(writer=local, reviewer=local))
+server.autopilot.spawn = lambda *args: 0
+out["write"] = [post("/api/projects/own/tasks", {"kind": "write"}).status_code, asked]
+server.PER_USER = False
 out["refused"] = [
     post("/api/projects", {"title": "X", "mode": "autoformalize", "goal": {"kind": "statement", "statement": "S"}}).status_code,
     post("/api/projects", {"title": "Y", "goal": {"kind": "members", "members": [{"name": "a b", "statement": "S"}]}}).status_code,
@@ -354,6 +366,10 @@ class ProjectApiTest(ServerProcessTest):
         self.assertEqual(out["prove"], [201, 1, "explore", 2, False, ["goal"], "exploring", True, "claude-sonnet-5-5",
                                         {"explorer": {"provider": "codex", "model": "gpt-6.1-sol"}}])
         self.assertEqual(out["custom"], {"provider": "custom", "model": "mine"})
+        self.assertEqual(out["paper"][:2], [["openai_compatible", "m", False]] * 2)
+        self.assertEqual(out["paper"][2][0], "claude")
+        self.assertEqual(out["paper"][3], ["claude", "claude-sonnet-5-5", False])
+        self.assertEqual(out["write"], [201, []])
         self.assertEqual(out["refused"], [400, 422, 400])
 
     def test_an_autopilot_keeps_counting_and_stops_when_hidden(self):
