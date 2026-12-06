@@ -61,6 +61,7 @@ class Lemma:
     last_attempts: str = ""  # the provers' last failed code, for a replan
     attempts: int = 0  # completed AIProver jobs that did not prove it
     handed_back: bool = False  # escalated to the orchestrator for this statement
+    handback: str = ""  # a prover's reason for handing it back, not yet escalated
     reviewed_at: int = 0  # attempts when the orchestrator last asked for a retry
     knowledge: str = ""  # notes carried to the next jobs (knowledge.py)
     refutation: str = ""  # compiled Lean proof of the statement's negation

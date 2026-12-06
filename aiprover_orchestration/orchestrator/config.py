@@ -86,8 +86,8 @@ ALGORITHM = [
     {
         "stage": "prove",
         "actor": "orchestrator",
-        "description": "Before a lemma's first AIProver job, write its "
-        "informal proof as the job's guidance: numbered steps "
+        "description": "Before a lemma's first attempt, write its "
+        "informal proof as the prover's guidance: numbered steps "
         "naming the hypotheses, earlier lemmas and Mathlib "
         "declarations each uses.",
     },
@@ -188,11 +188,11 @@ class Config:
     # where tokens without a price count at agents.base.TOKENS_PER_USD;
     # 0 = unlimited. No recorded run above 34 USD reached a proof.
     max_hosted_usd: int = 50
-    # Failed attempts per lemma statement over the run (AIProver jobs that
-    # run to completion, or prove phases of chat provers); jobs stopped by a
-    # lost model server or an interruption do not count. A replan may not
+    # Failed attempts per lemma statement over the run, by any prover (an
+    # AIProver job that runs to completion, or the chains of a chat prover);
+    # attempts stopped by a lost model server or an interruption do not count. A replan may not
     # state an unproved statement whose attempts are spent.
-    aiprover_attempts_per_lemma: int = 1
+    attempts_per_lemma: int = 1
     # Sessions per model server shared by the AIProver jobs in flight; 0 =
     # `workers` per job.
     # Each job takes a share weighted by its lemma's failed attempts.
@@ -204,25 +204,25 @@ class Config:
     # internal lemmas of other branches. Every answer repeats its context,
     # so this bounds the size of each session's files.
     aiprover_relevant_context: bool = True
-    # Completed failed jobs after which a lemma is escalated to the orchestrator
+    # Failed attempts after which a lemma is escalated to the orchestrator
     # (prove it, split it, restate it, or retry); 0 = never.
-    aiprover_escalation_after: int = 0
+    escalation_after: int = 0
     # Escalations per run; 0 = unlimited. Conflict analyses count as well.
     max_escalations: int = 0
     # Escalate a lemma once more when its statement has used its attempts,
     # rather than leaving it to the replan at the end of the phase; once per
     # statement, counted as an escalation.
-    aiprover_early_revision: bool = True
+    early_revision: bool = True
     # Retries the orchestrator may grant one lemma statement; past it, escalations
     # offer proof, split, restatement or refutation only, and a lemma
     # retried more often goes back to the orchestrator at once. 0 = unlimited.
-    aiprover_max_retries: int = 2
-    # The guidance every AIProver job on a lemma statement receives ahead
-    # of the source's proof: "orchestrator", an informal proof of the lemma the
-    # orchestrator writes before the statement's first job (one hosted-model call per
-    # statement); "sketch", the comments above the lemma in the orchestrator's
+    max_lemma_retries: int = 2
+    # The guidance every attempt on a lemma statement receives ahead of the
+    # source's proof, whatever the prover: "orchestrator", an informal proof
+    # of the lemma the orchestrator writes before the statement's first
+    # attempt (one orchestrator call per statement); "sketch", the comments above the lemma in the orchestrator's
     # reply that stated it (no call); "" for none.
-    aiprover_guidance: str = "orchestrator"
+    prover_guidance: str = "orchestrator"
     # Keep AIProver sessions off the internet (lean/offline.py), for problems
     # whose answer may be published.
     aiprover_offline: bool = False

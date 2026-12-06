@@ -626,7 +626,7 @@ class SketchStage:
         new_sketch = self.sketch(form, feedback, excluded, sketch.lemmas)
         for lemma, before in reinstated(sketch.lemmas, new_sketch.lemmas):
             # A dropped lemma that a kept proof uses returns with
-            # `aiprover_escalation_after` more attempts, as after a retry.
+            # `escalation_after` more attempts, as after a retry.
             self.state.load_attempts(lemma)
             self.state.record_review(lemma)
             logger.info(f"{lemma.name}: reinstated; {before} is proved from it")

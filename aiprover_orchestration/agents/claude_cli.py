@@ -21,11 +21,12 @@ import json
 import logging
 import shutil
 import subprocess
+from pathlib import Path
 
 from ..limits import TOOL_TIMEOUT_ENV
 from ..paths import LEAN_IMPORT
 from ..utils.processes import ProcessStopped, run_group
-from .base import STOPPING, Agent, Completion, Terminated
+from .base import STOPPING, Agent, Completion, SessionEnd, Terminated
 from .common import (
     CLI_WORKDIR,
     LEAN_PACKAGES_DIR,
@@ -75,6 +76,10 @@ replying. Your final message is the reply, in the format the task requires."""
 # Result subtypes and error text of a call stopped at its spend, turn or
 # reply-length limit.
 LIMIT_SUBTYPES = ("error_max_budget_usd", "error_max_turns")
+# The limit that each of these subtypes names, in the terms of `SessionEnd`.
+SESSION_LIMITS = {"error_max_turns": "turns", "error_max_budget_usd": "budget"}
+# A session's permissions beyond the trees it reads and the commands it runs.
+SESSION_PERMISSIONS = ("Read(./**)", "Write(./**)", "Edit(./**)")
 OUTPUT_LIMIT_MARKER = "output token maximum"
 
 
@@ -207,11 +212,62 @@ def invoke_once(
     return (payload.get("result") or "").strip(), payload, None
 
 
+def result_event(output: str) -> dict:
+    """The final event of a session's event stream: its result, cost, and
+    whether it failed."""
+    for line in reversed(output.splitlines()):
+        try:
+            event = json.loads(line)
+        except json.JSONDecodeError:
+            continue
+        if event.get("type") == "result":
+            return event
+    raise json.JSONDecodeError("no result event", output, 0)
+
+
 class ClaudeCLIAgent(Agent):
     """Claude model through the local `claude` CLI (subscription auth)."""
 
     backend = "claude"
-    hosted = True
+    billed = refuses_reasoning = True
+    builtin_tools = True
+
+    @staticmethod
+    def session_command(
+        model: str,
+        effort: str,
+        folder: Path,
+        reads: tuple[str, ...],
+        commands: tuple[str, ...],
+        limit: float | None,
+    ) -> list[str]:
+        """A session with the CLI's own tools, which writes only `folder`,
+        reads only it and the `reads` trees and files, and runs only
+        `commands`."""
+        trees = [path for path in reads if not Path(path).is_file()]
+        rules = [f"{rule}(/{path}/**)" for path in trees for rule in ("Read", "Glob", "Grep")]
+        rules += [f"Read(/{path})" for path in reads if path not in trees]
+        rules += [f"Bash({name}:*)" for name in commands]
+        return ["claude", "-p", "--model", model, *(["--effort", effort] if effort else []),
+                "--tools", LEAN_TOOLS, "--setting-sources", "", "--strict-mcp-config",
+                "--no-session-persistence", "--permission-mode", "dontAsk",
+                *(["--max-budget-usd", str(limit)] if limit is not None else []),
+                *(["--add-dir", *trees] if trees else []),
+                "--allowedTools", *SESSION_PERMISSIONS, *rules,
+                "--output-format", "stream-json", "--verbose"]  # fmt: skip
+
+    @staticmethod
+    def session_end(output: str) -> SessionEnd:
+        """The end of a session from its result event; JSONDecodeError if
+        the stream has none."""
+        event = result_event(output)
+        return SessionEnd(
+            text=event.get("result") or "",
+            cost_usd=event.get("total_cost_usd", 0.0),
+            error=str(event.get("result") or "") if event.get("is_error") else None,
+            limit=SESSION_LIMITS.get(event.get("subtype"), ""),
+            turns=event.get("num_turns") or 0,
+        )
 
     def __init__(
         self,

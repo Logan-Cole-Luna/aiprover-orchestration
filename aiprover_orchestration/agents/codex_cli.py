@@ -19,7 +19,16 @@ from pathlib import Path
 
 from ..utils.environment import without_secrets
 from ..utils.processes import ProcessStopped, run_group
-from .base import STOPPING, TURNS_PER_USD, Agent, Completion, Terminated
+from .base import (
+    STOPPING,
+    TOKENS_PER_USD,
+    TURNS_PER_USD,
+    Agent,
+    Completion,
+    SessionEnd,
+    Terminated,
+    billed_tokens,
+)
 from .common import (
     CLI_WORKDIR,
     LEAN_PACKAGES_DIR,
@@ -31,9 +40,6 @@ from .common import (
     tool_project,
 )
 from .session_tools import COMMAND_SECONDS, TURN_LIMIT
-
-
-DEFAULT_CODEX_MODEL = "gpt-6.1-sol"
 
 
 # The features of Codex that give the model a tool. Its code-mode host stays on:
@@ -50,7 +56,7 @@ SESSION_TOOLS = Path(__file__).resolve().with_name("session_tools.py")
 # What the server passes to `lean-check` and the session Python.
 SERVER_ENVIRONMENT = [
     "PATH", "HOME", "ELAN_HOME", "AIPROVER_ORCHESTRATION_HOME",
-    "AIPROVER_LIMITS_DIR", "SESSION_PYTHON", "SESSION_PREFIX", "SESSION_SANDBOX",
+    "AIPROVER_LIMITS_DIR", "SESSION_PYTHON", "SESSION_PREFIX", "SESSION_SANDBOX", "SESSION_MEMORY_MB",
     "SESSION_READ", "SESSION_WRITE", "PAPER_SEARCH_LOG", "PAPER_SEARCH_BEFORE",
     "SAT_SEARCH_LOG", "SINGULAR", "SINGULAR_READ", "SINGULAR_LOG",
     "MSOLVE", "MSOLVE_LOG", "JULIA", "HOMOTOPY_DEPOT", "HOMOTOPY_LOG",
@@ -129,7 +135,37 @@ class CodexCLIAgent(Agent):
     """Codex model through the local `codex` CLI."""
 
     backend = "codex"
-    hosted = True
+    billed = refuses_reasoning = True
+
+    @staticmethod
+    def session_command(
+        model: str,
+        effort: str,
+        folder: Path,
+        reads: tuple[str, ...],
+        commands: tuple[str, ...],
+        limit: float | None,
+    ) -> list[str]:
+        """A session over the tools of session_tools.py in `folder`; a USD
+        limit becomes a turn limit, as Codex reports no prices."""
+        turns = 0 if limit is None else round(limit * TURNS_PER_USD)
+        return command(model, effort, folder, True, reads, commands, turns)
+
+    @staticmethod
+    def session_end(output: str) -> SessionEnd:
+        """The end of a session from its event stream; its tokens are
+        converted at `TOKENS_PER_USD`."""
+        text, tokens, error = parse_events(output)
+        calls = []
+        for line in output.splitlines():
+            try:
+                item = json.loads(line).get("item") or {}
+            except (json.JSONDecodeError, AttributeError):
+                continue
+            if item.get("type") in ("mcp_tool_call", "command_execution"):
+                calls.append(item.get("tool") or item.get("command") or "?")
+        cost = billed_tokens(token_usage(tokens)) / TOKENS_PER_USD
+        return SessionEnd(text, cost, error, tool_calls=calls)
 
     def __init__(
         self,

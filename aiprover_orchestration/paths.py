@@ -51,6 +51,14 @@ def default_run_config() -> Path:
     return CONFIG_DIR / "orchestrator" / ("claude.json" if hosted_only() else "default.json")
 
 
+def service_agents(service: str) -> dict[str, dict]:
+    """The agent of each role in configs/orchestrator/<service>.json, the run
+    configuration of a service in every role, whose models are the service's
+    defaults; none for a service without one."""
+    path = CONFIG_DIR / "orchestrator" / f"{service}.json"
+    return json.loads(path.read_text())["agents"] if path.exists() else {}
+
+
 def slurm_site(model: str) -> dict:
     """The site of a Slurm cluster that is this machine and serves the model
     directory `model` with one server group (scripts/slurm/serve.sbatch)."""

@@ -5,12 +5,10 @@
   ],
   "workers": 2,
   "lean_parallel": 4,
-  "max_hosted_calls": 100,
-  "aiprover_attempts_per_lemma": 5,
+  "attempts_per_lemma": 5,
   "aiprover_session_slots": 8,
   "aiprover_job_sessions": 3,
-  "aiprover_escalation_after": 2,
-  "max_escalations": 12,
+  "escalation_after": 2,
   "agents": {
     "orchestrator": {
       "timeout": 2400,

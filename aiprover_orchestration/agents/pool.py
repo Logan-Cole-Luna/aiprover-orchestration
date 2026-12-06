@@ -87,6 +87,11 @@ BACKENDS = {
 }
 
 
+# The backends whose sessions run in their own command-line clients; a model
+# of any other runs its sessions through the chat loop of openai_compatible.py.
+SESSION_CLIENTS = {"claude": ClaudeCLIAgent, "codex": CodexCLIAgent}
+
+
 # Roles whose CLI agent (Claude or Codex) has Lean tools unless its specification says
 # otherwise, and the orchestrator phases that have none by default: the judges
 # assess text, and tools would let them consult more than they are shown;
@@ -309,14 +314,14 @@ class AgentPool:
         with Lean tools queues before it starts, at no cost, rather than
         inside its time limit behind Lean."""
         with TOOL_CALLS.slots(1, STOPPING) if agent.tools else nullcontext():
-            with HOSTED.slots(1, STOPPING) if agent.hosted else nullcontext():
+            with HOSTED.slots(1, STOPPING) if agent.billed else nullcontext():
                 yield
 
     @contextmanager
     def _budget_reservation(self, agent: Agent):
         """Count a budgeted call from before it starts, so that concurrent
         calls cannot pass the budget together."""
-        if not agent.hosted:
+        if not agent.billed:
             yield
             return
         # Not an AgentCallError: the pipeline reports it as a budget stop,
@@ -411,7 +416,7 @@ class AgentPool:
             "role": role,
             "phase": phase,
             "backend": agent.backend,
-            "hosted": agent.hosted,
+            "hosted": agent.billed,
             "requested_model": agent.model,
             "model_usage": completion.usage,
             "cost_usd": cost,
@@ -426,7 +431,7 @@ class AgentPool:
         with self._lock:
             self._accumulate(
                 role,
-                agent.hosted,
+                agent.billed,
                 completion.usage,
                 error=completion.error,
                 refused=completion.refused,
@@ -448,7 +453,7 @@ class AgentPool:
                 label=phase,
                 role=role,
                 backend=agent.backend,
-                hosted=agent.hosted,
+                hosted=agent.billed,
                 model=agent.model,
                 resolved_models=list(completion.usage),
                 system_prompt=self.system_prompt_ids.get(

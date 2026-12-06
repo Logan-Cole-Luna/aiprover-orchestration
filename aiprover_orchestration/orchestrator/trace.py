@@ -38,7 +38,7 @@ from ..utils.vocabulary import modernize
 WRITE_SECONDS = 15.0
 
 # Error text of a call refused by the account's session or usage limit.
-USAGE_LIMIT = re.compile(r"(?:session|usage|weekly) limit", re.IGNORECASE)
+USAGE_LIMIT = re.compile(r"(?:session|usage|weekly|\d+-hour) limit", re.IGNORECASE)
 
 
 # Error text of a request declined by the model's safety classifier.

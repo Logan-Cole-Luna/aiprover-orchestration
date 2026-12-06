@@ -13,9 +13,15 @@ FORMER_NAMES = {
     "setting_check": "vacuity_check",
     "gaps": "open_subgoals",
     "captain_first": "orchestrator_first",
-    "aiprover_handback_after": "aiprover_escalation_after",
+    "aiprover_handback_after": "escalation_after",
     "max_handbacks": "max_escalations",
-    "aiprover_direction": "aiprover_guidance",
+    "aiprover_direction": "prover_guidance",
+    # Settings that apply to every prover, formerly prefixed `aiprover_`.
+    "aiprover_attempts_per_lemma": "attempts_per_lemma",
+    "aiprover_escalation_after": "escalation_after",
+    "aiprover_early_revision": "early_revision",
+    "aiprover_max_retries": "max_lemma_retries",
+    "aiprover_guidance": "prover_guidance",
 }
 # Roles, events, phases, and fields under an earlier name, matched whole.
 FORMER_TERMS = {

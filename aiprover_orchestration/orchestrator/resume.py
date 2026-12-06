@@ -314,7 +314,10 @@ def restore_state(document: dict) -> ResumeState:
                 sample.get("status") in ("cancelled", "infra")
                 for sample in samples
             )
-            if "aiprover_job" in step and not stopped:
+            # Each counted attempt records its count; earlier records count
+            # an AIProver job here and chat chains under `lemma_failed`.
+            counted = "failed_attempts" in step or "aiprover_job" in step
+            if counted and not stopped:
                 key = statement_key(statement_of[step["lemma"]])
                 state.attempts[key] = state.attempts.get(key, 0) + 1
             if step.get("attempts") or step.get("errors"):

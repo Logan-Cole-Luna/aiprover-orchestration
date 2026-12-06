@@ -28,3 +28,9 @@ optional helper lemmas (full declarations with proofs), or empty
 <proof>
 tactic proof of the target lemma (the text after `:= by`)
 </proof>
+
+If the target lemma is too large for one proof (it needs smaller lemmas, a computation outside Lean, or a different statement), reply instead with:
+<handback>
+why it cannot be proved as stated, and how it should be split or restated
+</handback>
+The orchestrator then splits, restates, or proves it.

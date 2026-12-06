@@ -91,6 +91,21 @@ class Completion:
     limited: bool = False
 
 
+@dataclass
+class SessionEnd:
+    """How a session in a model's command-line client ended: its last
+    message, its cost, its failure, the limit that stopped it ("turns" or
+    "budget"), and its tool calls, by name where the client reports them,
+    else by number (`turns`)."""
+
+    text: str = ""
+    cost_usd: float = 0.0
+    error: str | None = None
+    limit: str = ""
+    tool_calls: list[str] = field(default_factory=list)
+    turns: int = 0
+
+
 class AgentCallError(RuntimeError):
     """A model call that failed after all retries (an infrastructure failure)."""
 
@@ -135,12 +150,17 @@ class Agent:
     """
 
     backend = "abstract"
-    # A model served by its provider (Claude, OpenAI, ...), not by us. Such
-    # models receive no other model's reasoning: their safeguards refuse
-    # prompts that carry it, and refused calls are billed.
-    hosted = False
+    # Calls billed by a provider (Claude, OpenAI, a hosted model server),
+    # which the pool meters against the run's limits.
+    billed = False
+    # Prompts carry no other model's reasoning: the provider's safeguards
+    # refuse such prompts, and refused calls are billed.
+    refuses_reasoning = False
     # Lean tools, with which a call also elaborates Lean on this machine.
     tools = False
+    # A session in the backend's client has file and shell tools of its own,
+    # in place of those of agents/session_tools.py.
+    builtin_tools = False
     # Prometheus metrics of the model server, where the backend has one.
     metrics_url: str | None = None
 
@@ -148,6 +168,12 @@ class Agent:
         self.model = model
         self.max_retries = max_retries
         self.options = options
+        # A specification may set either property; `hosted`, a model served
+        # by a provider, sets both.
+        hosted = options.get("hosted")
+        for name in ("billed", "refuses_reasoning"):
+            default = getattr(self, name) if hosted is None else hosted
+            setattr(self, name, options.get(name, default))
         # Variant agents by phase-label prefix (the spec's `phases`).
         self.phase_agents: dict[str, "Agent"] = {}
 

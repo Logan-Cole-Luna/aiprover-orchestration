@@ -55,7 +55,7 @@ class ClaudeAgent(Agent):
     """
 
     backend = "claude"
-    hosted = True
+    billed = refuses_reasoning = True
 
     def __init__(
         self,

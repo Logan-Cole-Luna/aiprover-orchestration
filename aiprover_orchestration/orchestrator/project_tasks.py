@@ -13,8 +13,9 @@ obstacles, results, and proposed blueprint, which join the ledger (`absorb`).
 A review task is a session that reviews the project's strategy, and its
 referee. A write task writes the project's paper. A session runs on the project's
 model of its role, the explorer or the referee if the project names it, else
-the orchestrator's (`session_choice`): a Claude or Codex model through its
-command-line client, and any other model, such as a self-hosted one, through
+the orchestrator's (`session_choice`): a model whose backend has a
+command-line client (`SESSION_CLIENTS` of agents/pool.py) through that client,
+and any other model, such as a self-hosted one, through
 the chat loop of agents/openai_compatible.py over the tools of
 agents/session_tools.py. Each task lies in
 data/projects/<name>/tasks/<id>/.
@@ -47,9 +48,7 @@ import time
 from functools import partial
 from pathlib import Path
 
-from ..agents.base import STOPPING, TOKENS_PER_USD, TURNS_PER_USD, billed_tokens
-from ..agents.codex_cli import DEFAULT_CODEX_MODEL, parse_events, token_usage
-from ..agents.codex_cli import command as codex_command
+from ..agents.base import STOPPING, TOKENS_PER_USD, TURNS_PER_USD, SessionEnd, billed_tokens
 from ..agents.common import (
     FINDINGS_BIN,
     FINDINGS_NOTE,
@@ -60,7 +59,7 @@ from ..agents.common import (
     failed_call,
     make_lean_project,
 )
-from ..agents.pool import build_agent
+from ..agents.pool import SESSION_CLIENTS, build_agent
 from ..agents.session_tools import TURN_LIMIT, Session
 from ..cas import site_commands
 from ..findings.findings import digest, entries
@@ -69,9 +68,9 @@ from .ledger import TASK_VIEWS
 from ..utils.environment import without_secrets
 from ..utils.processes import run_group
 from ..paths import LIBRARIES_DIR
-from ..limits import TOOL_TIMEOUT_ENV
+from ..limits import TOOL_TIMEOUT_ENV, session_megabytes
 from . import prompts
-from .project import (AGENTS, PROJECTS_DIR, hosted_models, load, new_task_id, paper, source_path,
+from .project import (AGENTS, PROJECTS_DIR, load, new_task_id, paper, source_path,
                       replace_unstarted, strategy_flag, task_dir, task_state, update, with_ledger)
 from .structures import extract_named, extract_tag
 
@@ -80,13 +79,6 @@ ROLES = ("background", "main")
 
 # A session of the hand-run research took at most this long.
 SESSION_SECONDS = 3 * 3600
-# As in those sessions: no web, whose pages could steer a session with Python.
-# `python3` resolves to bin/python3, which confines it to the session's files.
-TOOLS = "Bash,Read,Write,Edit,Glob,Grep"
-PERMISSIONS = (
-    "Read(./**)", "Write(./**)", "Edit(./**)", "Bash(python3:*)",
-    "Bash(lean-check:*)",
-)  # fmt: skip
 SESSION_BIN = Path(__file__).resolve().parent / "bin"
 # A final message this long is taken for the report itself.
 REPORT_CHARS = 2000
@@ -192,15 +184,13 @@ def session_environment(project: dict, folder: Path) -> dict[str, str]:
         # A virtualenv's standard library lies under its base prefix.
         "SESSION_PREFIX": ":".join(dict.fromkeys((sys.prefix, sys.base_prefix))),
         "SESSION_SANDBOX": str(SANDBOX),
+        "SESSION_MEMORY_MB": str(session_megabytes()),
         "SESSION_READ": ":".join(map(str, trees)),
         "SESSION_WRITE": str(folder),
         **TOOL_TIMEOUT_ENV,
     }
 
 
-# The providers whose sessions run in their command-line clients; any other
-# model runs through the chat loop over the session tools.
-CLIENTS = ("claude", "codex")
 # The roles of the sessions of a task: the curator follows the orchestrator.
 TASK_SESSIONS = ("explorer", "referee", "curator")
 # Wait before a chat session asks again after a transient failure that names no wait.
@@ -220,9 +210,9 @@ def session_choice(project: dict) -> dict:
     if choice:
         # A choice stored without a level keeps the one every session had then.
         return {"effort": EARLIER_EFFORT, **choice}
-    service = project.get("service", "claude")
-    return {"provider": service, "effort": "",
-            "model": DEFAULT_CODEX_MODEL if service == "codex" else hosted_models()["orchestrator"]}  # fmt: skip
+    from ..server.models import default_choice
+
+    return default_choice(project.get("service", "claude")) | {"effort": ""}
 
 
 def session_selection(project: dict, referee: bool | None = None) -> dict[str, dict]:
@@ -235,35 +225,6 @@ def session_selection(project: dict, referee: bool | None = None) -> dict[str, d
     return {role: session_choice(project | {"role": role}) for role in roles}
 
 
-def claude_command(project: dict, limit: float | None, model: str, effort: str = "") -> list[str]:
-    """A session that reads only this project's files."""
-    readable = readable_files(project)
-    reads = [f"{rule}(/{path}/**)" for path in readable
-             for rule in ("Read", "Glob", "Grep")]
-    reads.append(f"Read(/{LIBRARIES_DIR / project.get('library', '')})")
-    reads += [f"Bash({name}:*)" for name, *_ in optional_tools(project)]
-    return ["claude", "-p", "--model", model, *(["--effort", effort] if effort else []),
-            "--tools", TOOLS, "--setting-sources", "", "--strict-mcp-config",
-            "--no-session-persistence", "--permission-mode", "dontAsk",
-            *(["--max-budget-usd", str(limit)] if limit is not None else []),
-            "--add-dir", *map(str, readable),
-            "--allowedTools", *PERMISSIONS, *reads,
-            "--output-format", "stream-json", "--verbose"]
-
-
-def result_event(output: str) -> dict:
-    """The final event of a Claude session's event stream: its result, cost,
-    and whether it failed."""
-    for line in reversed(output.splitlines()):
-        try:
-            event = json.loads(line)
-        except json.JSONDecodeError:
-            continue
-        if event.get("type") == "result":
-            return event
-    raise json.JSONDecodeError("no result event", output, 0)
-
-
 def session_reads(project: dict) -> tuple[str, ...]:
     """The trees a session on the session tools reads."""
     library = (str(LIBRARIES_DIR / project["library"]),) if project.get("library") else ()
@@ -271,8 +232,17 @@ def session_reads(project: dict) -> tuple[str, ...]:
 
 
 def session_commands(project: dict) -> tuple[str, ...]:
-    """The programs a session on the session tools runs."""
+    """The programs a session runs. As in the hand-run research, it has no
+    web, whose pages could steer it; `python3` resolves to bin/python3, which
+    confines it to the session's files."""
     return ("python3", "lean-check", *(name for name, *_ in optional_tools(project)))
+
+
+def session_command(project: dict, folder: Path, limit: float | None, choice: dict) -> list[str]:
+    """The command of a session in the command-line client of its model."""
+    return SESSION_CLIENTS[choice["provider"]].session_command(
+        choice["model"], choice.get("effort", ""), folder,
+        session_reads(project), session_commands(project), limit)  # fmt: skip
 
 
 def chat_session(
@@ -307,7 +277,7 @@ def chat_session(
         if not done.retryable or attempt == MAX_RETRIES or left <= RETRY_WAIT_S:
             break
         time.sleep(done.retry_after_s or RETRY_WAIT_S)
-    return done.text, done.error, tokens / TOKENS_PER_USD if agent.hosted else 0.0
+    return done.text, done.error, tokens / TOKENS_PER_USD if agent.billed else 0.0
 
 
 def session_report(folder: Path, final: str, explain) -> str:
@@ -331,15 +301,15 @@ def session(
     """The report of a session in `folder`, on the model the project selected
     for its role. `spent` receives its cost before a failure can lose it: its
     limit, if the session never answers. A session without a limit (None) runs
-    until it ends. Codex reports tokens, so its limit is on turns and its cost
-    is converted."""
+    until it ends. A client that reports tokens alone has its limit on turns
+    and its tokens converted to a cost."""
     folder.mkdir(parents=True, exist_ok=True)
     make_lean_project(folder)
     choice = session_choice(project)
-    service, model, effort = choice["provider"], choice["model"], choice.get("effort", "")
-    notes = REPORT_NOTE + (TOOLS_NOTE if service != "claude" else "") + "".join(
+    client = SESSION_CLIENTS.get(choice["provider"])
+    notes = REPORT_NOTE + ("" if client and client.builtin_tools else TOOLS_NOTE) + "".join(
         note for _, _, note, _ in optional_tools(project))
-    if service not in CLIENTS:
+    if client is None:
         final, failure, cost = chat_session(project, folder, prompt + notes, limit, choice)
         spent.append(cost)
         failure = failure or ""
@@ -349,25 +319,11 @@ def session(
             if (folder / "report.md").exists():
                 return (folder / "report.md").read_text()
             raise RuntimeError(f"Timed out without writing its report (report.md). {failure[:400]}")
-        subtype = "error_max_turns" if "turn limit" in failure else (
-            "error_max_budget_usd" if "token limit" in failure else "")
+        stop = "turns" if "turn limit" in failure else ("budget" if "token limit" in failure else "")
         return session_report(folder, final, lambda: no_report(
-            subtype, subprocess.CompletedProcess([], 0, "", f"ERROR {failure}" if failure else ""),
+            stop, subprocess.CompletedProcess([], 0, "", f"ERROR {failure}" if failure else ""),
             limit, cost))  # fmt: skip
-    codex = service == "codex"
-    command = (
-        codex_command(
-            model,
-            effort,
-            folder,
-            True,
-            read=session_reads(project),
-            tools=session_commands(project),
-            max_turns=0 if limit is None else round(limit * TURNS_PER_USD),
-        )
-        if codex
-        else claude_command(project, limit, model, effort)
-    )
+    command = session_command(project, folder, limit, choice)
     # A session refused on the account's usage limit starts again once the
     # limit resets, as a run's calls do (agents/pool.py). Every attempt's
     # cost counts.
@@ -383,41 +339,28 @@ def session(
                 # The events, followed live on the project page.
                 log=folder / "events.jsonl",
             )
-            payload = {} if codex else result_event(reply.stdout)
+            end = client.session_end(reply.stdout)
         except (subprocess.TimeoutExpired, json.JSONDecodeError):
             spent.append(cost + (limit or 0))
             # A session stopped at its time limit leaves the report it wrote.
             if (folder / "report.md").exists():
                 return (folder / "report.md").read_text()
             raise
-        if codex:
-            _, tokens, error = parse_events(reply.stdout)
-            cost += billed_tokens(token_usage(tokens)) / TOKENS_PER_USD
-        else:
-            error = str(payload.get("result") or "") if payload.get("is_error") else None
-            cost += payload.get("total_cost_usd", 0.0)
-        wait = failed_call(error, {}).retry_after_s if error else None
+        cost += end.cost_usd
+        wait = failed_call(end.error, {}).retry_after_s if end.error else None
         if wait is None or attempt == MAX_RETRIES:
             break
         time.sleep(wait)
     spent.append(cost)
-    final = parse_events(reply.stdout)[0] if codex else payload.get("result", "")
-    return session_report(folder, final, lambda: no_report(payload.get("subtype", ""), reply, limit, cost)
-                  + activity(reply.stdout, payload, final))  # fmt: skip
+    return session_report(folder, end.text, lambda: no_report(end.limit, reply, limit, cost, end.error)
+                          + activity(end))  # fmt: skip
 
 
-def activity(output: str, payload: dict, final: str) -> str:
+def activity(end: SessionEnd) -> str:
     """What a session did before it ended: its tool calls and the start of
     its last message."""
-    calls = []
-    for line in output.splitlines():
-        try:
-            item = json.loads(line).get("item") or {}
-        except (json.JSONDecodeError, AttributeError):
-            continue
-        if item.get("type") in ("mcp_tool_call", "command_execution"):
-            calls.append(item.get("tool") or item.get("command") or "?")
-    count = len(calls) if calls else payload.get("num_turns")
+    calls, final = end.tool_calls, end.text
+    count = len(calls) or end.turns
     text = f" It made {count} tool calls" if count else " It made no tool calls"
     if calls:
         text += f", the last {', '.join(calls[-3:])}"
@@ -427,23 +370,26 @@ def activity(output: str, payload: dict, final: str) -> str:
     return text
 
 
-def no_report(subtype: str, reply, limit: float | None, cost: float) -> str:
-    """Why a session ended without its report, in terms of what to change."""
+def no_report(
+    stop: str, reply, limit: float | None, cost: float, failure: str | None = None
+) -> str:
+    """Why a session ended without its report, in terms of what to change:
+    `stop` is the limit that stopped it ("turns" or "budget"), if any, and
+    `failure` the error its client reported."""
     again = "Run it again with a higher limit."
     turns = round((limit or 0) * TURNS_PER_USD)
-    if limit is not None and (subtype == "error_max_turns" or TURN_LIMIT in reply.stdout):
+    if limit is not None and (stop == "turns" or TURN_LIMIT in reply.stdout):
         return (
             f"Stopped at its turn limit before writing its report: {turns} "
             f"tool calls, which its limit of ${limit:g} allows "
             f"({TURNS_PER_USD} per USD). {again}"
         )
-    if limit is not None and (subtype == "error_max_budget_usd" or cost >= limit):
+    if limit is not None and (stop == "budget" or cost >= limit):
         return (
             f"Stopped at its spending limit of ${limit:g} (spent ${cost:.2f}) "
             f"before writing its report. {again}"
         )
     errors = [line for line in reply.stderr.splitlines() if "ERROR" in line]
-    failure = parse_events(reply.stdout)[2]
     if failure:
         errors.append(failure)
     detail = f" Last errors: {' '.join(errors[-2:])[-400:]}" if errors else ""

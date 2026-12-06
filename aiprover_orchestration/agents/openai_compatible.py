@@ -68,7 +68,8 @@ class OpenAICompatibleAgent(Agent):
     without a key. Further options: `temperature`,
     `top_p`, `max_tokens`, `max_output_tokens` (replaces `max_tokens`),
     `timeout` (of a whole call), `extra_body` (merged into the request, for
-    server-specific parameters), `hosted` (billed by a provider), `tools`,
+    server-specific parameters), `hosted` (served and billed by a provider; `billed` and
+    `refuses_reasoning` set each property alone), `tools`,
     `source_dir`, `max_turns`, and `max_budget_usd`, which a hosted model's
     tokens are held to at `TOKENS_PER_USD`. With `max_context`, the context
     length of the model, the results of earlier tool calls are replaced by a
@@ -127,13 +128,12 @@ class OpenAICompatibleAgent(Agent):
             **(extra_body or {}),
         }
         self.timeout = timeout
-        self.hosted = hosted
         self.tools = tools
         self.source_dir = source_dir
         self.max_context = max_context
         self.max_turns = max_turns or round(max_budget_usd * TURNS_PER_USD)
         self.max_call_tokens = (
-            max_budget_usd * TOKENS_PER_USD if hosted else math.inf
+            max_budget_usd * TOKENS_PER_USD if self.billed else math.inf
         )
 
     def _post(self, messages: list, tools: list, deadline: float) -> dict | Completion:

@@ -2,10 +2,10 @@
 
 A selection is `{"provider": ..., "model": ..., "effort": ...}` with provider
 "claude", "codex", "aiprover", or "custom" (a server added on the page, which
-`model` names). `tools` is whether a role other than the subagent has Lean
-tools; the orchestrator's `judge_tools` covers its formalization and sketch
-judges. They default to on for the orchestrator of a service and to off
-otherwise, since a chat server may not support tool calls.
+`model` names). `tools` is whether a role has Lean tools, a shell, and the
+project's files; the orchestrator's `judge_tools` covers its formalization and
+sketch judges. They default to on for the orchestrator and a chat prover of a
+service and to off otherwise, since a chat server may not support tool calls.
 For Claude and Codex, `model` is a model id and `effort` a reasoning level the
 model accepts (empty = the model default). For AIProver, `model` is a version, whose
 checkpoint a server job must serve (or the persistent server's version), and `effort` is empty: the
@@ -28,7 +28,7 @@ from pathlib import Path
 
 from . import accounts
 from ..agents.base import CHAT_TIMEOUT
-from ..paths import default_run_config, hosted_only
+from ..paths import default_run_config, hosted_only, service_agents
 from ..utils.vocabulary import modernize
 from .model_servers import (
     CHECKPOINTS,
@@ -73,29 +73,22 @@ def default_prover() -> dict:
     return {"provider": prover["backend"], "model": prover["model"], "effort": prover.get("effort", "")}
 
 
+def default_choice(provider: str, role: str = "orchestrator") -> dict:
+    """The default model of `role` on a service: the one its run configuration
+    (configs/orchestrator/<provider>.json) gives the role, else the first model
+    the service offers."""
+    agent = service_agents(provider).get(role) or {}
+    return {
+        "provider": provider,
+        "model": agent.get("model") or next(iter(SERVICE_MODELS[provider])),
+        "effort": agent.get("effort", ""),
+    }
+
+
 DEFAULT_SELECTION = {
-    "orchestrator": {
-        "provider": "claude",
-        "model": "claude-opus-5-5",
-        "effort": "high",
-        "tools": True,
-        "judge_tools": False,
-    },
-    "checker": {
-        "provider": "claude",
-        "model": "claude-sonnet-5-5",
-        "effort": "",
-    },
-    "reviewer": {
-        "provider": "claude",
-        "model": "claude-opus-5-5",
-        "effort": "high",
-    },
-    "writer": {
-        "provider": "claude",
-        "model": "claude-opus-5-5",
-        "effort": "high",
-    },
+    role: default_choice("claude", role) for role in ("checker", "reviewer", "writer")
+} | {
+    "orchestrator": default_choice("claude") | {"tools": True, "judge_tools": False},
     "subagent": default_prover(),
 }
 ROLES = {
@@ -128,10 +121,7 @@ ROLE_DESCRIPTIONS = {
 AIPROVER_ENDPOINT = GPU_GROUPS[DEFAULT_GROUP].endpoint
 AIPROVER_SERVED_MODEL = "aiprover"
 CHAT_REPLY_TOKENS = 24576
-# Hosted-model calls per run: the served config limits them for a hosted
-# orchestrator and checker; a hosted subagent makes one call per lemma attempt
-# as well.
-HOSTED_SUBAGENT_CALL_LIMIT = 40
+# The time limit (s) of a chat prover's call, which proves a whole lemma.
 SUBAGENT_TIMEOUT = 5400
 
 
@@ -272,8 +262,9 @@ def validate(selection: dict) -> dict:
 
 def tool_choice(role: str, choice: dict) -> dict:
     """The Lean tools of a role; an absent choice takes the default (on for a
-    service's orchestrator or escalation, except the judges; off otherwise)."""
-    default = role in ("orchestrator", *PHASE_ROLES) and (
+    service's orchestrator, escalation, or prover, except the judges; off
+    otherwise)."""
+    default = role in ("orchestrator", "subagent", *PHASE_ROLES) and (
         choice.get("provider") in SERVICE_MODELS
     )
     tools = {"tools": bool(choice.get("tools", default))}
@@ -318,14 +309,6 @@ def custom_server(name: str) -> dict:
         raise ValueError(f"model server {name!r} no longer exists") from None
 
 
-def is_hosted(choice: dict) -> bool:
-    """Whether a choice is answered by a hosted service: a provider with a
-    sign-in, or a model server of kind hosted."""
-    return choice["provider"] in SERVICE_MODELS or (
-        choice["provider"] == "custom" and custom_server(choice["model"])["kind"] == "hosted"
-    )
-
-
 def chat_spec(role: str, choice: dict, spec: dict) -> dict:
     """The agent of a role that a service or a chat server answers, keeping
     the options that `spec` gives it; a choice without a reasoning level
@@ -363,8 +346,6 @@ def chat_spec(role: str, choice: dict, spec: dict) -> dict:
                 "model": AIPROVER_SERVED_MODEL,
                 "base_url": VERSION_ENDPOINTS.get(choice["model"], AIPROVER_ENDPOINT),
             }
-    if role == "subagent":
-        return agent
     tools = tool_choice(role, choice)
     agent["tools"] = tools["tools"]
     if "judge_tools" in tools:
@@ -406,7 +387,7 @@ def build_config(base_config: Path, selection: dict) -> dict:
                 }
             continue
         spec = chat_spec(role, choice, spec)
-        if role == "subagent" and is_hosted(choice):
+        if role == "subagent":
             spec["timeout"] = SUBAGENT_TIMEOUT
         agents[ROLES[role]] = spec
     orchestrator = agents["orchestrator"]
@@ -421,6 +402,4 @@ def build_config(base_config: Path, selection: dict) -> dict:
             phases[prefix] = {**phases.get(prefix, {}), **override}
     for version in checkpoint_names(selection):
         config |= VERSION_SETTINGS.get(version, {})
-    if "subagent" in selection and is_hosted(selection["subagent"]):
-        config["max_hosted_calls"] = HOSTED_SUBAGENT_CALL_LIMIT
     return config
