@@ -43,7 +43,7 @@ FORM = Formalization("", "", "t", " : True ")
 class Orchestrator:
     """The orchestrator's agent as the stages inspect it."""
 
-    hosted = True
+    billed = refuses_reasoning = True
 
 
 class ScriptedPool:
@@ -120,10 +120,10 @@ class RecordingPool:
         return future
 
 
-def aiprover_phase(run: Orchestration, sketch):
+def proving_phase(run: Orchestration, sketch):
     """An AIProver phase of `run` over `sketch` whose submitted lemmas are
     recorded (`phase.pool.lemmas`) rather than proved."""
-    phase = run._aiprover_phase(FORM, sketch)
+    phase = run._proving_phase(FORM, sketch)
     phase.pool = RecordingPool()
     return phase
 

@@ -263,7 +263,8 @@ class LifecycleTest(unittest.TestCase):
         project_file.update("p", lambda p: p["tasks"][-1].update(cost_usd=3))
         self.assertEqual(autopilot.committed(project_file.load("p")), 3)
         self.assertEqual((project_tasks.part(None, 0.5), project_tasks.part(10, 0.5)), (None, 5))
-        self.assertNotIn("--max-budget-usd", project_tasks.claude_command(project_file.load("p"), None, "m"))
+        self.assertNotIn("--max-budget-usd", project_tasks.session_command(
+            project_file.load("p"), Path("."), None, {"provider": "claude", "model": "m"}))
         # Its Formalize runs have no hosted-model limit (0).
         self.new(mode="autoformalize", members=[{"uuid": "main", "role": "main", "statement": "S", "proof": "P"}])
         self.pilot(usd=None)
@@ -297,6 +298,19 @@ class LifecycleTest(unittest.TestCase):
         project = project_file.load("p")
         self.assertEqual(len(project["ledger"]), before)
         self.assertIn("cancelled", project["autopilot"]["stopped"])
+
+    def test_a_run_that_fails_on_its_environment_keeps_its_member(self):
+        self.new(members=[{"uuid": "main", "role": "main", "statement": "S", "proof": "P"}],
+                 autopilot={"usd": 100, "round_usd": 20, "parallel": 1, "idle": 3, "since": 0})  # fmt: skip
+        autopilot.formalize("p", self.submit, self.jobs.get, self.cancel)
+        self.end("r1", "failed")
+        summary = self.results / "r1" / "summary.json"
+        summary.write_text(json.dumps({"error": "library does not compile", "error_kind": "library"}))
+        self.schedule()
+        project = project_file.load("p")
+        self.assertEqual([m.get("run") for m in project["members"]], ["r1"])
+        self.assertEqual((project["open"], project.get("attempts", [])), ([], []))
+        self.assertIn("environment", project["autopilot"]["stopped"])
 
     def test_a_run_stopped_at_its_plan_review_is_no_failure(self):
         self.new(mode="autoformalize", members=[{"uuid": "m", "role": "main", "statement": "S", "proof": "P"}])

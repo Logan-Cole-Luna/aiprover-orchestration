@@ -51,12 +51,14 @@ client.post("/api/projects" + page, json={"title": "P", "goal": {"kind": "statem
 project.update("p", lambda p: p["selection"].update(orchestrator=gone))
 reply = client.post("/api/projects/p/tasks" + page, json={"kind": "write"})
 out["endpoint"] = [reply.status_code, reply.json()["detail"]]
-# The call cap and the longer timeout follow a hosted choice, whatever its server.
+# Every chat prover has the longer timeout, and no prover sets the call cap;
+# a service's prover has tools, a chat server's not.
 config = Path(tempfile.mkdtemp()) / "config.json"
 config.write_text(json.dumps({"agents": {"orchestrator": {"backend": "claude"}, "prover": {"backend": "aiprover"}}}))
-for choice in ({"provider": "custom", "model": "rented"}, local):
-    built = models.build_config(config, {"subagent": choice | {"effort": ""}})
-    out.setdefault("cap", []).append([built.get("max_hosted_calls"), built["agents"]["prover"]["timeout"]])
+for choice in ({"provider": "custom", "model": "rented"}, local, {"provider": "claude", "model": "m"}):
+    prover = models.build_config(config, {"subagent": choice | {"effort": ""}})
+    out.setdefault("cap", []).append([prover.get("max_hosted_calls"), prover["agents"]["prover"]["timeout"],
+                                      prover["agents"]["prover"]["tools"]])
 print(json.dumps(out))
 """
 
@@ -103,10 +105,8 @@ class FallbackTest(ServerProcessTest):
         with self.subTest("a deleted server is named"):
             self.assertIn("'gone'", out["deleted"])
             self.assertEqual(out["endpoint"], [409, out["deleted"]])
-        with self.subTest("a hosted server has the call cap and the longer timeout"):
-            self.assertEqual(out["cap"][0], [40, 5400])
-            self.assertEqual(out["cap"][1][0], None)
-            self.assertNotEqual(out["cap"][1][1], 5400)
+        with self.subTest("every chat prover has the longer timeout and no call cap; a service's has tools"):
+            self.assertEqual(out["cap"], [[None, 5400, False], [None, 5400, False], [None, 5400, True]])
 
     def test_a_key_replaces_the_sign_in(self):
         out = self.run_python(SIGN_IN, QUERY_SERVER_PER_USER="on")

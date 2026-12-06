@@ -41,7 +41,28 @@ Each role is an object with the following fields.
 
 Any backend serves any chat role, including the orchestrator and its
 escalations, and the prover, which then proves each lemma in chat sessions
-with Lean tools instead of AIProver jobs. Costs are reported in tokens, and
+with Lean tools instead of AIProver jobs. A prover of a service, as the
+orchestrator, works with Lean tools, a shell, and the project's files (its
+reports and scripts), so that it may compute and check what a proof needs;
+a prover on a chat server receives them when its `tools` is set. Every model passes through the same
+orchestration, and only the backend layer (`aiprover_orchestration/agents/`)
+depends on the model: it sends each call, reads each reply, and runs the
+sessions of projects in a provider's command-line client where one exists.
+Consequently, the settings of the proving phase apply to every prover:
+`attempts_per_lemma` bounds the failed attempts on a lemma statement,
+`escalation_after` sets the failed attempts after which a lemma goes to the
+orchestrator, `max_lemma_retries` bounds the retries that the orchestrator
+grants, `early_revision` escalates a lemma once its attempts are spent, and
+`prover_guidance` selects the informal proof that each attempt receives. The
+earlier names of these settings, prefixed `aiprover_`, are still accepted.
+A chat prover's call has a time limit of 5400 seconds, whichever server
+answers it, and the run's limit on hosted-model calls, `max_hosted_calls`,
+is the same for every choice of models (0, the default, for none).
+
+The default model of each role on a hosted service is the model of that role
+in the service's run config (`configs/orchestrator/claude.json`,
+`configs/orchestrator/codex.json`); a service without one defaults to the
+first model it offers. Costs are reported in tokens, and
 in USD where a price is known; a USD limit counts tokens without a price at
 100,000 per USD.
 

@@ -68,8 +68,8 @@ fake = Path(os.environ["FAKE_SLURM"])
 TEMP_DIR.mkdir(parents=True, exist_ok=True)
 config = TEMP_DIR / "r2.config.json"
 config.write_text(json.dumps({"agents": {
-    "captain": {"backend": "openai_compatible", "model": "aiprover", "base_url": "http://127.0.0.1:18575/v1"},
-    "solver": {"backend": "aiprover", "model": "aiprover", "config": "configs/aiprover/slurm.toml"},
+    "orchestrator": {"backend": "openai_compatible", "model": "aiprover", "base_url": "http://127.0.0.1:18575/v1"},
+    "prover": {"backend": "aiprover", "model": "aiprover", "config": "configs/aiprover/slurm.toml"},
 }}))
 seen = TEMP_DIR / "r2.seen.json"
 names = ("AIPROVER_CONFIG", "AIPROVER_WORKSPACE", "AGENT_MAX_CONTEXT", "NO_PROXY", "HTTPS_PROXY", "AIPROVER_LIMITS_DIR")
@@ -82,8 +82,8 @@ code = slurm.job_main(slurm.spec_path("r2"))
 job_config = config.with_name("r2.config.job.json")
 agents = json.loads((job_config if job_config.exists() else config).read_text())["agents"]
 print(json.dumps([
-    code, slurm.outcome("r2"), agents["captain"]["base_url"], agents["solver"]["config"],
-    Path(agents["solver"]["config"]).read_text(), json.loads(seen.read_text()) if seen.exists() else None,
+    code, slurm.outcome("r2"), agents["orchestrator"]["base_url"], agents["prover"]["config"],
+    Path(agents["prover"]["config"]).read_text(), json.loads(seen.read_text()) if seen.exists() else None,
 ]))
 """
 
@@ -97,8 +97,8 @@ from aiprover_orchestration.server import model_servers, slurm
 model_servers.remote = lambda command, timeout=60: model_servers.run_command(["bash", "-c", command], timeout)
 fake = Path(os.environ["FAKE_SLURM"])
 (fake / "run.json").write_text(json.dumps({"agents": {
-    "captain": {"backend": "openai_compatible", "model": "aiprover", "base_url": "http://127.0.0.1:18575/v1"},
-    "solver": {"backend": "aiprover", "model": "aiprover", "config": "another/harness.toml"},
+    "orchestrator": {"backend": "openai_compatible", "model": "aiprover", "base_url": "http://127.0.0.1:18575/v1"},
+    "prover": {"backend": "aiprover", "model": "aiprover", "config": "another/harness.toml"},
 }}))
 (fake / "servers").write_text(sys.argv[1])
 run_id = sys.argv[2]
@@ -110,7 +110,7 @@ slurm.main()
 print(json.dumps([
     (fake / "sbatch.log").read_text().splitlines()[-1],
     (fake / "submit.log").read_text().splitlines() if (fake / "submit.log").exists() else [],
-    json.loads((TEMP_DIR / f"{run_id}.config.json").read_text())["agents"]["solver"]["config"],
+    json.loads((TEMP_DIR / f"{run_id}.config.json").read_text())["agents"]["prover"]["config"],
 ]))
 """
 
@@ -297,16 +297,16 @@ class SlurmTest(ServerProcessTest):
 
     def test_a_run_job_waits_for_its_server_and_runs_on_node_local_copies(self):
         local = self.directory / "node"
-        code, outcome, base_url, solver_config, solver_toml, seen = self.run_python(
+        code, outcome, base_url, prover_config, prover_toml, seen = self.run_python(
             JOB, "777|srv|RUNNING\n", **self.environment, SLURM_TMPDIR=str(local)
         )
         self.assertEqual((code, outcome["outcome"], outcome["signalled"]), (0, "exited", False))
         self.assertRegex(base_url, r"^http://127\.0\.0\.1:\d+/v1$")
         self.assertNotEqual(base_url, "http://127.0.0.1:18575/v1")
-        self.assertIn(f'api_base = "{base_url}"', solver_toml)
+        self.assertIn(f'api_base = "{base_url}"', prover_toml)
         # The pack of the Lean project was extracted to the node's disk.
         staged = local / "lean" / "lean_project"
-        self.assertIn(f'lean_project = "{staged}"', solver_toml)
+        self.assertIn(f'lean_project = "{staged}"', prover_toml)
         self.assertEqual((staged / ".lake/packages/mathlib/Mathlib.olean").read_text(), "olean")
         self.assertEqual(seen["AIPROVER_WORKSPACE"], str(local / "lean" / "workspace"))
         self.assertTrue((local / "lean/workspace/.lake/packages").is_symlink())
@@ -325,8 +325,8 @@ class SlurmTest(ServerProcessTest):
         self.assertEqual(base_url, "http://127.0.0.1:18575/v1")
 
     def test_a_batch_run_submits_a_server_and_follows_it(self):
-        last, submitted, solver = self.run_python(BATCH, "", "b1", **self.environment)
-        self.assertEqual(solver, "configs/aiprover/slurm.toml")
+        last, submitted, prover = self.run_python(BATCH, "", "b1", **self.environment)
+        self.assertEqual(prover, "configs/aiprover/slurm.toml")
         self.assertEqual(len(submitted), 1)
         self.assertIn("/ckpt", submitted[0])
         self.assertIn("--dependency=after:9001", last)
@@ -337,8 +337,8 @@ class SlurmTest(ServerProcessTest):
         self.assertNotIn("--dependency", last)
 
     def test_a_chat_model_on_its_own_gpu_group_gets_its_own_server(self):
-        chat = '"chat": {"backend": "openai_compatible", "model": "chat", "group": "o"},\n    "solver": {'
-        last, submitted, _ = self.run_python(BATCH.replace('"solver": {', chat, 1), "", "b3", **self.environment)
+        chat = '"chat": {"backend": "openai_compatible", "model": "chat", "group": "o"},\n    "prover": {'
+        last, submitted, _ = self.run_python(BATCH.replace('"prover": {', chat, 1), "", "b3", **self.environment)
         self.assertEqual(len(submitted), 2)
         self.assertTrue(submitted[0].startswith("/ckpt") and submitted[0].endswith(" "))
         self.assertTrue(submitted[1].endswith(" chat"))
@@ -356,9 +356,9 @@ class SlurmTest(ServerProcessTest):
 
     def test_a_run_job_addresses_a_chat_server_directly_and_may_skip_the_egress_session(self):
         job = JOB.replace(
-            '"solver": {',
+            '"prover": {',
             '"chat": {"backend": "openai_compatible", "model": "chat", "group": "o"},\n'
-            '    "hosted": {"backend": "claude", "model": "m"},\n    "solver": {',
+            '    "hosted": {"backend": "claude", "model": "m"},\n    "prover": {',
             1,
         ).replace(
             '(fake / "queue")', '(fake / "handoff_o").write_text(f"node=127.0.0.1 port={server.server_port} job=778\\n")\n(fake / "queue")', 1
@@ -388,7 +388,7 @@ class SlurmTest(ServerProcessTest):
     def test_a_resumed_run_keeps_the_config_and_group_of_its_submission(self):
         self.run_python(BATCH, "", "b5", **self.environment)
         agents, arguments, group = self.run_python(RESUME, **self.environment)
-        self.assertEqual(agents, ["captain", "solver"])  # run.json of BATCH, not the default config
+        self.assertEqual(agents, ["orchestrator", "prover"])  # run.json of BATCH, not the default config
         self.assertIn("--resume", arguments)
         self.assertNotIn("--problem-uuid", arguments)
         self.assertEqual(group, "g")

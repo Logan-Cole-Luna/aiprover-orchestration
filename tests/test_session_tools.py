@@ -19,7 +19,7 @@ import numpy as np
 
 from aiprover_orchestration.agents import common, openai_compatible, session_tools
 from aiprover_orchestration.agents.base import BudgetExhausted, billed_tokens
-from aiprover_orchestration.agents.codex_cli import command, token_usage
+from aiprover_orchestration.agents.codex_cli import CodexCLIAgent, command, token_usage
 from aiprover_orchestration.agents.common import failed_call
 from aiprover_orchestration.agents.pool import AgentPool
 from aiprover_orchestration.lean import tool_check
@@ -166,7 +166,9 @@ class SessionRestrictionsTest(unittest.TestCase):
                     json.dumps({"item": {"type": "mcp_tool_call", "tool": name}})
                     for name in ("list_files", "read_file", "grep")
                 )
-                said = project_tasks.activity(events, {}, "Here is my summary")
+                end = CodexCLIAgent.session_end(events)
+                end.text = "Here is my summary"
+                said = project_tasks.activity(end)
                 self.assertIn("3 tool calls, the last list_files, read_file, grep", said)
                 self.assertIn("Here is my summary", said)
             with self.subTest("Codex has no shell and no web"):
@@ -313,7 +315,7 @@ class SessionRestrictionsTest(unittest.TestCase):
         with self.subTest("a USD limit converts tokens without a price"):
             with tempfile.TemporaryDirectory() as directory:
                 pool = AgentPool(
-                    {"orchestrator": SimpleNamespace(hosted=True)},
+                    {"orchestrator": SimpleNamespace(billed=True)},
                     Path(directory) / "calls.jsonl",
                     max_hosted_usd=1,
                 )

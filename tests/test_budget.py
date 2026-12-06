@@ -29,7 +29,7 @@ class ClaudeLimitTest(unittest.TestCase):
     def test_a_run_stops_at_its_spend_limit(self):
         with TemporaryDirectory() as directory:
             pool = AgentPool(
-                {"orchestrator": SimpleNamespace(hosted=True)},
+                {"orchestrator": SimpleNamespace(billed=True)},
                 Path(directory) / "calls.jsonl",
                 max_hosted_usd=50,
             )

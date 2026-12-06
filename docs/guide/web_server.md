@@ -177,7 +177,11 @@ without an owner belongs to `guest`, so that with authentication only the
 A project's settings set the approval gate, the agents and referee of Explore,
 the limit of a task, the models of the roles and sessions, and the GPU group,
 Lean version, and run settings of the runs it starts afterwards, while started
-results keep their own; only its owner changes them. A
+results keep their own; only its owner changes them. The limits of escalation,
+escalations per run and failed attempts before an escalation, have fields of
+their own, whereas a selector shows the remaining settings of Formalize runs or
+of Explore as JSON with their defaults filled in, and only the values that
+differ from the defaults are kept. A
 result may carry a Lean statement, kept exactly as given, and extra
 definitions, which follow the project's library in its run and join the
 library with the result once it is proved; they are compiled after the library

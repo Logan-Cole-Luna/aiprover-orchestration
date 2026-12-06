@@ -114,9 +114,14 @@ file. A model of NVIDIA's API as the orchestrator:
 }
 ```
 
-With `tools`, the model checks Lean through the session tools; `hosted`
-counts its tokens toward the run's hosted-model budget, and `extra_body`
-passes parameters specific to the provider. The same entry serves the
+With `tools`, the model checks Lean through the session tools, and
+`extra_body` passes parameters specific to the provider. The field `hosted`
+marks a model that its provider serves, and it sets two properties that any
+role's entry may also set alone: `billed`, whereby the run's hosted-model
+limits (`max_hosted_calls`, `max_hosted_usd`) count the model's calls and
+tokens, and `refuses_reasoning`, whereby the notes that the role receives
+leave out the reasoning of other models, which a provider's safeguards may
+refuse. The same entry serves the
 checker, reviewer, and writer, and a `phases` entry gives a phase such as
 `escalation` a model of its own. The command line runs the config directly:
 

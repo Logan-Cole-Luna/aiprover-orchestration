@@ -94,7 +94,7 @@ class ReportAbsorptionTest(unittest.TestCase):
                 config = Path(folder) / "config.json"
                 config.write_text(json.dumps({"agents": {"orchestrator": {"tools": True}}}))
                 project = {"name": "demo", "library": "demo.lean", "source": "/src",
-                           "settings": {"approval_gate": False, "run": {"aiprover_attempts_per_lemma": 3}},
+                           "settings": {"approval_gate": False, "run": {"attempts_per_lemma": 3}},
                            "tasks": [], "open": [], "reviews": [{"claim": "C"}],
                            "members": [{"uuid": "done", "run": "r0"},
                                        {"uuid": "row_1"},
@@ -110,7 +110,7 @@ class ReportAbsorptionTest(unittest.TestCase):
                 self.assertNotIn("--sketch-approval", commands[0])
                 self.assertIn("--problem-uuid", commands[0])
                 self.assertIn("libraries/demo.lean", commands[0])
-                self.assertIn("--aiprover-attempts-per-lemma", commands[0])
+                self.assertIn("--attempts-per-lemma", commands[0])
                 self.assertIn("--statement", commands[1])
                 member = Path(folder) / "demo" / "members" / "new"
                 self.assertEqual((member / "proof.txt").read_text(), "P")

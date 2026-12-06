@@ -186,7 +186,8 @@ class InvestigationTest(unittest.TestCase):
         # choice stored without a reasoning level keeps the earlier one.
         self.assertEqual(choose("curator"), {"effort": project_tasks.EARLIER_EFFORT,
                                              **project["selection"]["orchestrator"]})
-        self.assertIn("claude-y", project_tasks.claude_command({}, 1.0, "claude-y"))
+        self.assertIn("claude-y", project_tasks.session_command(
+            {}, Path("."), 1.0, {"provider": "claude", "model": "claude-y"}))
 
     def test_optional_tools_follow_the_project_and_the_site(self):
         names = lambda project: [name for name, *_ in project_tasks.optional_tools(project)]

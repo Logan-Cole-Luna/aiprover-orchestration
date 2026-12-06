@@ -16,7 +16,7 @@ from aiprover_orchestration.orchestrator.structures import (
 )
 from tests.support import (
     ScriptedPool,
-    aiprover_phase,
+    proving_phase,
     TemporaryDirectoryTest,
     requires_lean,
 )
@@ -34,7 +34,7 @@ class EscalationTest(TemporaryDirectoryTest):
 
     def escalation(self, replies, lemma, sketch):
         run = self.orchestration(ScriptedPool(replies))
-        phase = aiprover_phase(run, sketch)
+        phase = proving_phase(run, sketch)
         run._escalation(phase, lemma)
         return run, phase.pool.lemmas
 
@@ -100,7 +100,7 @@ class EscalationTest(TemporaryDirectoryTest):
             return "<restate>theorem other : (1 : Nat) = 1</restate>"
 
         run = self.orchestration(ScriptedPool([reply, "<retry/>"]))
-        run._escalation(aiprover_phase(run, sketch), other)
+        run._escalation(proving_phase(run, sketch), other)
         self.assertEqual(other.statement, "theorem other : (1 : Nat) = 2")
         self.assertIn(("lemma_escalation", "retry"), self.decisions(run))
 

@@ -121,7 +121,7 @@ client.put("/api/projects/search/members" + page, json=[{"uuid": "lemma", "state
 member = project.load("search")["members"][0]
 out["members"] = [member["role"], member["statement"], member["formal_statement"], member["uses"]]
 reply = client.put("/api/projects/search/settings" + page, json={"approval_gate": False, "explore": {"agents": 5},
-                                                                 "run": {"aiprover_attempts_per_lemma": 2}})
+                                                                 "run": {"attempts_per_lemma": 2}})
 settings = project.load("search")["settings"]
 out["settings"] = [reply.status_code, settings["approval_gate"], settings["explore"]["agents"], settings["run"]]
 (server.LIBRARY_DIR / "uploads").mkdir(parents=True, exist_ok=True)
@@ -369,7 +369,7 @@ class ProjectApiTest(ServerProcessTest):
         out = self.run_python(TASKS)
         self.assertEqual(out["tasks"], [201, "write", 201, ["explore", 1, False], 409])
         self.assertEqual(out["members"], ["background", "S2", "theorem t : True := by sorry", ["x"]])
-        self.assertEqual(out["settings"], [200, False, 5, {"aiprover_attempts_per_lemma": 2}])
+        self.assertEqual(out["settings"], [200, False, 5, {"attempts_per_lemma": 2}])
         self.assertEqual(out["pages"], [[200, 200, 200], True, True, True, 200])
         self.assertEqual(out["classic"], [[301, "/projects"]] * 4)
         self.assertEqual(out["brand"], [])

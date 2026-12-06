@@ -20,7 +20,7 @@ from tests.support import (
     FakeProver,
     ScriptedPool,
     TemporaryDirectoryTest,
-    aiprover_phase,
+    proving_phase,
 )
 
 
@@ -63,11 +63,28 @@ class MachineSlotsTest(unittest.TestCase):
             self.assertEqual(len(first), 1)
 
 
+class LeanMemoryTest(unittest.TestCase):
+
+    def test_a_lean_process_takes_its_share_of_what_is_free(self):
+        with mock.patch.object(limits, "memory_gib", return_value=60), \
+                mock.patch.dict("os.environ", {"AIPROVER_MAX_LEAN": "1"}):
+            with mock.patch.object(limits, "available_gib", return_value=60):
+                self.assertEqual(limits.lean_address_megabytes(), 36 * 1024)
+                self.assertEqual(
+                    limits.lean_address_megabytes(limits.TOOL_CHECK_SHARE), 15 * 1024
+                )
+            # The other programs keep the reserve, and Lean what Mathlib needs.
+            with mock.patch.object(limits, "available_gib", return_value=20):
+                self.assertEqual(limits.lean_address_megabytes(), 12 * 1024)
+            with mock.patch.object(limits, "available_gib", return_value=9):
+                self.assertEqual(limits.lean_address_megabytes(), limits.LEAN_GIB * 1024)
+
+
 class HostedAgent(Agent):
     """A hosted agent whose calls wait until `release` is set."""
 
     backend = "test"
-    hosted = True
+    billed = True
 
     def __init__(self):
         super().__init__("test", max_retries=0)
@@ -126,7 +143,7 @@ class SessionSlotsTest(TemporaryDirectoryTest):
             Config(aiprover_session_slots=1),
         )
         lemma = Lemma("a", "theorem a : True")
-        phase = aiprover_phase(run, Sketch([lemma], "trivial"))
+        phase = proving_phase(run, Sketch([lemma], "trivial"))
         phase.sessions_in_flight["b"] = 1
         claimed: list[int] = []
         waiter = threading.Thread(

@@ -25,14 +25,14 @@ def main(directory: Path) -> None:
     run = orchestration(
         directory,
         ScriptedPool(prover=prover, budget=0),
-        Config(aiprover_escalation_after=0),
+        Config(escalation_after=0),
     )
     lemmas = [
         Lemma("lem_a", "theorem lem_a : True"),
         Lemma("lem_b", "theorem lem_b : 1 = 1"),
     ]
     try:
-        run._prove_with_aiprover(
+        run._prove_lemmas(
             FORM, Sketch(lemmas, "trivial"), list(enumerate(lemmas))
         )
     finally:

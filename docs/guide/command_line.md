@@ -56,7 +56,7 @@ all. The most used:
 | `--sat-search true` | The orchestrator may explore finite spaces with a SAT solver: sweeps of sizes, counts of solutions, and case splits |
 | `--investigation-usd 30` | In mode prove, a sandboxed session with Python, `lean-check`, and the orchestrator's `source_dir` explores the problem before the draft, within this spend limit; the draft receives its report (`investigation.md`) |
 | `--workers N` | Prover chains per lemma |
-| `--aiprover-attempts-per-lemma N` | Failed AIProver jobs before a lemma statement is given up |
+| `--attempts-per-lemma N` | Failed attempts of any prover before a lemma statement is given up |
 | `--aiprover-escalation-after N`, `--max-escalations N` | Failed jobs before a lemma is escalated to the orchestrator, and escalations per run |
 | `--aiprover-job-sessions N` | Parallel AIProver sessions per job |
 | `--aiprover-guidance orchestrator\|sketch\|""` | What each job receives besides the source proof: the orchestrator's proof of the lemma, the sketch's comments, or nothing |

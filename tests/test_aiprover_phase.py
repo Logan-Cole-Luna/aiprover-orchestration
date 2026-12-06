@@ -36,7 +36,7 @@ class AIProverPhaseTest(TemporaryDirectoryTest):
         prover = FakeProver(ANSWERS)
         run = self.orchestration(
             ScriptedPool(prover=prover, budget=0),
-            Config(aiprover_escalation_after=0),
+            Config(escalation_after=0),
         )
         lemmas = [
             Lemma("lem_a", "theorem lem_a (n : Nat) : n + 0 = n"),
@@ -44,7 +44,7 @@ class AIProverPhaseTest(TemporaryDirectoryTest):
             Lemma("lem_c", "theorem lem_c : (3 : Nat) = 3"),
         ]
         sketch = Sketch(lemmas, "trivial")
-        run._prove_with_aiprover(FORM, sketch, list(enumerate(lemmas)))
+        run._prove_lemmas(FORM, sketch, list(enumerate(lemmas)))
         a, b, c = lemmas
         self.assertTrue(a.proved and b.proved)
         self.assertIn("theorem lem_a_aux", a.helpers)
@@ -70,12 +70,31 @@ class AIProverPhaseTest(TemporaryDirectoryTest):
         self.assertTrue(result.ok, result.errors[:1])
         self.assertFalse(result.has_sorry_warning)
 
+    def test_a_chat_prover_hands_back_to_the_orchestrator(self):
+        goal = Lemma("goal", "theorem goal : (2 : Nat) + 2 = 4")
+        replies = ["Add.", "<handback>Split it.</handback>", "<proof>rfl</proof>"]
+        run = self.orchestration(
+            ScriptedPool(replies, prover=object()), Config(workers=1)
+        )
+        run._prove_lemmas(FORM, Sketch([goal], "trivial"), [(0, goal)])
+        # The chat prover receives the orchestrator's guidance, as a job
+        # does; the handback ends the chain without repairs and goes to the
+        # orchestrator at once.
+        self.assertEqual(
+            run.agents.phases, ["guidance/goal", "goal/w0/r0", "escalation/goal"]
+        )
+        self.assertIn("Add.", run.agents.prompts[1])
+        self.assertTrue(goal.proved)
+        events = [event for event, _ in self.decisions(run)]
+        self.assertLess(events.index("prover_handback"), events.index("lemma_escalation"))
+        self.assertIn("Split it.", run.agents.prompts[2])
+
     def test_exhausted_lemma_starts_no_job(self):
         prover = FakeProver(ANSWERS)
         run = self.orchestration(ScriptedPool(prover=prover, budget=0))
         lemma = Lemma("lem_a", "theorem lem_a (n : Nat) : n + 0 = n")
         run.state.count_attempt(lemma)
-        run._prove_with_aiprover(
+        run._prove_lemmas(
             FORM, Sketch([lemma], "trivial"), [(0, lemma)]
         )
         self.assertFalse(lemma.proved)

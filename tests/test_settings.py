@@ -23,14 +23,14 @@ class SettingsTest(unittest.TestCase):
 
     def test_values_are_checked(self):
         accepted = {"max_escalations": 5, "aiprover_offline": True,
-                    "aiprover_guidance": ""}
+                    "prover_guidance": ""}
         self.assertEqual(settings.validate(accepted), accepted)
         for rejected in (
             {"workers": 0},
             {"workers": 2.5},
             {"workers": True},
             {"sketch_judge": 1},
-            {"aiprover_guidance": "other"},
+            {"prover_guidance": "other"},
             {"lean_parallel": 8},
         ):
             with self.assertRaises(ValueError):
@@ -41,7 +41,7 @@ class SettingsTest(unittest.TestCase):
         with self.subTest("records and settings under former names are read"):
             self.assertEqual(
                 settings.validate({"max_handbacks": 3, "aiprover_direction": "captain"}),
-                {"max_escalations": 3, "aiprover_guidance": "orchestrator"})
+                {"max_escalations": 3, "prover_guidance": "orchestrator"})
             recorded = {"config": {"agents": {"captain": {}, "auditor": {}}},
                         "steps": [{"event": "lemma_handback", "role": "solver",
                                    "label": "handback/lz_rank_of_directions",
