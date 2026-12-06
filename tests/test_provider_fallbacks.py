@@ -20,9 +20,9 @@ from aiprover_orchestration.orchestrator import project
 from aiprover_orchestration.server import app as server, model_servers, models
 from tests.support import job
 from aiprover_orchestration.paths import RESULTS_DIR
-model_servers.add_custom_server("local", {"url": "http://localhost:1", "model": "m", "kind": "chat"}, "k")
+model_servers.add_custom_server("own-server", {"url": "http://localhost:1", "model": "m", "kind": "chat"}, "k")
 model_servers.add_custom_server("rented", {"url": "http://localhost:2", "model": "r", "kind": "hosted"}, "k")
-local = {"provider": "custom", "model": "local"}
+local = {"provider": "custom", "model": "own-server"}
 out = {}
 """
 
@@ -31,7 +31,7 @@ FALLBACKS = SETUP + """
 chosen = models.validate({"orchestrator": local})
 out["roles"] = {role: choice["model"] for role, choice in chosen.items()}
 # A choice stored without a reasoning level, and the output limit of the spec.
-chat = models.chat_spec("writer", {"provider": "custom", "model": "local"}, {"max_output_tokens": 128000})
+chat = models.chat_spec("writer", {"provider": "custom", "model": "own-server"}, {"max_output_tokens": 128000})
 service = models.chat_spec("writer", {"provider": "claude", "model": "claude-sonnet-5-5"}, {})
 out["spec"] = [chat["max_output_tokens"], chat["model"], "effort" in service,
                models.chat_spec("writer", local, {})["max_output_tokens"] == models.CHAT_REPLY_TOKENS]
@@ -96,8 +96,8 @@ class FallbackTest(ServerProcessTest):
         out = self.run_python(FALLBACKS)
         followers = ("orchestrator", "checker", "reviewer", "writer", "escalation")
         with self.subTest("roles without a choice follow the orchestrator"):
-            self.assertEqual({role: out["roles"][role] for role in followers}, dict.fromkeys(followers, "local"))
-            self.assertNotEqual(out["roles"]["subagent"], "local")
+            self.assertEqual({role: out["roles"][role] for role in followers}, dict.fromkeys(followers, "own-server"))
+            self.assertNotEqual(out["roles"]["subagent"], "own-server")
             self.assertEqual(out["paper"], [["openai_compatible", False], ["codex", False]])
             self.assertEqual(out["default"], "claude")
         with self.subTest("a stored choice is kept and a self-hosted server gets the reply limit, not the spec's"):

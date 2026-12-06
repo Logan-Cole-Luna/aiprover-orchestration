@@ -1,5 +1,57 @@
 # Release notes
 
+## One proving phase for every model
+
+This release passes every model through the same orchestration. The proving
+phase of `stages/prove.py` serves chat provers and AIProver jobs alike, so
+that escalation, early revision, conflict analysis, and backjumps apply to
+both, and a prover that cannot prove a lemma as stated replies with
+`<handback>`, which brings the lemma to the orchestrator at once to be split,
+restated, proved, or refuted. A prover of a service now works with the same
+tools as the orchestrator, namely Lean checks, a shell, and the files of its
+project, including the reports and scripts of earlier Explore tasks, whereas a
+prover on a chat server receives them when its `tools` is set. The model
+backends of `agents/` hold every difference between providers: the sessions
+of Explore and Write tasks run through a client chosen per provider, the
+default models come from `configs/orchestrator/<service>.json`, and metering
+and the handling of other models' reasoning are separate properties of an
+agent.
+
+The Settings tab of a project shows the run settings as a form, with the
+common settings first, the others by group under Advanced, a sentence on each,
+and Formalize and Explore on separate tabs; the settings of AIProver jobs
+appear only where the prover may be AIProver. The walkthrough of a run draws
+the escalations of chat provers and the lemmas split from them.
+
+### Changes for upgrading deployments
+
+The run settings that apply to every prover lose their `aiprover_` prefix:
+`attempts_per_lemma`, `escalation_after`, `early_revision`,
+`max_lemma_retries` (formerly `aiprover_max_retries`), and `prover_guidance`
+(formerly `aiprover_guidance`). Configurations, queued runs, and traces under
+the former names still load. The run configurations no longer set
+`max_hosted_calls` or `max_escalations`, so that a run's spending limit bounds
+its calls and escalations, and a hosted prover no longer limits a run to 40
+calls. Each counted attempt of a chat prover is recorded as one
+`prover_budget_exhausted` decision with its `failed_attempts`, in place of the
+earlier decisions per chain.
+
+A Lean process is bounded at the smaller of its share of the memory and the
+memory available beyond 8 GB when it starts, a check by an agent's
+`lean-check` has a quarter of the memory, and the Python of a session is
+bounded as well, so that the other programs of the machine keep their
+memory. The variables `AIPROVER_MAX_LEAN` and `AIPROVER_MAX_HOSTED`, which
+`.env.example` lists, lower the concurrency on a shared machine. A run whose
+library does not compile, or whose model server fails, keeps its result for a
+resumption and stops the project's autopilot rather than reopening the
+statement as unproved.
+
+### Upgrade
+
+Stop the server, update the checkout, and start it again; runs resume from
+their traces with the settings under their new names, and no migration is
+needed.
+
 ## Unified projects
 
 This release replaces the earlier projects with a single project model. A
