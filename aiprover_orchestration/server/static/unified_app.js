@@ -486,26 +486,85 @@ function modelChoice() {
     prover: field("prover-backend") === "aiprover" ? {backend: "aiprover", model: field("prover-model")} : {backend: "general"}};
 }
 
+// Run settings a project sets otherwise: the mode and plan review by its
+// lifecycle and gate, the spending limit by its limit of a task.
+const PROJECT_SET = ["mode", "sketch_approval", "max_hosted_usd"];
+// The run settings of the catalog a project's form offers; those of AIProver
+// only where the project's prover may be AIProver.
+const runSettings = project => (state.models?.settings || []).filter(item => !PROJECT_SET.includes(item.name)
+  && (item.group !== "AIProver" || ["aiprover", "default"].includes(project.settings.prover)));
+const settingValue = (project, item) => project.settings.run?.[item.name] ?? item.default;
+const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+
+// One field of a run setting, its default in grey, a mark and a reset when
+// the project changes it, and a sentence on what it does.
+function settingField(project, item) {
+  const id = `run-${item.name}`, value = settingValue(project, item);
+  const mark = same(value, item.default) ? "" : ` <small class="note">changed · <button type="button" class="link" data-reset-setting="${item.name}">default ${esc(String(item.default ?? "none"))}</button></small>`;
+  const help = `<small class="note">${esc(item.help || "")}</small>`;
+  if (item.type === "bool") return `<div><label class="check"><input type="checkbox" id="${id}" ${value ? "checked" : ""}><span>${esc(item.label)}</span></label>${mark}${help}</div>`;
+  const input = item.choices.length
+    ? `<select id="${id}">${options(item.choices.map(choice => [choice, choice || "none"]), undefined, value)}</select>`
+    : `<input id="${id}" type="number" min="${item.minimum}" max="${item.maximum}" value="${esc(value ?? "")}" placeholder="${esc(item.default ?? "none")}">`;
+  return `<div><label for="${id}">${esc(item.label)}${mark}</label>${input}${help}</div>`;
+}
+
+// The value of a setting's field; null for an empty number.
+function fieldSetting(item) {
+  const input = $(`run-${item.name}`);
+  if (item.type === "bool") return input.checked;
+  if (item.choices.length) return input.value;
+  return input.value === "" ? null : Number(input.value);
+}
+
+// Settings as a grid of fields whose labels, inputs, and help line up, then
+// the switches in a list beneath.
+function settingBlock(project, items) {
+  const fields = items.filter(item => item.type !== "bool"), checks = items.filter(item => item.type === "bool");
+  return (fields.length ? `<div class="setting-grid">${fields.map(item => settingField(project, item)).join("")}</div>` : "")
+    + (checks.length ? `<div class="setting-checks">${checks.map(item => settingField(project, item)).join("")}</div>` : "");
+}
+
+// Formalize: the basic settings, the others by group under Advanced, and the
+// whole set as JSON for those who prefer it.
+function formalizeSettings(project) {
+  const items = runSettings(project), groups = [...new Set(items.filter(item => !item.basic).map(item => item.group))];
+  const values = Object.fromEntries(items.map(item => [item.name, settingValue(project, item)]));
+  return `${settingBlock(project, items.filter(item => item.basic))}
+    <details><summary>Advanced</summary>${groups.map(group => `<h4>${esc(group)}</h4>
+      ${settingBlock(project, items.filter(item => !item.basic && item.group === group))}`).join("")}</details>
+    <details><summary>Edit as JSON</summary><p class="note small">Values typed here replace the fields above when the settings are saved.</p>
+      <textarea id="run-json" style="font-family:var(--font-mono);font-size:13px;min-height:260px">${esc(JSON.stringify(values, null, 1))}</textarea></details>`;
+}
+
 function settingsTab(project) {
   const s = project.settings;
   if (project.kind === "single") return `<p class="tab-help">The run's settings.</p><table class="table">
     ${[["Mode", project.mode], ["Plan review", s.approval_gate ? "on" : "off"], ["Prover", s.prover], ...Object.entries(s.models || {}).map(([role, m]) => [`Model: ${role}`, choiceOf(m)])]
       .map(([name, value]) => `<tr><td>${esc(name)}</td><td data-label="Value">${esc(value)}</td></tr>`).join("")}</table>`;
   if (!mayAct(project)) return `<p class="tab-help">Only the project's owner changes its settings.</p>`;
-  const explore = s.explore || {agents: 3, referee: true};
   return `<p class="tab-help">How the project runs. ${project.mode === "prove" ? "Prove: Explore works out the argument, then Formalize." : "Autoformalize: Formalize follows the given proof."} Models apply to the runs started from now on.</p>
     <form class="form" novalidate><fieldset><legend>Work</legend>
       <label class="check"><input type="checkbox" id="set-gate" ${s.approval_gate ? "checked" : ""}><span>${project.mode === "prove" ? "Ask for approval of a complete argument before Formalize" : "Ask for approval of each run's proof plan"}</span></label>
-      ${project.mode === "prove" ? `<div class="fields"><div><label for="set-agents">Explore agents</label><input id="set-agents" type="number" min="1" max="8" value="${explore.agents}"></div>
-        <div><label class="check"><input type="checkbox" id="set-referee" ${explore.referee ? "checked" : ""}> Referee</label></div></div>` : ""}
-      <div class="fields"><div><label for="set-task-usd">Limit of a task (USD)</label>${limitField("set-task-usd", taskLimit(s))}</div></div></fieldset>
+      <div class="fields"><div><label for="set-task-usd">Limit of a task (USD) <small>also the spending limit of each Formalize run</small></label>${limitField("set-task-usd", taskLimit(s))}</div></div>
+      <p class="note small">Library ${esc(project.library || "none")}.</p>
+      <label for="set-source">Source material <small>a paper, or a zip of its files, that sessions and runs read</small></label><input type="file" id="set-source"></fieldset>
       <fieldset><legend>Models</legend>${modelFields(s.models)}</fieldset>
-      <fieldset><legend>Formalize runs</legend>
+      ${project.mode === "prove" ? `<div class="seg" role="tablist" aria-label="Settings of a kind of task" style="margin:14px 0 4px">
+        ${[["formalize", "Formalize"], ["explore", "Explore"]].map(([kind, label], i) =>
+          `<button type="button" role="tab" data-settings-kind="${kind}" aria-pressed="${!i}">${label}</button>`).join("")}</div>` : ""}
+      <fieldset data-settings-panel="formalize"><legend>Formalize runs</legend>
+        <p class="note small">Settings of the runs that prove results in Lean; started runs keep their own.</p>
         <div class="fields"><div><label for="set-gpu">GPU group</label><select id="set-gpu">${options((state.models?.gpu_groups || []).map(name => [name, name]), "The default group", project.detail.gpu_group)}</select></div>
           <div><label for="set-lean">Lean version</label><select id="set-lean">${options(state.leanReleases.map(name => [name, name]), "The default", s.lean_release)}</select></div></div>
-        <label for="set-run">Run settings <small>as JSON; the names are those of the run configuration</small></label><textarea id="set-run" style="font-family:var(--font-mono);font-size:13px;min-height:70px">${esc(JSON.stringify(s.run || {}, null, 1))}</textarea>
-        <p class="note small">Library ${esc(project.library || "none")}.</p>
-        <label for="set-source">Source material <small>a paper, or a zip of its files, that sessions and runs read</small></label><input type="file" id="set-source"></fieldset>
+        ${formalizeSettings(project)}
+</fieldset>
+      ${project.mode === "prove" ? `<fieldset data-settings-panel="explore" hidden><legend>Explore</legend>
+        <p class="note small">Explore rounds work out the argument informally before Formalize.</p>
+        <div class="fields"><div><label for="set-agents">Agents <small>1 to 8</small></label><input id="set-agents" type="number" min="1" max="8" value="${s.explore?.agents ?? 3}">
+          <small class="note">Sessions that work on the question in parallel.</small></div>
+          <div><label class="check"><input type="checkbox" id="set-referee" ${s.explore?.referee ?? true ? "checked" : ""}><span>Referee</span></label>
+          <small class="note">A further session judges the agents' findings at the end of each round.</small></div></div></fieldset>` : ""}
       <div class="row" style="margin-top:14px"><button type="button" class="primary" data-save-settings>Save settings</button><span id="settings-message"></span></div></form>`;
 }
 
@@ -750,8 +809,15 @@ const ACTIONS = {
     return act(project.id, async () => { await send(`${projectPath(project.id)}/tasks`, "POST", body); state.taskForm = ""; }, "task-error");
   },
   saveSettings: project => act(project.id, async () => {
-    let run;
-    try { run = JSON.parse(field("set-run") || "{}"); } catch { throw new Error("The run settings are not valid JSON."); }
+    const items = runSettings(project);
+    let run = {...project.settings.run, ...Object.fromEntries(items.map(item => [item.name, fieldSetting(item)]))};
+    if ($("run-json").dataset.edited) {
+      try { run = {...run, ...JSON.parse(field("run-json") || "{}")}; } catch { throw new Error("The JSON of the run settings is not valid."); }
+    }
+    // Only the values that differ from the defaults are kept, so that the
+    // project follows later changes of the defaults.
+    const defaults = Object.fromEntries((state.models?.settings || []).map(item => [item.name, item.default]));
+    run = Object.fromEntries(Object.entries(run).filter(([name, value]) => value != null && !same(value, defaults[name])));
     await send(`${projectPath(project.id)}/settings`, "PUT", {approval_gate: $("set-gate").checked,
       ...(project.mode === "prove" ? {explore: {agents: Number(field("set-agents")), referee: $("set-referee").checked}} : {}),
       task_usd: limitValue("set-task-usd"), models: modelChoice(), gpu_group: field("set-gpu"), lean_release: field("set-lean"), run});
@@ -898,6 +964,15 @@ document.addEventListener("click", event => {
   else if (project && data.requestChanges !== undefined) ACTIONS.requestChanges(project);
   else if (project && data.startTask !== undefined) ACTIONS.startTask(project);
   else if (project && data.saveSettings !== undefined) ACTIONS.saveSettings(project);
+  else if (data.settingsKind) {
+    for (const tab of document.querySelectorAll("[data-settings-kind]")) tab.setAttribute("aria-pressed", tab === target);
+    for (const panel of document.querySelectorAll("[data-settings-panel]")) panel.hidden = panel.dataset.settingsPanel !== data.settingsKind;
+  }
+  else if (project && data.resetSetting) {
+    const item = state.models.settings.find(entry => entry.name === data.resetSetting), input = $(`run-${item.name}`);
+    if (item.type === "bool") input.checked = item.default; else input.value = item.default ?? "";
+    target.closest("small").remove();
+  }
   else if (project && data.autopilotOn !== undefined) ACTIONS.autopilotOn(project);
   else if (project && data.autopilotOff !== undefined) ACTIONS.autopilotOff(project);
   else if (data.cite && project) {
@@ -945,6 +1020,7 @@ document.addEventListener("change", event => {
   else if (project && target.matches("[data-ledger-task]")) { filtersOf(project).task = target.value; route(); }
 });
 document.addEventListener("input", event => {
+  if (event.target.id === "run-json") event.target.dataset.edited = "true";
   if (event.target.id === "search") {
     state.words = event.target.value;
     // Only the lists are redrawn, so that the search field keeps its focus.

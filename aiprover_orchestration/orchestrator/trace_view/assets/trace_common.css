@@ -122,14 +122,14 @@ main { min-width: 0; }
 .pill.warn { background: var(--warn-soft); color: var(--warn); }
 .pill.neutral { background: var(--surface-2); color: var(--muted); }
 .role { font-weight: 600; }
-.role.captain { color: var(--captain); }
-.role.auditor, .role.reviewer { color: var(--auditor); }
-.role.solver { color: var(--solver); }
+.role.orchestrator { color: var(--orchestrator); }
+.role.checker, .role.reviewer { color: var(--checker); }
+.role.prover { color: var(--prover); }
 .role.lean { color: var(--lean); }
 .dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
-.dot.captain { background: var(--captain); }
-.dot.auditor, .dot.reviewer { background: var(--auditor); }
-.dot.solver { background: var(--solver); }
+.dot.orchestrator { background: var(--orchestrator); }
+.dot.checker, .dot.reviewer { background: var(--checker); }
+.dot.prover { background: var(--prover); }
 .dot.lean { background: var(--lean); }
 .dot.decision { background: var(--muted); }
 
@@ -292,9 +292,9 @@ svg.flow .edge.loop { stroke-dasharray: 4 3; }
 svg.flow .elabel { font-size: 11px; fill: var(--muted); paint-order: stroke; stroke: var(--bg); stroke-width: 4px; stroke-linejoin: round; }
 svg.flow .elabel.hot { cursor: pointer; fill: var(--accent); text-decoration: underline; }
 svg.flow .arrowhead { fill: var(--muted); }
-svg.flow .c-captain { fill: var(--captain); }
-svg.flow .c-auditor, svg.flow .c-reviewer { fill: var(--auditor); }
-svg.flow .c-solver { fill: var(--solver); }
+svg.flow .c-orchestrator { fill: var(--orchestrator); }
+svg.flow .c-checker, svg.flow .c-reviewer { fill: var(--checker); }
+svg.flow .c-prover { fill: var(--prover); }
 svg.flow .c-lean { fill: var(--lean); }
 svg.flow .c-data { fill: var(--muted); }
 
@@ -310,9 +310,9 @@ table.kv td.num { font-family: var(--font-mono); font-variant-numeric: tabular-n
   font-size: 0.74rem; font-weight: 500; white-space: nowrap; overflow: hidden;
   color: var(--surface); min-width: 2px;
 }
-.ph-formalize { background: var(--captain); }
-.ph-sketch { background: var(--auditor); }
-.ph-prove { background: var(--solver); }
+.ph-formalize { background: var(--orchestrator); }
+.ph-sketch { background: var(--checker); }
+.ph-prove { background: var(--prover); }
 .ph-assemble { background: var(--lean); }
 .phaselegend { display: flex; flex-wrap: wrap; gap: 6px 16px; font-size: 0.82rem; color: var(--muted); }
 .phaselegend span { display: inline-flex; align-items: center; gap: 6px; font-variant-numeric: tabular-nums; }
@@ -334,7 +334,7 @@ dl.gloss dd { margin: 0; max-width: 64ch; }
 .check .mark.fail { color: var(--fail); }
 .check .name { font-family: var(--font-mono); font-size: 0.85rem; }
 
-/* Solver timeline -------------------------------------------------------- */
+/* Prover timeline -------------------------------------------------------- */
 .gantt-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 8px; background: var(--surface); }
 .gantt { min-width: 680px; padding: 12px 14px 10px; display: flex; flex-direction: column; gap: 10px; }
 .g-row { display: grid; grid-template-columns: 96px 1fr; align-items: center; }

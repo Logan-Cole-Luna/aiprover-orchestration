@@ -534,7 +534,7 @@ function chapterProveAIProver(jobs) {
   ${prover.max_turns ?? "N"} turns and ${formatDuration(prover.timeout ?? 0)}. From each sample's final file the
   pipeline extracts the lemma's proof and checks it with Lean; the first proof that compiles is kept.
   All pending lemma jobs are submitted at once. A lemma that is not proved is retried by a new
-  job, up to ${plural(cfg.aiprover_attempts_per_lemma ?? 1, "completed job")} per statement, and after a replan.
+  job, up to ${plural(cfg.attempts_per_lemma ?? 1, "completed job")} per statement, and after a replan.
   Jobs stopped by a lost model server do not count and are not shown.</p>
   <div class="stats">
     <div class="stat"><span class="v">${jobs.length}</span><span class="k">AIProver jobs</span></div>

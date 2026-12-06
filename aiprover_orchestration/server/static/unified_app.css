@@ -243,3 +243,11 @@ details.more > summary { cursor: pointer; color: var(--accent); }
 .side a, section p.small a { overflow-wrap: anywhere; }
 .plan-label { margin: 10px 0 2px; font-size: .76rem; letter-spacing: .05em; text-transform: uppercase; color: var(--muted); }
 @media (max-width: 860px) { .plan-graph { height: 320px; } }
+.form details > summary { cursor: pointer; font-weight: 600; margin: 12px 0 6px; }
+.form details h4 { margin: 10px 0 4px; font-size: .9rem; color: var(--muted); }
+.setting-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 220px), 1fr)); gap: 0 20px; margin: 6px 0 10px; }
+.setting-grid > div { display: grid; grid-template-rows: subgrid; grid-row: span 3; }
+.setting-grid label { align-self: end; margin-bottom: 4px; }
+.setting-grid .note, .setting-checks .note { display: block; line-height: 1.35; margin: 4px 0 10px; }
+.setting-checks > div { margin: 2px 0; }
+.setting-checks .note { margin: 2px 0 8px 26px; }

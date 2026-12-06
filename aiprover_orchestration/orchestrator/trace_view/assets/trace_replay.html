@@ -485,6 +485,20 @@ function buildLayout() {
       else addEdge(sketchNode, lemmaNode, "orchestrator", { label: middle ? (k ? "kept and delegated lemmas" : "delegates lemmas") : "" });
       let bottom = lemmaY;
 
+      const placeEscalation = (item, upstream, jy) => {
+        const decision = decisions.find(d => d.event === "lemma_escalation" && d.lemma === name && d.index > item.index);
+        const productive = decision?.action === "proof" || decision?.action === "split";
+        if (successfulOnly && !productive) return null;
+        const node = addNode({ id: `h${item.index}`, kind: "spine", x, y: jy, ...callNode(item, {
+          role: "orchestrator", title: "Escalation to orchestrator",
+          subtitle: decision ? `orchestrator · ${decision.action}` : "orchestrator", escalation: decision || null, lemma: name }) });
+        upstream.forEach((up, u) => addEdge(up, node, "orchestrator",
+          u === Math.floor((upstream.length - 1) / 2) ? { label: "escalation" } : {}));
+        if (productive) winners.push(node);
+        if (decision) escalationNodes.set(decision.index, node);
+        return node;
+      };
+
       if (jobsByLemma.size) {
         // Jobs and escalations stack downward; every session of an expanded
         // job feeds the next item, a compact job feeds it directly.
@@ -493,16 +507,8 @@ function buildLayout() {
           .sort((a, b) => a.index - b.index);
         items.forEach(item => {
           if (isEscalation(item)) {
-            const decision = decisions.find(d => d.event === "lemma_escalation" && d.lemma === name && d.index > item.index);
-            const productive = decision?.action === "proof" || decision?.action === "split";
-            if (successfulOnly && !productive) return;
-            const node = addNode({ id: `h${item.index}`, kind: "spine", x, y: jy, ...callNode(item, {
-              role: "orchestrator", title: "Escalation to orchestrator",
-              subtitle: decision ? `orchestrator · ${decision.action}` : "orchestrator", escalation: decision || null, lemma: name }) });
-            upstream.forEach((up, u) => addEdge(up, node, "orchestrator",
-              u === Math.floor((upstream.length - 1) / 2) ? { label: "escalation" } : {}));
-            if (productive) winners.push(node);
-            if (decision) escalationNodes.set(decision.index, node);
+            const node = placeEscalation(item, upstream, jy);
+            if (!node) return;
             upstream = [node]; previousItem = item; bottom = jy; jy += ROW;
             return;
           }
@@ -547,24 +553,34 @@ function buildLayout() {
           jy += 2 * ROW + (sessionRows(lanes.length) - 1) * SESSION_ROW;
         });
       } else {
-        // Chat provers: one lane per chain, its repair rounds stacked downward.
-        workers.forEach((worker, w) => {
-          const laneX = x + (w - (workers.length - 1) / 2) * LANE;
-          let upstream = lemmaNode;
-          calls.filter(c => c.lemma === name && c.worker === worker && inSection(c)
-            && (!successfulOnly || (sectionWin && sameAttempt(sectionWin, c))))
-            .sort((a, b) => a.index - b.index).forEach((call, r) => {
-              const ay = lemmaY + ROW + r * ROW;
-              bottom = Math.max(bottom, ay);
-              const node = addNode({ id: `a${call.index}`, kind: "attempt", x: laneX, y: ay, ...callNode(call, {
-                title: `prover ${worker} · r${call.round}`, subtitle: `#${call.index} · ${formatClock(callStart(call))}`,
+        // Chat provers: one lane per chain, its repair rounds stacked
+        // downward; an escalation spans the lanes, which continue below it.
+        const tails = new Map(workers.map(worker => [worker, lemmaNode]));
+        let rowY = lemmaY + ROW;
+        const laneY = new Map(workers.map(worker => [worker, rowY]));
+        calls.filter(c => inSection(c) && (isEscalation(c) ? escalationLemma(c) === name
+          : c.lemma === name && tails.has(c.worker)
+            && (!successfulOnly || (sectionWin && sameAttempt(sectionWin, c)))))
+          .sort((a, b) => a.index - b.index).forEach(call => {
+            if (isEscalation(call)) {
+              rowY = Math.max(...laneY.values());
+              const node = placeEscalation(call, [...new Set(tails.values())], rowY);
+              if (!node) return;
+              bottom = Math.max(bottom, rowY);
+              workers.forEach(worker => { tails.set(worker, node); laneY.set(worker, rowY + ROW); });
+              return;
+            }
+            const worker = call.worker, w = workers.indexOf(worker);
+            const ay = laneY.get(worker), upstream = tails.get(worker);
+            bottom = Math.max(bottom, ay);
+            const node = addNode({ id: `a${call.index}`, kind: "attempt", x: x + (w - (workers.length - 1) / 2) * LANE, y: ay,
+              ...callNode(call, { title: `prover ${worker} · r${call.round}`, subtitle: `#${call.index} · ${formatClock(callStart(call))}`,
                 lemma: name, worker }) });
-              const label = upstream.kind === "attempt" ? transitionText(upstream.step, call) : "";
-              addEdge(upstream, node, "prover", label ? { repair: label === "errors", label } : {});
-              upstream = node;
-              if (sectionWin && sameAttempt(sectionWin, call)) winners.push(node);
-            });
-        });
+            const label = upstream.kind === "attempt" ? transitionText(upstream.step, call) : "";
+            addEdge(upstream, node, "prover", label ? { repair: label === "errors", label } : {});
+            tails.set(worker, node); laneY.set(worker, ay + ROW);
+            if (sectionWin && sameAttempt(sectionWin, call)) winners.push(node);
+          });
       }
       deepest = Math.max(deepest, bottom);
       const children = childrenOf(name);

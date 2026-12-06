@@ -1660,13 +1660,16 @@ def formalize_task(entry: dict) -> dict:
 
 def unified_tasks(view: dict) -> list[dict]:
     """The tasks of a project view: its tasks, then its runs as Formalize;
-    the run of a member that failed in mode prove is an earlier attempt."""
+    the failed run of a member that failed in mode prove is an earlier
+    attempt, whereas one resumed shows how it runs or ended."""
     runs = [entry for entry in view["members"] + view["runs"] if entry["job"]]
     earlier = {member["run"] for member in view.get("attempts", [])}
     attempt = {"status": "retired", "error": "earlier attempt"}
+    tasks = [formalize_task(entry) for entry in runs]
     return [project_task(t) for t in view["tasks"]] + [
-        formalize_task(e) | (attempt if e["job"].get("local_id", e["job"]["run_id"]) in earlier else {})
-        for e in runs]  # fmt: skip
+        task | (attempt if task["status"] == "failed"
+                and task["run"].get("local_id", task["id"]) in earlier else {})
+        for task in tasks]  # fmt: skip
 
 
 def overview(project: dict, tasks: list[dict], statuses: list[str]) -> dict:
