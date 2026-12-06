@@ -543,7 +543,7 @@ class Worker(threading.Thread):
                 # A run that needs no model server does not wait for
                 # another run's server.
                 candidate = self._serverless_job(name, queued)
-            elif not group.job_name and not group.serverless:
+            elif checkpoint is not None and not group.job_name and not group.serverless:
                 # A persistent server's runs wait until it answers, rather
                 # than failing on it.
                 endpoint_up, message = endpoint_status(False, group)
@@ -941,8 +941,10 @@ class Worker(threading.Thread):
                 if spec.get("backend") == "aiprover":
                     spec["timeout"] = timeout
         orchestrator = config["agents"]["orchestrator"]
-        if "source_dir" in options and orchestrator.get("tools"):
-            orchestrator["source_dir"] = options["source_dir"]
+        # Every agent with tools reads the project's files.
+        for spec in config["agents"].values():
+            if "source_dir" in options and spec.get("tools"):
+                spec["source_dir"] = options["source_dir"]
         phases = options.get("orchestrator_phases")
         if phases:
             # `true` selects the default phases, a name the file

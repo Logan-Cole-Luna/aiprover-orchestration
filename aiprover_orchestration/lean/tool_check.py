@@ -25,6 +25,7 @@ from aiprover_orchestration.lean.checker import (  # noqa: E402
 from aiprover_orchestration.limits import (  # noqa: E402
     LEAN_CHECK_SLOT_SECONDS,
     LEAN_CHECK_WALL_SECONDS,
+    TOOL_CHECK_SHARE,
 )
 
 CPU_SECONDS = 900
@@ -80,6 +81,7 @@ def main(arguments: list[str]) -> None:
         cpu_seconds=CPU_SECONDS,
         # The agent is told of a busy machine, rather than left waiting.
         wait=LEAN_CHECK_SLOT_SECONDS,
+        memory_share=TOOL_CHECK_SHARE,
     )
     if isinstance(ran, str):
         sys.exit(f"lean-check: {ran}")

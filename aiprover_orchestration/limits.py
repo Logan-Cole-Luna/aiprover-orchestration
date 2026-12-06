@@ -30,8 +30,14 @@ LEAN_GIB = 5
 # Memory of a session, whose Lean server is shared with its tools, in GiB.
 SESSION_GIB = 2
 # Share of the memory Lean processes may use together; the remainder serves
-# the model calls and the rest of the machine.
-LEAN_MEMORY_SHARE = 0.75
+# the model calls, the commands of sessions, and the rest of the machine.
+LEAN_MEMORY_SHARE = 0.6
+# Share of the memory for a check by an agent's `lean-check`, whose trial
+# proofs over large finite cases grow to any bound they are given.
+TOOL_CHECK_SHARE = 0.25
+# Memory kept for the other programs of the machine when a Lean process
+# starts, in GiB.
+MEMORY_RESERVE_GIB = 8
 MAX_HOSTED_CALLS = 32
 TOOL_CALLS_PER_LEAN = 2
 MAX_LEAN_MB = 8192
@@ -76,6 +82,18 @@ def memory_gib() -> float:
     if (os.environ.get("SLURM_MEM_PER_NODE") or "").isdigit():
         limits.append(int(os.environ["SLURM_MEM_PER_NODE"]) / 1024)
     return min(limits)
+
+
+def available_gib() -> float:
+    """Memory available now (`MemAvailable` of Linux), within this process's
+    memory; the memory of this process where the kernel does not report it."""
+    try:
+        for line in Path("/proc/meminfo").read_text().splitlines():
+            if line.startswith("MemAvailable:"):
+                return min(int(line.split()[1]) / 2**20, memory_gib())
+    except OSError:
+        pass
+    return memory_gib()
 
 
 def cpu_count() -> int:
@@ -235,6 +253,28 @@ TOOL_CALLS = Resource(
     "AIPROVER_MAX_TOOL_CALLS",
     lambda: TOOL_CALLS_PER_LEAN * LEAN.limit(),
 )
+
+
+def lean_address_megabytes(share: float = LEAN_MEMORY_SHARE) -> int:
+    """The hard bound of one Lean process's address space: `share` of the
+    memory divided among the Lean processes that may run at once, and no more
+    than is available beyond MEMORY_RESERVE_GIB when it starts, so that the
+    other programs of the machine keep their memory; at least LEAN_GIB, which
+    importing Mathlib needs. Lean does not enforce its `-M` limit while the
+    kernel or the interpreter evaluates, so the operating system enforces
+    this one."""
+    shared = memory_gib() * share / LEAN.limit()
+    free = available_gib() - MEMORY_RESERVE_GIB
+    return int(max(LEAN_GIB, min(shared, free)) * 1024)
+
+
+def session_megabytes() -> int:
+    """The hard bound of one session command's address space (its Python):
+    half the memory that Lean's share leaves, divided among the calls with
+    tools that may run at once."""
+    return int(memory_gib() * (1 - LEAN_MEMORY_SHARE) / 2 * 1024 / TOOL_CALLS.limit())
+
+
 SESSIONS = Resource(
     "sessions", "AIPROVER_MAX_SESSIONS", lambda: memory_gib() / SESSION_GIB
 )

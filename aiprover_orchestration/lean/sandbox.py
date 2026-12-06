@@ -333,7 +333,7 @@ def main(arguments: list[str]) -> None:
         sys.exit("usage: sandbox.py [--read DIR] [--write DIR] -- command")
     split = arguments.index("--")
     options, command = arguments[:split], arguments[split + 1 :]
-    read, write, execute, cpu_seconds = [], [], [], 0
+    read, write, execute, cpu_seconds, memory_mb = [], [], [], 0, 0
     for flag, value in zip(options[::2], options[1::2]):
         if flag == "--read":
             read.append(os.path.realpath(value))
@@ -343,6 +343,8 @@ def main(arguments: list[str]) -> None:
             execute.append(os.path.realpath(value))
         elif flag == "--cpu-seconds":
             cpu_seconds = int(value)
+        elif flag == "--memory-mb":
+            memory_mb = int(value)
         else:
             sys.exit(f"sandbox.py: unknown option {flag}")
     if not command or not write:
@@ -359,6 +361,8 @@ def main(arguments: list[str]) -> None:
         execute.append(os.path.realpath("/proc/self/exe"))
     if cpu_seconds:
         resource.setrlimit(resource.RLIMIT_CPU, (cpu_seconds, cpu_seconds))
+    if memory_mb:
+        resource.setrlimit(resource.RLIMIT_AS, (memory_mb << 20, memory_mb << 20))
     resource.setrlimit(resource.RLIMIT_CORE, (0, 0))
     elan_home = os.path.realpath(ELAN_HOME)
     git_dir = ""

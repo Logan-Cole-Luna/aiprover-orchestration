@@ -67,12 +67,11 @@ import subprocess
 import sys
 import time
 from contextlib import contextmanager
-from functools import cache
 from pathlib import Path
 
 from ..agents import AgentPool, build_agent, role_spec
 from ..agents.base import CHAT_TIMEOUT
-from ..paths import CONFIG_DIR, DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
+from ..paths import DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
 from ..utils.files import read_record, write_atomic
 from . import ledger, prompts
 from .config import MAIN_NAME
@@ -99,14 +98,6 @@ PAPER_AGENT = {
 }
 
 
-@cache
-def hosted_models() -> dict[str, str]:
-    """The models of the roles in configs/orchestrator/claude.json, the hosted
-    client that project sessions run on, read when first needed."""
-    config = json.loads((CONFIG_DIR / "orchestrator" / "claude.json").read_text())
-    return {role: agent["model"] for role, agent in config["agents"].items()}
-
-
 # The agents of an explore task unless it names their number.
 AGENTS = 3
 # The limit in USD of a task, and of a Formalize run, unless the project names another.
@@ -123,6 +114,9 @@ MODES = {"prove": "prove", "formalize": "autoformalize"}
 PLAN_REVIEW = "plan_review"
 # The statuses of a run that settle its theorem.
 CONCLUSIVE = ("proved", "disproved")
+# Error kinds of a run (pipeline summaries) that end it for a reason other
+# than its proof: a failing model server or a library that does not compile.
+ENVIRONMENT_FAILURES = ("infrastructure", "library")
 
 
 class Unmigrated(RuntimeError):
@@ -429,6 +423,13 @@ def report_runs(project: dict, jobs, cancel) -> bool:
             continue
         member["reported"], run, status = end, member["run"], task_status(job)
         current = id(member) not in earlier_attempts
+        summary = read_record(RESULTS_DIR / run / "summary.json")
+        if summary.get("error_kind") in ENVIRONMENT_FAILURES and current:
+            # The run failed before or outside its proof, which says nothing
+            # of the statement: the member keeps the run, to be resumed.
+            unstarted |= unchain(project, member, jobs, cancel)
+            stop_autopilot(project, f"Run {run} failed on its environment: {summary['error'][:200]}")
+            continue
         if status != "done" and current:
             unstarted |= unchain(project, member, jobs, cancel)
         if job["state"] == "cancelled":
@@ -447,7 +448,6 @@ def report_runs(project: dict, jobs, cancel) -> bool:
             else:
                 ledger.add(project, "negative", member["uuid"], text, run, status="refuted", evidence="lean")
         elif current:
-            summary = read_record(RESULTS_DIR / run / "summary.json")
             lemmas = [lemma for lemma in (summary.get("sketch") or {}).get("lemmas", [])
                       if not lemma.get("proved")] or [member | {"name": member["uuid"]}]  # fmt: skip
             failed = {lemma["name"]: lemma.get("statement", "") for lemma in lemmas}
@@ -818,7 +818,7 @@ def paper_agents(project: dict) -> dict[str, dict]:
     """The writer and reviewer of the project's paper: its selected models,
     as its runs use them, else its orchestrator's, else the hosted defaults.
     Neither has tools."""
-    from ..server.models import chat_spec
+    from ..server.models import chat_spec, default_choice
 
     selection = project.get("selection") or {}
     agents = {}
@@ -827,7 +827,7 @@ def paper_agents(project: dict) -> dict[str, dict]:
         if choice:
             agent = chat_spec(role, choice, PAPER_AGENT) | {"tools": False}
         else:
-            agent = PAPER_AGENT | {"model": hosted_models()[role]}
+            agent = PAPER_AGENT | {"model": default_choice(PAPER_AGENT["backend"], role)["model"]}
         agents[role] = agent
     return agents
 

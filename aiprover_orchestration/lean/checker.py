@@ -24,7 +24,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from ..limits import LEAN, lean_megabytes
+from ..limits import LEAN, LEAN_MEMORY_SHARE, lean_address_megabytes, lean_megabytes
 from ..utils.processes import ProcessStopped, run_group
 from .text import strip_comments
 
@@ -260,11 +260,14 @@ def sandboxed(
     writable: Path,
     readable: list[Path] = (),
     cpu_seconds: int = 0,
+    memory_share: float = LEAN_MEMORY_SHARE,
 ) -> list[str]:
-    """`command` confined by `sandbox.py`: it writes only in `writable` and
-    reads the toolchain, `writable`'s packages and `readable`."""
+    """`command` confined by `sandbox.py`: it writes only in `writable`,
+    reads the toolchain, `writable`'s packages and `readable`, and has the
+    address space of `lean_address_megabytes(memory_share)`."""
     packages = (Path(writable) / ".lake" / "packages").resolve()
-    arguments = [sys.executable, "-I", str(SANDBOX), "--write", str(writable)]
+    arguments = [sys.executable, "-I", str(SANDBOX), "--write", str(writable),
+                 "--memory-mb", str(lean_address_megabytes(memory_share))]
     if cpu_seconds:
         arguments += ["--cpu-seconds", str(cpu_seconds)]
     for path in [packages, *readable]:
@@ -311,6 +314,7 @@ def run_lean(
     stop: threading.Event | None = None,
     cpu_seconds: int = 0,
     wait: float | None = None,
+    memory_share: float = LEAN_MEMORY_SHARE,
 ) -> tuple[int, str] | str:
     """`communicate` for a Lean or Lake command in the sandbox, on one of
     the machine's Lean slots, for which it waits `wait` seconds at most."""
@@ -318,7 +322,7 @@ def run_lean(
         if not slot and not (stop and stop.is_set()):
             return f"no Lean slot free within {wait}s; the machine is busy"
         return communicate(
-            sandboxed(command, workspace, readable, cpu_seconds),
+            sandboxed(command, workspace, readable, cpu_seconds, memory_share),
             workspace,
             timeout,
             stop,

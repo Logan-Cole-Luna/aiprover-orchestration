@@ -54,7 +54,6 @@ from .config import (
 )
 from .reports import blueprint
 from .resume import ResumeState, restore_state
-from .stages.aiprover import AIProverStage
 from .stages.assemble import AssembleStage
 from .stages.draft import DraftStage
 from .stages.formalize import FormalizeStage
@@ -89,12 +88,16 @@ OUTCOME_FIELDS = (
 GUIDED_PHASES = ("sketch", "guidance", "escalation", "conflict")
 
 
+class LibraryError(RuntimeError):
+    """The project's library, which the run starts from, does not compile:
+    a failure of the run's environment, not of its proof."""
+
+
 class Orchestration(
     DraftStage,
     FormalizeStage,
     SketchStage,
     ProveStage,
-    AIProverStage,
     EscalationStage,
     AssembleStage,
     ReviewStage,
@@ -305,17 +308,17 @@ class Orchestration(
 
     def _for_orchestrator(self, notes: str) -> str:
         """Session notes as the orchestrator receives them: without another
-        model's reasoning for a hosted orchestrator (agents/base.py)."""
-        if self.agents.agents["orchestrator"].hosted:
+        model's reasoning for an orchestrator that refuses it (agents/base.py)."""
+        if self.agents.agents["orchestrator"].refuses_reasoning:
             return knowledge.without_reasoning(notes)
         return notes
 
     def _attempts_allowed(self, reviewed_at: int) -> int:
         """Completed attempts a statement may have over the run:
-        `aiprover_attempts_per_lemma`, or, after an orchestrator's retry at
-        `reviewed_at` attempts, `aiprover_escalation_after` more."""
-        allowed = max(1, self.config.aiprover_attempts_per_lemma)
-        escalation_after = self.config.aiprover_escalation_after
+        `attempts_per_lemma`, or, after an orchestrator's retry at
+        `reviewed_at` attempts, `escalation_after` more."""
+        allowed = max(1, self.config.attempts_per_lemma)
+        escalation_after = self.config.escalation_after
         if escalation_after and reviewed_at:
             allowed = max(allowed, reviewed_at + escalation_after)
         return allowed
@@ -375,7 +378,7 @@ class Orchestration(
         """The library must compile on its own without `sorry`."""
         result = self._check("library", FILE_HEADER + self.library + "\n")
         if not result.ok or result.has_sorry_warning:
-            raise RuntimeError(
+            raise LibraryError(
                 f"library {self.library_path} does not compile cleanly: "
                 + (result.error_report()[:500] if not result.ok else "sorry")
             )
@@ -666,7 +669,8 @@ class Orchestration(
             # A stage that ended without a result (no compiled
             # formalization or sketch within its repairs, a library that
             # does not compile).
-            summary.update(error=str(error), error_kind="stage_failed")
+            kind = "library" if isinstance(error, LibraryError) else "stage_failed"
+            summary.update(error=str(error), error_kind=kind)
             logger.error(str(error))
             return summary
         except (KeyboardInterrupt, SystemExit, Terminated):
