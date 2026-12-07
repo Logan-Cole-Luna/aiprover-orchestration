@@ -25,6 +25,13 @@ the escalations of chat provers and the lemmas split from them.
 
 ### Changes for upgrading deployments
 
+The default Lean release is now v4.35.0 with Mathlib v4.35.0. Saved projects,
+runs, and traces that name no release stay on v4.23.0, and `./setup` keeps the
+earlier Lean project of `aiprover/lean_project` installed for them. With
+`--search`, `./setup` also downloads the Mathlib search index of each installed
+release. The proving rate of the AIProver model on v4.35.0 has not been
+measured.
+
 The run settings that apply to every prover lose their `aiprover_` prefix:
 `attempts_per_lemma`, `escalation_after`, `early_revision`,
 `max_lemma_retries` (formerly `aiprover_max_retries`), and `prover_guidance`
@@ -48,9 +55,9 @@ statement as unproved.
 
 ### Upgrade
 
-Stop the server, update the checkout, and start it again; runs resume from
-their traces with the settings under their new names, and no migration is
-needed.
+Stop the server, update the checkout, run `./setup` again to install the new
+Lean release, and start the server; runs resume from their traces with the
+settings under their new names, and no data migration is needed.
 
 ## Unified projects
 

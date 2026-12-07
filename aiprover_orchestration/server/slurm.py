@@ -519,6 +519,15 @@ def resumable(run_id: str) -> None:
         raise SystemExit(f"run {run_id} is already {status}")
 
 
+def recorded_release(run_id: str) -> str:
+    """The Lean release in the run's trace; empty if the trace names none."""
+    try:
+        trace = json.loads((RESULTS_DIR / run_id / "trace.json").read_text())
+    except (OSError, ValueError):
+        return ""
+    return (trace.get("lean_environment") or {}).get("toolchain", "").rpartition(":")[2]
+
+
 def submit(args) -> None:
     from ..lean import releases
     from ..orchestrator import libraries
@@ -535,7 +544,7 @@ def submit(args) -> None:
         except (OSError, ValueError):
             pass
         before = previous.get("arguments", [])
-        args.lean_release = args.lean_release or previous.get("environment", {}).get("AIPROVER_LEAN_RELEASE", "")
+        args.lean_release = args.lean_release or recorded_release(run_id)
         if not args.library and "--library" in before:
             args.library = before[before.index("--library") + 1]
     elif not (args.problem_uuid or args.statement):
@@ -580,8 +589,8 @@ def submit(args) -> None:
     # The run job starts with its servers and waits there for the models.
     dependency = f"after:{':'.join(waiting)}" if waiting else ""
     environment |= libraries.environment(args.library or "")
-    if args.lean_release:
-        release = releases.release_of(args.lean_release)
+    release = args.lean_release and releases.release_of(args.lean_release)
+    if release and release != paths.DEFAULT_LEAN_RELEASE:
         if not releases.is_installed(release):
             raise SystemExit(f"Lean {release} is not installed: bash scripts/slurm/lean_release.sh {release}")
         environment |= jobs.release_environment(

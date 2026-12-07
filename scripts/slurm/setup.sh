@@ -12,8 +12,8 @@
 #      aiprover/venv_vibe and aiprover/venv_mcp (the harness's, from the locks
 #      in nix/python/, with the patches of nix/packages.nix)
 #   3. ripgrep into aiprover/bin
-#   4. elan's Lean toolchain and the harness's Lean project (Mathlib, REPL,
-#      cslib) at AIPROVER_LEAN_PROJECT with Mathlib's prebuilt oleans;
+#   4. elan, the Lean release of orchestration_workspace/, and its Lean project
+#      (Mathlib, REPL, cslib) at AIPROVER_LEAN_PROJECT with Mathlib's prebuilt oleans;
 #      orchestration_workspace/ links its packages
 #   5. with --claude or --codex, that client. Hosted roles run the client on the
 #      compute node of the run, which shares the home directory and so the login
@@ -45,7 +45,7 @@ while [ $# -gt 0 ]; do
   esac
   shift
 done
-LEAN_TOOLCHAIN="leanprover/lean4:v4.23.0"
+LEAN_TOOLCHAIN="$(cat orchestration_workspace/lean-toolchain)"
 LEAN_PROJECT="$AIPROVER_LEAN_PROJECT"
 RG_VERSION=14.1.1
 # The vLLM release that serves the model (VLLM_VERSION overrides it), and the free space in GB
@@ -134,17 +134,27 @@ else
   ok "aiprover/bin/rg"
 fi
 
-step "Lean: $LEAN_TOOLCHAIN and the harness's Lean project"
+step "Lean: $LEAN_TOOLCHAIN and its Lean project"
+if [ -f "$LEAN_PROJECT/lean-toolchain" ] && [ "$(cat "$LEAN_PROJECT/lean-toolchain")" != "$LEAN_TOOLCHAIN" ]; then
+  echo "setup: $LEAN_PROJECT holds an earlier Lean release; to keep it installed, run" >&2
+  echo "    aiprover/venv_tools/bin/python -m aiprover_orchestration.lean.releases adopt '$LEAN_PROJECT'" >&2
+  exit 1
+fi
 if [ ! -x "$ELAN_HOME/bin/elan" ]; then
   curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
     | sh -s -- -y --default-toolchain none --no-modify-path
 fi
 elan toolchain install "$LEAN_TOOLCHAIN" >/dev/null
 mkdir -p "$LEAN_PROJECT"
-for f in lakefile.lean lake-manifest.json lean-toolchain; do
-  [ -f "$LEAN_PROJECT/$f" ] || cp "vendor/AIProver/AIProver_plugin/setup/lean_project/$f" "$LEAN_PROJECT/$f"
+for f in lake-manifest.json lean-toolchain; do
+  [ -f "$LEAN_PROJECT/$f" ] || cp "orchestration_workspace/$f" "$LEAN_PROJECT/$f"
 done
-[ -f "$LEAN_PROJECT/TmpProjDir.lean" ] || echo "-- library root (intentionally empty)" > "$LEAN_PROJECT/TmpProjDir.lean"
+# The workspace's packages, with the empty library that the harness expects to build.
+if [ ! -f "$LEAN_PROJECT/lakefile.lean" ]; then
+  { sed '/^lean_lib/,$d' orchestration_workspace/lakefile.lean
+    printf '@[default_target]\nlean_lib «TmpProjDir»\n'; } >"$LEAN_PROJECT/lakefile.lean"
+  touch "$LEAN_PROJECT/TmpProjDir.lean"
+fi
 # An interrupted download leaves a package checkout with an emptied index or
 # stray files, and lake then fails to check out its revision; resetting the
 # checkout to its HEAD lets lake continue.
@@ -216,7 +226,7 @@ if [ "$BUILD" = yes ]; then
       ${5:+--dependency="afterok:$5"} --output="$ROOT/logs/%x_%j.out" --wrap "$6" | cut -d';' -f1
   }
   build=$(job build 8 32G 01:30:00 "" \
-    "cd '$LEAN_PROJECT' && lake build repl && lake build cslib/Cslib && cd '$ROOT/orchestration_workspace' && echo 'import Mathlib' | lake env lean --stdin")
+    "cd '$LEAN_PROJECT' && lake build Mathlib cslib REPL/repl && cd '$ROOT/orchestration_workspace' && echo 'import Mathlib' | lake env lean --stdin")
   packs=("$LEAN_PROJECT")
   if [ -f "${VLLM_VENV:-}/pyvenv.cfg" ]; then
     packs+=("$VLLM_VENV" "$(dirname "$(sed -n 's/^home *= *//p' "$VLLM_VENV/pyvenv.cfg")")")

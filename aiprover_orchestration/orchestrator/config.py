@@ -3,7 +3,7 @@
 import re
 from dataclasses import dataclass, field
 
-from ..paths import DEFAULT_LEAN_RELEASE, LEAN_IMPORT, LEAN_RELEASE, LIBRARY_IMPORTS
+from ..paths import LEAN_IMPORT, LEAN_RELEASE, LIBRARY_IMPORTS
 from ..utils.vocabulary import modernize
 
 FILE_HEADER = f"import {LEAN_IMPORT}\n{LIBRARY_IMPORTS}set_option autoImplicit false\n\n"
@@ -37,11 +37,7 @@ def current_names(values: dict) -> dict:
 
 LEAN_ENVIRONMENT = {
     "toolchain": f"leanprover/lean4:{LEAN_RELEASE}",
-    "mathlib": (
-        "37df177aaa770670452312393d4e84aaad56e7b6"
-        if LEAN_RELEASE == DEFAULT_LEAN_RELEASE
-        else LEAN_RELEASE
-    ),
+    "mathlib": LEAN_RELEASE,
     "file_header": FILE_HEADER,
 }
 

@@ -78,6 +78,7 @@ from ..utils.vocabulary import modernize
 from ..paths import (
     CONFIG_DIR,
     DEFAULT_LEAN_RELEASE,
+    UNNAMED_LEAN_RELEASE,
     HOME_DIR,
     LIBRARIES_DIR,
     LOGS_DIR,
@@ -751,8 +752,7 @@ def run_configuration(body: Submission) -> tuple[dict, dict]:
     release = body.lean_release or DEFAULT_LEAN_RELEASE
     if not releases.is_installed(release):
         raise HTTPException(400, f"Lean {release} is not installed here")
-    if release != DEFAULT_LEAN_RELEASE:
-        run_settings["lean_release"] = release
+    run_settings["lean_release"] = release
     check_group(body.gpu_group, selection)
     require_sign_in(selection)
     return selection, run_settings
@@ -895,8 +895,7 @@ def read_run(unpacked: Path) -> dict:
     # The run continues on the Lean release it began on.
     toolchain = (trace.get("lean_environment") or {}).get("toolchain", "")
     release = toolchain.rpartition(":")[2]
-    other = release and release != DEFAULT_LEAN_RELEASE
-    options = {"lean_release": release} if other else None
+    options = {"lean_release": release} if release else None
     return {
         "problem": problem | {"uuid": uuid},
         "original": first_text("run_id", trace, summary) or uuid,
@@ -2006,13 +2005,11 @@ def new_project(body: NewProject, user: str) -> dict:
             raise HTTPException(
                 400, f"library {body.library} is built on Lean {release}"
             )
-        if release == DEFAULT_LEAN_RELEASE:
-            release = ""
     if body.gpu_group not in OFFERED_GROUPS:
         raise HTTPException(400, f"unknown GPU group {body.gpu_group!r}")
     if release and not releases.is_installed(release):
         raise HTTPException(400, f"Lean {release} is not installed")
-    selection = {"lean_release": release} if release else {}
+    selection = {"lean_release": release or DEFAULT_LEAN_RELEASE}
     if body.subagent:
         selection["subagent"] = body.subagent.model_dump(exclude_none=True)
         check_group(
@@ -2353,7 +2350,7 @@ def check_extras(project: dict, extras: list[str]) -> None:
     library = f"libraries/{project['library']}"
     if libraries.is_package(library):
         raise HTTPException(400, "extra definitions follow a library file, and this project's library is a package")
-    release = (project.get("selection") or {}).get("lean_release") or DEFAULT_LEAN_RELEASE
+    release = (project.get("selection") or {}).get("lean_release") or UNNAMED_LEAN_RELEASE
     problem = libraries.check_file(library, release, "\n\n".join(extras))
     if problem:
         raise HTTPException(400, f"the extra definitions do not compile: {problem}")
@@ -2374,7 +2371,7 @@ def set_project_settings(
     if body.models or any(v is not None for v in (body.gpu_group, body.lean_release, body.run)):
         selection, sessions = selection_of(body.models) if body.models else (
             {k: v for k, v in project["selection"].items() if k != "lean_release"}, None)
-        release = project["selection"].get("lean_release", "")
+        release = project["selection"].get("lean_release") or UNNAMED_LEAN_RELEASE
         runs = run_change(Submission(
             **selection, gpu_group=body.gpu_group or project.get("gpu_group") or model_servers.DEFAULT_GROUP,
             lean_release=release if body.lean_release is None else body.lean_release,
@@ -3422,7 +3419,7 @@ def export_run(job: dict = Depends(owned_job)) -> FileResponse:
             record,
             trace_agents,
             list(entries) + list(sources),
-            toolchain.rpartition(":")[2] or DEFAULT_LEAN_RELEASE,
+            toolchain.rpartition(":")[2] or UNNAMED_LEAN_RELEASE,
             replay_facts(sources, summary),
         ),
         **entries,

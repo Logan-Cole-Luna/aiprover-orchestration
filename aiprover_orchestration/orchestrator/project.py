@@ -71,7 +71,14 @@ from pathlib import Path
 
 from ..agents import AgentPool, build_agent, role_spec
 from ..agents.base import CHAT_TIMEOUT
-from ..paths import DEFAULT_LEAN_RELEASE, HOME_DIR, LOGS_DIR, RESULTS_DIR, ROOT
+from ..paths import (
+    DEFAULT_LEAN_RELEASE,
+    HOME_DIR,
+    LOGS_DIR,
+    RESULTS_DIR,
+    ROOT,
+    UNNAMED_LEAN_RELEASE,
+)
 from ..utils.files import read_record, write_atomic
 from . import ledger, prompts
 from .config import MAIN_NAME
@@ -348,6 +355,7 @@ def launch(project: dict, submit, cancel, limit: float | None, counted: bool = F
                 "mode": "prove" if prove else "autoformalize",
                 "sketch_approval": project["settings"]["approval_gate"] and project.get("mode") != "prove",
                 "max_hosted_usd": math.ceil(limit or 0)},  # 0: no limit
+            "lean_release": UNNAMED_LEAN_RELEASE,
             **project.get("selection", {}),
         }
         run = submit(body)["run_id"]
@@ -582,7 +590,7 @@ def settings_view(project: dict) -> dict:
     return project["settings"] | {
         "models": models,
         "prover": models.get("subagent", {}).get("provider", "default"),
-        "lean_release": selection.get("lean_release", ""),
+        "lean_release": selection.get("lean_release") or UNNAMED_LEAN_RELEASE,
         "budget_usd": (project.get("autopilot") or {}).get("usd"),
     }
 
@@ -921,8 +929,8 @@ def task_environment(project: dict) -> dict[str, str]:
     """The variables of a project's tasks: the package on the search path,
     its runs' Lean release, and the variables of its library."""
     environment = {"PYTHONPATH": str(ROOT)}
-    release = (project.get("selection") or {}).get("lean_release")
-    if release and release != DEFAULT_LEAN_RELEASE:
+    release = (project.get("selection") or {}).get("lean_release") or UNNAMED_LEAN_RELEASE
+    if release != DEFAULT_LEAN_RELEASE:
         environment["AIPROVER_LEAN_RELEASE"] = release
     return environment | library_environment(project.get("library", ""))
 

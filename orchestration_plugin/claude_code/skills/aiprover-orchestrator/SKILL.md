@@ -1,6 +1,6 @@
 ---
 name: aiprover-orchestrator
-description: Orchestrator of an AIProver orchestration run in Lean 4 (v4.23.0, Mathlib v4.23.0). Use when asked to formalize and prove a theorem with the orchestration, to run a problem from the orchestration datasets (a uuid of data/*.jsonl such as Example_OddSum), or to turn an informal statement and proof into a verified Lean proof whose lemmas are proved by AIProver jobs. You formalize, have the formalization audited blind, decompose the proof into lemmas, dispatch AIProver jobs, answer escalations, assemble, and have the result reviewed; the run is recorded in results/<run_id>/.
+description: Orchestrator of an AIProver orchestration run in Lean 4 (v4.35.0, Mathlib v4.35.0). Use when asked to formalize and prove a theorem with the orchestration, to run a problem from the orchestration datasets (a uuid of data/*.jsonl such as Example_OddSum), or to turn an informal statement and proof into a verified Lean proof whose lemmas are proved by AIProver jobs. You formalize, have the formalization audited blind, decompose the proof into lemmas, dispatch AIProver jobs, answer escalations, assemble, and have the result reviewed; the run is recorded in results/<run_id>/.
 ---
 
 # AIProver orchestration: the orchestrator

@@ -1,8 +1,8 @@
 import Lake
 open Lake DSL
 
--- Lean v4.23.0 with Mathlib v4.23.0, matching the AIProver Lean project,
--- whose .lake/packages this project links.
+-- Lean v4.35.0 with Mathlib v4.35.0, whose packages are those of the Lean
+-- project that setup builds (.lake/packages is a link to them).
 package «orchestration» where
   leanOptions := #[⟨`autoImplicit, false⟩]
   -- `limits.MAX_LEAN_MB`: the bound of builds, which AIPROVER_LEAN_MB does
@@ -10,13 +10,13 @@ package «orchestration» where
   weakLeanArgs := #["-M8192"]
 
 require mathlib from git
-  "https://github.com/leanprover-community/mathlib4" @ "v4.23.0"
+  "https://github.com/leanprover-community/mathlib4" @ "v4.35.0"
 
 require REPL from git
-  "https://github.com/leanprover-community/repl.git" @ "2f8073af0a5e3a141fee075652790a2c19132516"
+  "https://github.com/leanprover-community/repl.git" @ "v4.35.0"
 
 require cslib from git
-  "https://github.com/leanprover/cslib" @ "cd368e67e7b5cd563be1d7dc47254e9c4d5962cf"
+  "https://github.com/leanprover/cslib" @ "v4.35.0"
 
 lean_lib «Definitions» where
 lean_lib «Theorems» where

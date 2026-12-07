@@ -90,7 +90,9 @@ DATA_DIR = ROOT / "data"  # problem datasets (JSONL)
 
 # The repository's Lean and Mathlib release, and the release of this process:
 # the server sets it per run (lean/releases.py).
-DEFAULT_LEAN_RELEASE = "v4.23.0"
+DEFAULT_LEAN_RELEASE = "v4.35.0"
+# The release of saved projects, runs, and traces that name none.
+UNNAMED_LEAN_RELEASE = "v4.23.0"
 LEAN_RELEASE = os.environ.get("AIPROVER_LEAN_RELEASE") or DEFAULT_LEAN_RELEASE
 RELEASES_DIR = HOME_DIR / "lean_releases"
 

@@ -86,7 +86,7 @@ installed by elan into `~/.elan`, with Mathlib, the REPL and cslib in
 
 | `setup.sh` step | Effect |
 |---|---|
-| `lean` | elan, Lean 4.23.0, the Mathlib project with REPL and cslib (`vendor/AIProver/AIProver_plugin/setup.sh lean`); `orchestration_workspace/.lake/packages` linked to its packages |
+| `lean` | elan, the Lean release of `orchestration_workspace/`, and the Mathlib project with REPL and cslib; `orchestration_workspace/.lake/packages` linked to its packages |
 | `claude` | links `~/.config/aiprover_orchestration/{root,aiprover.toml}`; installs the plugin from the local marketplace (without the `claude` CLI, prints the `/plugin` commands for the app) |
 | `connect` | opens the SSH master of an SSH endpoint (asks for the host's credentials); nothing for a direct endpoint |
 | `endpoint` | `connect`, the SSH tunnel (AIProver CLI, follows a handoff file) and the local reasoning proxy |

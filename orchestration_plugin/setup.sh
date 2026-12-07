@@ -5,8 +5,8 @@
 # model server) and aiprover.toml (the harness, which talks to the local reasoning proxy); each
 # step is idempotent and can be rerun on its own.
 #
-#   ./setup.sh lean     elan + Lean 4.23.0, the Mathlib project (+ REPL, cslib) at
-#                       [paths].lean_project (<harness>/AIProver_plugin/setup.sh lean);
+#   ./setup.sh lean     elan, the Lean release of orchestration_workspace/, and its Mathlib
+#                       project (+ REPL, cslib) at [paths].lean_project;
 #                       orchestration_workspace/.lake/packages linked to its packages
 #   ./setup.sh claude   link the config and the repository; (re)install the Claude Code plugin
 #   ./setup.sh link     link the config and the repository only (when another marketplace
@@ -51,15 +51,44 @@ ok()   { printf '   ok: %s\n' "$*"; }
 die()  { printf '   FAILED: %s\n' "$*" >&2; exit 1; }
 
 step_lean() {
-  say "Lean ($HARNESS/AIProver_plugin/setup.sh lean, config $AIPROVER_CONFIG)"
-  "$HARNESS/AIProver_plugin/setup.sh" lean
-  # orchestration_workspace/ pins the same Mathlib and cslib; the module statement check
-  # builds against the packages already built in the AIProver Lean project.
+  say "Lean (the release of orchestration_workspace/, config $AIPROVER_CONFIG)"
+  local project pin
+  project="$("$AIP" config --shell | sed -n 's/^AIP_LEAN_PROJECT=//p')"
+  pin="$(cat "$ROOT/orchestration_workspace/lean-toolchain")"
+  export PATH="${ELAN_HOME:-$HOME/.elan}/bin:$PATH"
+  command -v elan >/dev/null \
+    || curl -sSfL https://raw.githubusercontent.com/leanprover/elan/v4.2.4/elan-init.sh \
+      | sh -s -- -y --default-toolchain none --no-modify-path
+  # A project built on an earlier release stays installed for the work saved on it.
+  if [ -f "$project/lean-toolchain" ] && [ "$(cat "$project/lean-toolchain")" != "$pin" ]; then
+    [ "$project" = "$ROOT/aiprover/lean_project" ] || die "$project is not on $pin"
+    (cd "$ROOT" && python3 -m aiprover_orchestration.lean.releases adopt "$project")
+  fi
+  mkdir -p "$project"
+  if [ ! -f "$project/lakefile.lean" ]; then
+    cp "$ROOT"/orchestration_workspace/{lake-manifest.json,lean-toolchain} "$project"
+    # The workspace's packages, with the empty library that the harness expects to build.
+    { sed '/^lean_lib/,$d' "$ROOT/orchestration_workspace/lakefile.lean"
+      printf '@[default_target]\nlean_lib «TmpProjDir»\n'; } >"$project/lakefile.lean"
+    touch "$project/TmpProjDir.lean"
+  fi
+  (cd "$project" && lake exe cache get && lake build Mathlib cslib REPL/repl)
+  ok "$project ($pin)"
+  # The harness copies a release's files into its scratch project once.
+  local scratch="${AIPROVER_ORCHESTRATION_HOME:-$ROOT}/aiprover/work/lean_workspace"
+  if [ -f "$scratch/lean-toolchain" ] && [ "$(cat "$scratch/lean-toolchain")" != "$pin" ]; then
+    mv "$scratch" "$scratch.$(date +%s)"
+  fi
+  # The module statement check builds against the packages built in the Lean project.
   local packages link
-  packages="$("$AIP" config --shell | sed -n 's/^AIP_LEAN_PROJECT=//p')/.lake/packages"
+  packages="$project/.lake/packages"
   mkdir -p "$ROOT/orchestration_workspace/.lake"
-  # A link follows a changed --lean-project; a real folder of packages is kept.
+  # A link follows a changed --lean-project; a real folder of packages is kept, or set
+  # aside if it is of another release.
   link="$ROOT/orchestration_workspace/.lake/packages"
+  if [ -d "$link" ] && [ ! -L "$link" ] && [ "$(cat "$link/mathlib/lean-toolchain")" != "$pin" ]; then
+    mv "$link" "$link.previous"
+  fi
   { [ -d "$link" ] && [ ! -L "$link" ]; } || ln -sfn "$packages" "$link"
   ok "orchestration_workspace/.lake/packages -> $(readlink -f "$ROOT/orchestration_workspace/.lake/packages")"
 }
@@ -440,9 +469,16 @@ step_doctor() {
   local failed=0
   check_sandbox || failed=1
   if [ "$(endpoint_mode)" = none ]; then
-    "$AIP" doctor "$@" \
-      || echo "   some rows failed: without a model server, the model rows are expected to fail"
-    [ "$failed" = 0 ] || die "the Lean sandbox fails (above)"
+    # The harness's doctor cannot omit its model server row, so that row is skipped here;
+    # a report without a summary line is a doctor that did not finish.
+    { "$AIP" doctor "$@" || true; } | awk '
+      /^  FAIL  model endpoint/ { print "  SKIP  model endpoint (none configured)"; next }
+      /^DOCTOR:/ { finished = 1; next }
+      /^fix: / { next }
+      /^  FAIL/ { failed = 1 }
+      { print; fflush() }
+      END { exit failed || !finished }' || failed=1
+    [ "$failed" = 0 ] || die "the doctor found failing checks (above)"
     return 0
   fi
   "$AIP" doctor "$@" \

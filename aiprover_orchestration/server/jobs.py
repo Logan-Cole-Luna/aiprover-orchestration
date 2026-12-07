@@ -47,11 +47,13 @@ from ..paths import (
     AIPROVER_CLI,
     CONFIG_DIR,
     DATA_DIR,
+    DEFAULT_LEAN_RELEASE,
     RESULTS_DIR,
     ROOT,
     SITE,
     STATE_DIR,
     TEMP_DIR,
+    UNNAMED_LEAN_RELEASE,
     default_run_config,
     locate,
 )
@@ -973,8 +975,8 @@ class Worker(threading.Thread):
         environment = {"AIPROVER_CONFIG": str(group.tunnel_config)}
         library = options.get("library") or ""
         environment |= libraries.environment(library)
-        release = options.get("lean_release")
-        if release:
+        release = options.get("lean_release") or UNNAMED_LEAN_RELEASE
+        if release != DEFAULT_LEAN_RELEASE:
             environment |= release_environment(
                 release,
                 group.tunnel_config,
