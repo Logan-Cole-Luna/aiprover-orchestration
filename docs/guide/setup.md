@@ -118,11 +118,11 @@ serving it, connecting it, and using chat models of other providers.
 
 ## Search
 
-`--search` downloads the prebuilt arXiv index
+`--search` builds the environment of the search services and downloads their
+prebuilt indexes into `data/`. The arXiv index
 ([LoganLuna/aiprover-arxiv-math-index](https://huggingface.co/datasets/LoganLuna/aiprover-arxiv-math-index))
-into `data/arxiv_index`. It covers the math set; `harvest` adds the computer
-science categories cs.LO, cs.FL, cs.CC, and cs.DM, each with its own resumable
-stamp. To build or extend it:
+covers the math set; `harvest` adds the computer science categories cs.LO,
+cs.FL, cs.CC, and cs.DM, each with its own resumable stamp. To build or extend it:
 
 ```bash
 aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.arxiv_index model data/arxiv_index    # the embedding model
@@ -130,8 +130,21 @@ aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.arxiv_index
 aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.arxiv_index build data/arxiv_index    # embeds new or changed papers
 ```
 
-The Mathlib index, which gives the prover semantic search over the pinned
-Mathlib, is built with the steps in `aiprover_orchestration/search/__init__.py`.
+The Mathlib index
+([LoganLuna/aiprover-mathlib-index](https://huggingface.co/datasets/LoganLuna/aiprover-mathlib-index))
+gives the prover semantic search over the Mathlib of its Lean release. Each
+revision of the dataset is named after a release. Setup downloads the pinned
+release into `data/mathlib_index` and every release installed in
+`lean_releases/` into `data/mathlib_index_<release>`; consequently, it is run
+again after a further release is installed. Setup also sets `leanfinder_url`
+in `orchestration_plugin/aiprover.toml`, and a run on another release then
+queries the index of that release. A release without an index returns an error
+to the search tool. The index of a release that has not been published is built
+as follows, which takes minutes on a GPU and hours on a CPU.
+
+```bash
+aiprover/nix/venv_search/bin/python -m aiprover_orchestration.search.build_index v4.34.1
+```
 
 ## Services
 
@@ -146,11 +159,11 @@ aiprover_orchestration.server.app:app --host 127.0.0.1 --port 8443`.
 | --- | --- | --- |
 | `aiprover_query_server` | 8443 | Web page of projects, JSON API, the queue of runs, and the project worker |
 | `aiprover_paper_search` | 18571 | arXiv search and paper text for `paper-search` |
-| `aiprover_mathlib_index` | 18570 | Semantic Mathlib search for the prover |
+| `aiprover_mathlib_index` | 18570 | Semantic Mathlib search for the prover, per Lean release |
 
 ## Without Nix
 
-The requirements are elan with Lean v4.23.0, the Mathlib project linked by
+The requirements are elan with Lean v4.35.0, the Mathlib project linked by
 `orchestration_workspace/`, Python 3.11 or later with the package installed
 from the checkout (`pip install -e .`, or `pip install -e .[cas]` for the
 computer algebra commands), and `pdflatex`; the search services

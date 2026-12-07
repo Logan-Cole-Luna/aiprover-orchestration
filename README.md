@@ -20,7 +20,7 @@ proved results into later runs, and every run is recorded as a trace from
 which it resumes after an interruption and can be replayed step by step.
 [The orchestration](docs/guide/orchestration.md) describes the design in
 detail. The web server and the command line run the same pipeline, on Lean
-v4.23.0 and Mathlib v4.23.0.
+v4.35.0 and Mathlib v4.35.0.
 
 | Section                                     | Contents                                                                    | Guide                                                                      |
 | ------------------------------------------- | --------------------------------------------------------------------------- | -------------------------------------------------------------------------- |
@@ -68,12 +68,12 @@ chat models of other providers: [models guide](docs/guide/models.md)):
 git clone --recurse-submodules https://github.com/AIProver/AIProver
 cd AIProver
 
-./setup --endpoint http://<host>:<port> --search   # connect an AIProver model server; download the arXiv index
+./setup --endpoint http://<host>:<port> --search   # connect an AIProver model server; download the search indexes
 ./setup --endpoint none                            # no model server: hosted models in every role
 ./setup --endpoint http://<node>:<port> --via HOST # a server reachable only through an SSH host
 ./setup --endpoint http://<host>:<port> --no-lean  # change the server only
 claude                                             # once, then /login: hosted roles use this subscription
-scripts/systemd/install aiprover_query_server aiprover_paper_search   # run the web server and paper search as services
+scripts/systemd/install aiprover_query_server aiprover_paper_search aiprover_mathlib_index   # web server and search services
 ```
 
 The AIProver model is served with vLLM

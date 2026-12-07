@@ -23,8 +23,10 @@
 #   --yes                accept every default (the Nix installer still shows what it runs)
 #   --dry-run            print what would happen; change nothing
 #   --no-lean            skip the Lean build and the plugin installation (to change the endpoint)
-#   --search             also build the search services' virtualenv (CPU torch) and download the
-#                        prebuilt arXiv index into data/arxiv_index (about 2 GB)
+#   --search             also build the search services' virtualenv (CPU torch), download the
+#                        prebuilt arXiv index (about 2 GB) and Mathlib indexes (about 2 GB,
+#                        and 1 GB for each further installed Lean release) into data/, and
+#                        point the prover at the Mathlib index
 #   --installer official|determinate
 #
 # Steps: check the platform; fetch the submodules; find Nix, or offer to install it; build the
@@ -57,11 +59,14 @@ LEAN_PROJECT=""
 HARNESS=""
 PLUGIN=yes
 SEARCH=no
-# Prebuilt search indexes, as Hugging Face datasets. The Mathlib index is built locally
-# (docs/guide/setup.md) until the license of its descriptions is confirmed.
-INDEXES="data/arxiv_index=LoganLuna/aiprover-arxiv-math-index"
-# The revision of the index that this checkout was tested with.
-INDEX_REVISION=abc4f91f265d1f94c73f351523554dbc411dfc0d
+# Prebuilt search indexes, as Hugging Face datasets.
+ARXIV_INDEX=LoganLuna/aiprover-arxiv-math-index
+# The revision of the arXiv index that this checkout was tested with.
+ARXIV_REVISION=abc4f91f265d1f94c73f351523554dbc411dfc0d
+# Each revision of the Mathlib index is named after its Lean release.
+MATHLIB_INDEX=LoganLuna/aiprover-mathlib-index
+# The port of scripts/systemd/aiprover_mathlib_index.service.
+MATHLIB_SEARCH_URL=http://127.0.0.1:18570
 
 say() { printf '%s\n' "$*"; }
 step() { printf '\n==> %s\n' "$*"; }
@@ -377,15 +382,47 @@ EOF
   fi
 }
 
+# download_index DATASET REVISION DIRECTORY [OPTION...]
+download_index() {
+  dataset=$1 revision=$2 folder=$3
+  shift 3
+  run aiprover/nix/venv_search/bin/hf download "$dataset" --repo-type dataset \
+    --revision "$revision" --local-dir "$folder" "$@"
+}
+
+no_index() {
+  warn "no Mathlib index of Lean $1 was downloaded; to build one:
+  aiprover/nix/venv_search/bin/python3 -m aiprover_orchestration.search.build_index $1"
+}
+
 # Search indexes: a fresh download of each, or a newer revision over an existing one.
 fetch_indexes() {
   [ "$SEARCH" = yes ] || return 0
-  step "Search index (arXiv) from Hugging Face"
-  for entry in $INDEXES; do
-    run aiprover/nix/venv_search/bin/hf download "${entry#*=}" --repo-type dataset \
-      --revision "$INDEX_REVISION" --local-dir "${entry%%=*}"
+  step "Search indexes (arXiv, Mathlib) from Hugging Face"
+  download_index "$ARXIV_INDEX" "$ARXIV_REVISION" data/arxiv_index
+  pinned=$(cut -d: -f2 orchestration_workspace/lean-toolchain)
+  download_index "$MATHLIB_INDEX" "$pinned" data/mathlib_index || no_index "$pinned"
+  for ready in lean_releases/*/ready; do
+    [ -f "$ready" ] || continue
+    installed=$(basename "$(dirname "$ready")")
+    [ "$installed" != "$pinned" ] || continue
+    # The service embeds every query with the model of the pinned release's index.
+    download_index "$MATHLIB_INDEX" "$installed" "data/mathlib_index_$installed" \
+      --exclude 'qwen3-embedding-0.6b/*' || no_index "$installed"
   done
-  say "Start the service: scripts/systemd/install aiprover_paper_search"
+  say "Start the services: scripts/systemd/install aiprover_paper_search aiprover_mathlib_index"
+}
+
+# Point the prover's `lean_leanfinder` tool at the local Mathlib index, once there is one.
+connect_search() {
+  config=orchestration_plugin/aiprover.toml
+  [ -f data/mathlib_index/embeddings.npy ] && [ -f "$config" ] || return 0
+  ! grep -q '^leanfinder_url' "$config" || return 0
+  step "Mathlib search: leanfinder_url in $config"
+  [ "$DRY" = no ] || return 0
+  updated=$(awk -v line="leanfinder_url = \"$MATHLIB_SEARCH_URL\"" \
+    '{ print } /^\[runtime\]/ { print line }' "$config")
+  printf '%s\n' "$updated" >"$config"
 }
 
 # Lean, plugin, doctor ---------------------------------------------------------------------------
@@ -456,6 +493,7 @@ main() {
   build_environment
   fetch_indexes
   if choose_endpoint; then write_config; fi
+  connect_search
   finish
   next_steps
 }

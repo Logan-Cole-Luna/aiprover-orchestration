@@ -1,6 +1,6 @@
 # search
 
-This experimental package provides semantic search over the pinned Mathlib, over package libraries, and over arXiv abstracts. The Mathlib index is served with the Lean Finder protocol, so that the prover's `lean_leanfinder` tool searches the project's own Mathlib version. The steps that build the index are listed in the docstring of `__init__.py`.
+This experimental package provides semantic search over Mathlib, over package libraries, and over arXiv abstracts. The Mathlib index is served with the Lean Finder protocol, so that the prover's `lean_leanfinder` tool searches the Mathlib of the run's Lean release (`lean/releases.py` adds the release to the URL). The steps that build the index are listed in the docstring of `__init__.py`.
 
 | Module | Responsibility |
 | --- | --- |

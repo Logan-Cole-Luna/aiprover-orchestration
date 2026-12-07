@@ -3,14 +3,16 @@
     python -m aiprover_orchestration.search.server \\
         --index data/mathlib_index --port 18570
 
-POST /library/<name> searches the pinned Mathlib and the package library
-`libraries/<name>` together (search/library_index.py), for the runs built on
-that library.
+`--index` holds the index of the pinned Lean release, and the index of another
+release lies beside it, in a directory suffixed `_<release>`. POST / searches
+the pinned Mathlib, and POST /release/<release> the Mathlib of that release.
+Appending /library/<name> to either also searches the package library
+`libraries/<name>` (search/library_index.py).
 
 POST / with {"inputs": query, "top_k": k} returns {"results": [...]}, each
 result with formal_name, informal_name, kind, type, informal_description
 and path, as lean_lsp_mcp's `lean_leanfinder` tool expects (`version` is
-ignored: the index is of the pinned Mathlib). Results are ranked by cosine
+ignored: the URL names the release). Results are ranked by cosine
 similarity of query and document embeddings; declarations whose name or
 last name component the query states exactly (a token that reads as a
 Lean name, not a word) come first.
@@ -29,6 +31,7 @@ import numpy as np
 import torch
 from aiohttp import web
 
+from ..paths import DEFAULT_LEAN_RELEASE
 from .embed import Embedder, query_text
 
 MAX_RESULTS = 50
@@ -87,6 +90,19 @@ class Index:
         return [self.documents[i] for i in ranked[:top_k]]
 
 
+def mathlib_index(app: web.Application, release: str) -> Index | None:
+    """The index of Mathlib on `release`, loaded at its first query."""
+    with app["loading"]:
+        indexes = app["indexes"]
+        if release not in indexes:
+            folder = app["folder"].with_name(f"{app['folder'].name}_{release}")
+            if not (folder / "embeddings.npy").exists():
+                return None
+            indexes[release] = Index(folder, app["index"].embedder)
+            indexes[release].lock = app["index"].lock  # of the shared model
+        return indexes[release]
+
+
 async def handle_search(request: web.Request) -> web.Response:
     try:
         body = await request.json()
@@ -96,9 +112,13 @@ async def handle_search(request: web.Request) -> web.Response:
         return web.json_response({"error": "expected inputs and top_k"})
     if not query:
         return web.json_response({"results": []})
-    index: Index = request.app["index"]
     request.app["queries"][0] += 1
-    name = request.match_info.get("name")
+    parts = request.match_info["path"].strip("/").split("/")
+    scope = dict(zip(parts[::2], parts[1::2]))
+    release, name = scope.get("release", ""), scope.get("library")
+    index = await asyncio.to_thread(mathlib_index, request.app, release)
+    if index is None:
+        return web.json_response({"error": f"no index of Mathlib {release}"})
     library = request.app["libraries"].get(name) if name else None
     if name and library is None:
         return web.json_response({"error": f"no index of library {name}"})
@@ -151,9 +171,11 @@ def main() -> None:
     app = web.Application()
     app["index"] = Index(args.index)
     app["libraries"] = library_indexes(args.libraries, app["index"].embedder)
+    app["folder"] = args.index
+    app["indexes"] = {"": app["index"], DEFAULT_LEAN_RELEASE: app["index"]}
+    app["loading"] = threading.Lock()
     app["queries"] = [0]  # served since start
-    app.router.add_post("/", handle_search)
-    app.router.add_post("/library/{name}", handle_search)
+    app.router.add_post("/{path:.*}", handle_search)
     app.router.add_get("/health", handle_health)
     web.run_app(app, host="127.0.0.1", port=args.port, print=None)
 

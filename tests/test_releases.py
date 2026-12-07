@@ -35,6 +35,18 @@ class MatchingTest(unittest.TestCase):
         self.assertFalse(releases.is_installed("../results/run"))
 
 
+class HarnessConfigTest(TemporaryDirectoryTest):
+    def test_a_release_has_its_own_project_and_mathlib_search(self):
+        source = self.directory / "aiprover.toml"
+        source.write_text(
+            'leanfinder_url = "http://127.0.0.1:18570/"\nlean_project = "pinned"\n'
+        )
+        with mock.patch.object(releases, "STATE_DIR", self.directory):
+            text = releases.harness_config(source, "v4.34.1").read_text()
+        self.assertIn('"http://127.0.0.1:18570/release/v4.34.1"', text)
+        self.assertIn(str(releases.project_path("v4.34.1")), text)
+
+
 class InstallTest(TemporaryDirectoryTest):
     def test_an_installation_ends_on_a_linked_workspace(self):
         def run(command, cwd, env, check):
@@ -76,12 +88,12 @@ class InstallTest(TemporaryDirectoryTest):
             mock.patch.object(releases, "RELEASES_DIR", self.directory),
             mock.patch.object(releases, "tags", side_effect=TAGS.values()),
         ):
-            releases.install("v4.35.0", run, phase="fetch")
-            self.assertFalse(releases.is_installed("v4.35.0"))
+            releases.install("v4.34.1", run, phase="fetch")
+            self.assertFalse(releases.is_installed("v4.34.1"))
             self.assertNotIn(["lake", "build"], steps)
             steps.clear()
-            releases.install("v4.35.0", run, phase="build")
-            self.assertTrue(releases.is_installed("v4.35.0"))
+            releases.install("v4.34.1", run, phase="build")
+            self.assertTrue(releases.is_installed("v4.34.1"))
             self.assertEqual(steps[0], ["lake", "build"])
             for download in (["elan", "toolchain"], ["lake", "update"], ["lake", "exe"]):
                 self.assertNotIn(download, steps)

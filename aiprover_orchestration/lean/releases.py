@@ -6,10 +6,12 @@ installed together, since a Mathlib release fits one Lean release only.
 
     python -m aiprover_orchestration.lean.releases RELEASE [fetch|build]
     python -m aiprover_orchestration.lean.releases list
+    python -m aiprover_orchestration.lean.releases adopt PROJECT
 
 RELEASE is a name such as v4.28.0 or a link that contains one, for example
 https://github.com/leanprover/lean4/releases/tag/v4.28.0. `list` prints the
-releases that all packages support.
+releases that all packages support. `adopt` keeps an already built Lean
+project, such as that of an earlier pin, as an installed release.
 """
 
 import fcntl
@@ -173,6 +175,25 @@ def link_workspace(release: str, chosen: dict[str, str]) -> None:
     packages.symlink_to((project / ".lake" / "packages").resolve())
 
 
+def requirements(project: Path) -> dict[str, str]:
+    """The revision of each package the lakefile of `project` requires."""
+    text = (project / "lakefile.lean").read_text()
+    return dict(re.findall(r'require (\S+) from git\s+"[^"]*" @ "([^"]*)"', text))
+
+
+def adopt(project: Path) -> str:
+    """Move the built Lean project `project` among the installed releases."""
+    release = release_of((project / "lean-toolchain").read_text().strip())
+    if (directory(release) / "ready").exists():
+        raise SystemExit(f"Lean {release} is already installed")
+    directory(release).mkdir(parents=True, exist_ok=True)
+    shutil.move(project, project_path(release))
+    link_workspace(release, requirements(project_path(release)))
+    set_writable(project_path(release), False)
+    (directory(release) / "ready").touch()
+    return release
+
+
 def set_writable(project: Path, writable: bool) -> None:
     """Make the packages' build outputs writable, or read-only once
     installed. Sessions reach them through links; read-only, a Lake process
@@ -197,8 +218,7 @@ def install(release: str, run=subprocess.run, phase: str = "all") -> None:
     toolchain = f"leanprover/lean4:{release}"
     probe = project / "Probe.lean"
     if phase == "build":
-        requirements = (project / "lakefile.lean").read_text()
-        chosen = dict(re.findall(r'require (\S+) from git\s+"[^"]*" @ "([^"]*)"', requirements))
+        chosen = requirements(project)
     else:
         chosen = matching_tags(
             release, {name: tags(url) for name, url in PACKAGES.items()}
@@ -250,7 +270,7 @@ def install(release: str, run=subprocess.run, phase: str = "all") -> None:
     link_workspace(release, chosen)
     set_writable(project, False)
     (directory(release) / "ready").touch()
-    print("installed", flush=True)
+    print("installed; ./setup --search downloads its Mathlib search index", flush=True)
 
 
 def start_install(release: str) -> bool:
@@ -281,17 +301,23 @@ def start_install(release: str) -> bool:
 
 
 def harness_config(source: Path, release: str) -> Path:
-    """The harness configuration `source` on the Lean project of `release`.
-    It keeps its file name, which identifies the run's server, and lies in the
+    """The harness configuration `source` on the Lean project of `release`,
+    with the Mathlib search of that release (search/server.py). It keeps its file name, which identifies the run's server, and lies in the
     state of this server: releases are shared between users' servers, whose
     configurations may have one name."""
     target = STATE_DIR / "harness" / release / source.name
     target.parent.mkdir(parents=True, exist_ok=True)
+    text = re.sub(
+        r"^lean_project\s*=.*$",
+        f'lean_project = "{project_path(release)}"',
+        source.read_text(),
+        flags=re.M,
+    )
     target.write_text(
         re.sub(
-            r"^lean_project\s*=.*$",
-            f'lean_project = "{project_path(release)}"',
-            source.read_text(),
+            r'^(leanfinder_url = "http[^"]*?)/?"',
+            rf'\1/release/{release}"',
+            text,
             flags=re.M,
         )
     )
@@ -302,6 +328,8 @@ if __name__ == "__main__":
     if sys.argv[1] == "list":
         supported = offers({name: tags(url) for name, url in PACKAGES.items()})
         sys.exit(print(*sorted(supported, key=key), sep="\n"))
+    if sys.argv[1] == "adopt":
+        sys.exit(print(f"installed {adopt(Path(sys.argv[2]))}"))
     release_name, phase = release_of(sys.argv[1]), (sys.argv[2:] or ["all"])[0]
     try:
         install(release_name, phase=phase)
