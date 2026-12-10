@@ -120,10 +120,7 @@ class ReviewStage:
             prompts.FINAL_REVIEW_TEMPLATE.format(
                 informal_statement=self.row["informal_statement"],
                 informal_proof=self.proof_for("review"),
-                target_statement=(
-                    f"{form.definitions}\n\n{form.preamble}\n\n"
-                    f"{form.statement}"
-                ),
+                target_statement=self._target_text(form, standalone),
                 lean_solution=standalone,
             ),
             role="reviewer",

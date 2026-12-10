@@ -50,11 +50,14 @@ from ..lean.checker import (
     executable_constructs,
     rejected,
 )
+from .structures import DEFINITION_KINDS
 from ..lean.text import (
     declaration_names,
     declarations,
     drop_imports,
+    normalize,
     imports,
+    split_declarations,
     statements_only,
     strip_comments,
 )
@@ -63,6 +66,7 @@ from ..paths import (
     HOME_DIR,
     LIBRARIES_DIR,
     RELEASES_DIR,
+    RESULTS_DIR,
     TEMP_DIR,
     WORKSPACE,
     locate,
@@ -91,14 +95,18 @@ MATHLIB_TOKEN = re.compile(r"(?<=[≤<])(?=[msi])")
 GLUED_MATHLIB_TOKEN = re.compile(r"(?<=[^\s(][≤<])(?=[msi])")
 
 
-def environment(path: str) -> dict:
-    """The variables of a run on library `path`. A package library is the
-    workspace of the run, and a file library that imports Std without
-    Mathlib makes Std the import of every file of the run."""
+def environment(path: str, run_id: str = "") -> dict:
+    """The variables of run `run_id` on library `path`. A package library is
+    the workspace of the run, imported as it was at the run's start, and a
+    file library that imports Std without Mathlib makes Std the import of
+    every file of the run."""
     if not path or not resolve(path).exists():
         return {}
     if is_package(path):
-        return {"AIPROVER_LIBRARY_PACKAGE": str(resolve(path))}
+        package = {"AIPROVER_LIBRARY_PACKAGE": str(resolve(path))}
+        if run_id:
+            package["AIPROVER_LIBRARY_IMPORTS"] = run_imports(path, run_id)
+        return package
     roots = import_roots(resolve(path).read_text())
     if "Std" in roots and "Mathlib" not in roots:
         return {"AIPROVER_LEAN_IMPORT": "Std"}
@@ -156,7 +164,9 @@ def package_note(path: str) -> str:
         f"-- Library: the Lean package {resolve(path).name}, imported by every\n"
         f"-- file of this run (root modules {roots}). Its statements, with proofs\n"
         "-- elided, lie in `library/` of a working directory with Lean tools, and\n"
-        "-- `library/toc.md` lists its declarations by module."
+        "-- `library/toc.md` lists its declarations by module. A theorem of the\n"
+        "-- package that states the result to prove is cited by name, with\n"
+        "-- `exact`, and not proved again."
     )
 
 
@@ -182,12 +192,31 @@ def modules(path: str) -> list[tuple[str, Path]]:
     """Every module of the package's libraries, by name: not the files that
     runs check in it, which is also their workspace."""
     package = resolve(path)
-    return sorted(
+    return [
         (".".join(file.relative_to(package).with_suffix("").parts), file)
-        for file in package.rglob("*.lean")
-        if file.relative_to(package).parts[0] not in OUTSIDE
-        and file.stem != "lakefile"
-    )
+        for file in module_files(package)
+    ]
+
+
+def run_imports(path: str, run_id: str) -> str:
+    """The import lines of run `run_id` on package `path`, as of its first
+    start and kept in its result directory: the roots, with the extensions
+    that precede the run's own. The run never sees its own theorem, which
+    its success adds (extend_package), or another run's later additions."""
+    snapshot = RESULTS_DIR / run_id / "library_imports.lean"
+    if not snapshot.exists():
+        package = resolve(path)
+        extensions = package / f"{EXTENSIONS}.lean"
+        earlier = []
+        for module in imports(extensions.read_text()) if extensions.exists() else []:
+            file = package / Path(*module.split(".")).with_suffix(".lean")
+            if f"-- From run {run_id} (" in file.read_text():
+                break
+            earlier.append(module)
+        roots = [root for root in root_modules(path) if root != EXTENSIONS]
+        snapshot.parent.mkdir(parents=True, exist_ok=True)
+        snapshot.write_text("".join(f"import {m}\n" for m in roots + earlier))
+    return snapshot.read_text()
 
 
 def write_views(path: str) -> Path:
@@ -248,14 +277,100 @@ def package_files(archive: bytes) -> dict[PurePosixPath, bytes]:
             PurePosixPath(*paths[info].parts[nested:]): unpacked.read(info)
             for info in infos
         }
-    files = {
-        path: text
-        for path, text in files.items()
-        if path.name != "lakefile.lean" and path.parts[0] not in OUTSIDE
-    }
+    files = {path: text for path, text in files.items() if takes(path)}
     if not any(len(path.parts) == 1 for path in files):
         raise ValueError("the archive has no root module (a top-level .lean file)")
     return files
+
+
+def takes(path: PurePosixPath) -> bool:
+    """Whether a package takes the Lean file at `path`, relative to its
+    folder: not its lakefile, views, build, or run workspaces."""
+    return path.name != "lakefile.lean" and path.parts[0] not in OUTSIDE
+
+
+def module_files(folder: Path) -> list[Path]:
+    """The Lean files of a package folder that a package takes."""
+    return [
+        file
+        for file in sorted(folder.rglob("*.lean"))
+        if takes(file.relative_to(folder))
+    ]
+
+
+def imported_modules(folder: Path) -> list[Path]:
+    """The modules of a package folder that its roots import, directly or
+    through other modules: those that its build checks."""
+    files = {
+        ".".join(file.relative_to(folder).with_suffix("").parts): file
+        for file in module_files(folder)
+    }
+    seen, pending = set(), [n for n, file in files.items() if file.parent == folder]
+    while pending:
+        name = pending.pop()
+        if name in files and name not in seen:
+            seen.add(name)
+            pending += imports(files[name].read_text())
+    return [files[name] for name in sorted(seen)]
+
+
+def missing_definitions(library: str, texts: list[str]) -> list[str]:
+    """The names of the definitions of the Lean text `library` that no text
+    of `texts` declares verbatim, up to whitespace and comments: a package
+    that replaces a library keeps its presentation."""
+    stated = {
+        normalize(block) for text in texts for _, _, block in split_declarations(text)
+    }
+    return [
+        name or kind
+        for kind, name, block in split_declarations(library)
+        if kind in DEFINITION_KINDS and normalize(block) not in stated
+    ]
+
+
+def cited_statements(path: str, texts: list[str], limit: int = 60000) -> str:
+    """The statements, with proofs elided, of the package declarations that
+    `texts` name, directly or through the declarations they name: what a
+    reader needs to judge a statement written in the package's terms."""
+    blocks = [
+        (name, block)
+        for _, file in modules(path)
+        for _, name, block in split_declarations(statements_only(file.read_text()))
+        if name
+    ]
+    cited, fresh, size = {}, "\n".join(texts), 0
+    # Earlier text names no remaining declaration, so each round searches
+    # only the blocks the previous round added.
+    while fresh:
+        added = {
+            name: block
+            for name, block in blocks
+            if name not in cited
+            and len(name) > 1
+            and re.search(rf"(?<![\w']){re.escape(name)}(?![\w'])", fresh)
+        }
+        for name, block in added.items():
+            if size + len(block) > limit:
+                return "\n\n".join(cited.values())
+            cited[name], size = block, size + len(block) + 2
+        fresh = "\n".join(added.values())
+    return "\n\n".join(cited.values())
+
+
+def library_texts(path: str) -> list[str]:
+    """The Lean texts of a library, a file or the modules of a package."""
+    if is_package(path):
+        return [file.read_text() for _, file in modules(path)]
+    return [resolve(path).read_text()]
+
+
+def zip_modules(folder: Path) -> bytes:
+    """The Lean files below `folder`, as the zip that `create_package` takes."""
+    buffer = io.BytesIO()
+    with zipfile.ZipFile(buffer, "w") as archive:
+        for file in module_files(folder):
+            archive.write(file, file.relative_to(folder).as_posix())
+    return buffer.getvalue()
 
 
 def create_package(name: str, lean_release: str, archive: bytes) -> dict:
@@ -314,7 +429,11 @@ def create_package(name: str, lean_release: str, archive: bytes) -> dict:
         partial.rename(target)
     finally:
         shutil.rmtree(partial, ignore_errors=True)
-    write_views(str(target))
+    try:
+        write_views(str(target))
+    except Exception:
+        shutil.rmtree(target)
+        raise
     return listing(target)
 
 

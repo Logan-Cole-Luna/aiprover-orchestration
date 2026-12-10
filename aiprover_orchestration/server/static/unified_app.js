@@ -57,9 +57,10 @@ const PHASE_SENTENCE = {
   writing: "The proof is checked. What remains is the report or paper.",
   done: "The goal is settled and written up.",
 };
-const TASK_KINDS = {explore: "Explore", formalize: "Formalize", review: "Review", write: "Write"};
+const TASK_KINDS = {explore: "Explore", formalize: "Formalize", review: "Review", write: "Write", adopt: "Adopt"};
 const TASK_HELP = {explore: "Agents work on the goal and post what they find; a referee judges the round.",
-  formalize: "Turns a checked argument into a Lean proof.", review: "Reviews the strategy when the open statements multiply.", write: "Writes a report or paper."};
+  formalize: "Turns a checked argument into a Lean proof.", review: "Reviews the strategy when the open statements multiply.", write: "Writes a report or paper.",
+  adopt: "Assembles the Lean files of a finished Explore task into a package library that Formalize imports."};
 const STATUS_WORD = {running: "Running", queued: "Queued", waiting: "Needs approval", done: "Done", failed: "Failed", idle: "Idle",
   retired: "Earlier attempt", stopped: "Stopped at plan review", disproved: "Disproved"};
 const statusOf = word => `<span class="status s-${word}">${STATUS_WORD[word] || esc(word)}</span>`;
@@ -312,10 +313,10 @@ function taskForm(project) {
   const explore = project.settings.explore || {agents: 3, referee: true};
   return `<form class="form" id="task-form" novalidate><fieldset><legend>New task</legend>
     <label for="task-kind">Kind</label><select id="task-kind">${Object.entries(TASK_KINDS).map(([key, label]) => `<option value="${key}">${label}: ${esc(TASK_HELP[key])}</option>`).join("")}</select>
-    <div data-task-part="explore review"><label for="task-question">Question <small>what the task should settle; empty takes the goal</small></label><textarea id="task-question"></textarea></div>
+    <div data-task-part="explore review adopt"><label for="task-question">Question <small>what the task should settle; empty takes the goal, except in Adopt</small></label><textarea id="task-question"></textarea></div>
     <div data-task-part="explore" class="fields"><div><label for="task-agents">Agents</label><input id="task-agents" type="number" min="1" max="8" value="${explore.agents}"></div>
       <div><label class="check"><input type="checkbox" id="task-referee" ${explore.referee ? "checked" : ""}> Referee</label></div></div>
-    <div data-task-part="explore review write" class="fields"><div><label for="task-usd">Limit (USD)</label>${limitField("task-usd", taskLimit(project.settings))}</div></div>
+    <div data-task-part="explore review write adopt" class="fields"><div><label for="task-usd">Limit (USD)</label>${limitField("task-usd", taskLimit(project.settings))}</div></div>
     <div class="row" style="margin-top:8px"><button type="button" class="primary" data-start-task>Start</button><button type="button" class="plain" data-new-task>Cancel</button></div>
     <p class="error" id="task-error"></p></fieldset></form>`;
 }

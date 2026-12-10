@@ -53,9 +53,7 @@ class FormalizeStage:
         for audit_round in range(first_round, self.config.max_audit_rounds + 1):
             if form is None:
                 form = self._formalize_until_compiles(feedback)
-            lean_code = (
-                f"{form.definitions}\n\n{form.preamble}\n\n" f"{form.statement}"
-            )
+            lean_code = self._target_text(form)
             evidence = self._fidelity_evidence(form)
             form.evidence = evidence.report()
             if evidence.vacuous:

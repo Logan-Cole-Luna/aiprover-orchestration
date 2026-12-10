@@ -179,6 +179,23 @@ def refers_to(text: str, name: str) -> bool:
     )
 
 
+def definition_closure(
+    chosen: list[Lemma], pool: list[Lemma], lemma: Lemma
+) -> list[Lemma]:
+    """`chosen` with the lemmas of `pool` (in its order) that the definitions
+    of `lemma` and of the chosen lemmas name, repeatedly: a definition that
+    uses a lemma's proof does not compile without its statement."""
+    names = {other.name for other in chosen}
+    while True:
+        text = "\n".join(definition_blocks(
+            [lemma, *(other for other in pool if other.name in names)]
+        ))
+        grown = {other.name for other in pool if refers_to(text, other.name)} | names
+        if grown == names:
+            return [other for other in pool if other.name in names]
+        names = grown
+
+
 def missing_lemmas(
     lemma: Lemma, names: set[str], present: set[str]
 ) -> list[str]:

@@ -71,6 +71,7 @@ from ..structures import (
     Formalization,
     Lemma,
     Sketch,
+    definition_closure,
     extract_tactics,
     extract_tag,
     missing_lemmas,
@@ -975,6 +976,9 @@ class ProveStage:
         if stubs and self.config.aiprover_cite_lemmas:
             stubs = prompts.EARLIER_LEMMAS_HEADER + stubs
         setting = f"{phase.form.definitions}\n\n{phase.form.preamble}"
+        # Theorems that the stubs' definitions name stay with them.
+        if cited is not None:
+            cited += "\n" + stubs
         fixed = replace(phase.form, definitions=statements_only(setting, cited), preamble="")
         return stubs, self._standalone(fixed, stubs)
 
@@ -1037,7 +1041,9 @@ class ProveStage:
         with phase.lock:
             directed = bool(phase.guidance.get(key))
         if directed and self.config.aiprover_condensed_prompt:
-            named = named_lemmas(earlier, proof_text)
+            named = definition_closure(
+                named_lemmas(earlier, proof_text), earlier, lemma
+            )
             condensed = self._job_context(phase, named, lemma, proof_text)
             # A resumed job keeps the context its sessions started with,
             # condensed or not.

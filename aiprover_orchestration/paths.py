@@ -136,8 +136,9 @@ if LIBRARY_PACKAGE:
     # AIProver sessions build their own LEAN_PATH and append this one.
     os.environ["AIPROVER_EXTRA_LEAN_PATH"] = os.environ["LEAN_PATH"]
 # Every file of a run imports Mathlib and the root modules of its package
-# library, if it has one.
-LIBRARY_IMPORTS = "".join(
+# library, if it has one, as they were at the run's start
+# (libraries.run_imports).
+LIBRARY_IMPORTS = (LIBRARY_PACKAGE and os.environ.get("AIPROVER_LIBRARY_IMPORTS")) or "".join(
     f"import {root.stem}\n"
     for root in sorted(WORKSPACE.glob("*.lean"))
     if LIBRARY_PACKAGE and root.stem != "lakefile"

@@ -2464,7 +2464,7 @@ def set_members(
 
 class Task(BaseModel):
     # "check", a referee of one claim, is archived with decisions on claims.
-    kind: Literal["explore", "review", "write", "formalize"]
+    kind: Literal["explore", "review", "write", "adopt", "formalize"]
     question: str = Field("", max_length=MAX_TEXT_CHARS)
     max_usd: TaskLimit = project_file.TASK_USD
     blueprint: bool = False  # the report's theorems replace the unstarted ones
@@ -2481,7 +2481,8 @@ def start_task(
     name: str = Depends(known_project),
     user: str = Depends(project_user),
 ) -> dict:
-    """Start a task: explore (its agents and referee), a strategy review, or
+    """Start a task: explore (its agents and referee), a strategy review, the
+    assembly of an explore task's Lean files into a package library (adopt), or
     the paper (write), on the project's selected models, one at a time, each
     within the task's spending limit; or formalize, which submits the project's results without a
     run."""
@@ -2513,7 +2514,7 @@ def begin_task(name: str, body: Task) -> dict:
             raise HTTPException(409, str(error)) from error
         require_sign_in({role: {"provider": agent["backend"]} for role, agent in agents.items()})
     else:
-        require_sign_in(session_selection(project, referee=body.kind == "review" or body.referee))
+        require_sign_in(session_selection(project, referee=body.kind == "review" or (body.kind == "explore" and body.referee)))
     task_id = project_file.new_task_id(name)
     follow_ups = body.follow_ups if body.kind == "explore" else 0
     task = body.model_dump() | {

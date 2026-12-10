@@ -67,9 +67,9 @@ from . import ledger as project_ledger
 from .ledger import TASK_VIEWS
 from ..utils.environment import without_secrets
 from ..utils.processes import run_group
-from ..paths import LIBRARIES_DIR
+from ..paths import DEFAULT_LEAN_RELEASE, LIBRARIES_DIR
 from ..limits import TOOL_TIMEOUT_ENV, session_megabytes
-from . import prompts
+from . import libraries, prompts
 from .project import (AGENTS, PROJECTS_DIR, load, new_task_id, paper, source_path,
                       replace_unstarted, strategy_flag, task_dir, task_state, update, with_ledger)
 from .structures import extract_named, extract_tag
@@ -187,6 +187,8 @@ def session_environment(project: dict, folder: Path) -> dict[str, str]:
         "SESSION_MEMORY_MB": str(session_megabytes()),
         "SESSION_READ": ":".join(map(str, trees)),
         "SESSION_WRITE": str(folder),
+        # A session reads only its project's files, not the notes of other work.
+        "CLAUDE_CODE_DISABLE_AUTO_MEMORY": "1",
         **TOOL_TIMEOUT_ENV,
     }
 
@@ -597,7 +599,7 @@ def absorb(
         member = members.get(name)
         if member and member.get("run"):
             continue
-        if member and member["statement"] == statement:
+        if member and member.get("statement") == statement:
             proposed.append(member)
         elif THEOREM_NAME.fullmatch(name) and statement:
             proposed.append({
@@ -847,7 +849,62 @@ def write_paper(project: dict, task: dict, folder: Path, spent: list):
         raise RuntimeError(f"the paper did not compile: {record['problems']}")
 
 
-KINDS = {"explore": explore, "review": review, "write": write_paper}
+# Rounds of an adopt task: a session writes the package, which is then built;
+# a failed build returns to the session with its message.
+ADOPT_ROUNDS = 3
+
+
+def adopt(project: dict, task: dict, folder: Path, spent: list):
+    """Assemble the Lean files of a finished explore task (the one `after`
+    names, else the latest) into a package library with no declaration stated
+    twice, built module by module, which then replaces the project's library:
+    later Formalize runs import its results and cite them and do not prove
+    them again. A session writes the package; the build, which refuses
+    `sorry`, unsound or executable constructs, and a package that lacks a
+    definition of the library it replaces, decides."""
+    finished = [t["id"] for t in project["tasks"] if t["kind"] == "explore" and t["state"] == "done"]
+    chosen = task.get("after") or (finished[-1] if finished else "")
+    if chosen not in finished or not (task_dir(project["name"], chosen) / "report.md").exists():
+        raise SystemExit(f"{chosen or 'no task'} is not a finished explore task with a report")
+    release = (project.get("selection") or {}).get("lean_release") or DEFAULT_LEAN_RELEASE
+    if not (libraries.release_workspace(release) / "lakefile.lean").exists():
+        raise SystemExit(f"Lean release {release} has no workspace to build a package on")
+    old = "\n".join(libraries.library_texts(f"libraries/{project['library']}"))
+    prompt = prompts.ADOPT_TEMPLATE.format(
+        **paths(project) | {"report": task_dir(project["name"], chosen) / "report.md",
+                            "tasks": folder.parent, "question": task["question"]})  # fmt: skip
+    name = f"{project['name']}_lean_{task['id']}"
+    problem = ""
+    for _ in range(ADOPT_ROUNDS):
+        session(project | {"role": "explorer"}, folder, prompt + problem,
+                part(task["max_usd"], 1 / ADOPT_ROUNDS), spent)  # fmt: skip
+        # Only the modules the build checks may keep the library's definitions.
+        texts = [file.read_text() for file in libraries.imported_modules(folder / "package")]
+        if missing := libraries.missing_definitions(old, texts):
+            problem = f"\n\nThe package lacks these definitions of the library, verbatim: {', '.join(missing)}."
+            continue
+        try:
+            libraries.create_package(name, release, libraries.zip_modules(folder / "package"))
+            break
+        except ValueError as error:
+            problem = f"\n\nThe build failed:\n{error}"
+    else:
+        raise RuntimeError(f"no package after {ADOPT_ROUNDS} rounds:{problem[:800]}")
+
+    def absorbed(project: dict) -> None:
+        project["library"] = name
+        # The package states the source task's argument in Lean, so that
+        # task's ranking, restated as the latest, supersedes the rankings of
+        # runs that failed on the earlier library.
+        ranked = next((e for e in reversed(project["ledger"]) if "ranking" in e and e.get("task") == chosen), None)
+        if ranked:
+            project_ledger.rank(project, chosen, **ranked["ranking"])
+        project.setdefault("adopted", []).append({"task": task["id"], "from": chosen, "library": name})
+
+    return absorbed
+
+
+KINDS = {"explore": explore, "review": review, "write": write_paper, "adopt": adopt}
 
 
 def finish(name: str, task_id: str, absorbed=None, **fields) -> dict:

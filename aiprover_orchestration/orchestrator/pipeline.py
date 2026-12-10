@@ -383,6 +383,18 @@ class Orchestration(
                 + (result.error_report()[:500] if not result.ok else "sorry")
             )
 
+    def _target_text(self, form: Formalization, *texts: str) -> str:
+        """The formal statement with its setting, for readers without tools:
+        with the statements of the package library that it or `texts` names,
+        since a file library is in the definitions already."""
+        cited = ""
+        if self.library_path and libraries.is_package(self.library_path):
+            cited = libraries.cited_statements(
+                self.library_path, [form.statement, form.definitions, *texts]
+            )
+        parts = (form.definitions, cited, form.preamble, form.statement)
+        return "\n\n".join(part for part in parts if part)
+
     def _own_definitions(self, form: Formalization) -> str:
         """The run's definitions without the library prefix."""
         if self.library and form.definitions.startswith(self.library):

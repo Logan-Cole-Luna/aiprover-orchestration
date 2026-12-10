@@ -226,7 +226,7 @@ def main() -> None:
     # A package library is the workspace of the run, and the paths module and
     # the run's AIProver jobs read it from the environment, so the run starts
     # again once with it set, as the web server starts its runs.
-    package = libraries.environment(library_of(args))
+    package = libraries.environment(library_of(args), args.run_id)
     if any(os.environ.get(key) != value for key, value in package.items()):
         os.execve(sys.executable, [sys.executable, "-m", __spec__.name, *sys.argv[1:]],
                   os.environ | package)

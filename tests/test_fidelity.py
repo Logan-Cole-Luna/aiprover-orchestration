@@ -64,6 +64,9 @@ class Stage(FormalizeStage):
     def _own_definitions(self, form):
         return form.definitions
 
+    def _target_text(self, form, *texts):
+        return f"{form.definitions}\n\n{form.preamble}\n\n{form.statement}"
+
     def _decision(self, event, **fields):
         self.events.append(event)
 
